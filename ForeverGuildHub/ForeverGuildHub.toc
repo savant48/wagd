@@ -20,4 +20,5 @@ Theme.lua
 Collection.lua
 Guild.lua
 Trades.lua
+Invites.lua
 LootUI.lua

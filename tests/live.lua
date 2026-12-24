@@ -264,6 +264,168 @@ assert(#g.view().events==2)
 h.delete("EVENTS",e)
 tick(2)
 assert(g.db.EVENTS[e].deleted)
+
+do -- Start invites: beacon, late login, whitelist accept and the five-man limit.
+    local saved={IsInGroup,IsInRaid,UnitIsGroupLeader,GetNumGroupMembers,GetGuildRosterInfo}
+    local grouped,raided,leading,count=false,false,true,0
+    IsInGroup=function(category) return category~=2 and grouped end
+    IsInRaid=function() return raided end
+    UnitIsGroupLeader=function() return leading end
+    GetNumGroupMembers=function() return count end
+    local invited,converted,accepts,hidden,dialog={},0,0,0,{}
+    C_PartyInfo={InviteUnit=function(n) invited[#invited+1]=n end,ConvertToRaid=function() converted=converted+1 end}
+    AcceptGroup=function() accepts=accepts+1 end
+    StaticPopup_FindVisible=function() return dialog end
+    StaticPopup_Hide=function() hidden=hidden+1 end
+    local said
+    a.say,b.say=function() end,function(text) said=text end
+    local i,j=g.invites,h.invites
+    local id=g.id()
+    local ts=GetServerTime()
+    g.put("EVENTS",id,{owner=a.name,roster=next(g.db.ROSTERS),raid="Barrow Deeps",size=10,title="Invite night",
+        startTs=ts+600,endTs=ts+7200,invites={[b.name]="HEAL"}},"EVENT_CREATE")
+    tick(2)
+    assert(h.db.EVENTS[id])
+    local key="i:"..id
+    j.start(id)
+    assert(not h.db.EVENTS[key],"a raid leader cannot collect for someone else's event")
+
+    i.start(id)
+    tick(2)
+    local beacon=h.db.EVENTS[key]
+    assert(beacon and beacon.active and beacon.rl==a.name)
+    local popup=ForeverGuildHubInvitePopup
+    assert(not popup or not popup:IsShown(),"pending players see nothing")
+    h.rsvp({id=id},"Confirmed")
+    tick(2)
+    popup=ForeverGuildHubInvitePopup
+    assert(popup and popup:IsShown() and popup.pulse:IsPlaying() and popup.role:GetText()=="HEAL")
+    assert(popup.name:GetText()=="Invite night" and popup.info:GetText()=="RL: "..a.name)
+    popup.close.scripts.OnClick(popup.close,"LeftButton")
+    tick(1)
+    assert(not popup:IsShown())
+    i.stop(id) tick(2)
+    assert(not h.db.EVENTS[key].active)
+    i.start(id) tick(2)
+    assert(popup:IsShown(),"a new beacon revision reopens the popup")
+
+    -- Another group: never leave it, just ask.
+    grouped=true
+    j.join(id) tick(1)
+    assert(said=="Leave your current group first." and #invited==0)
+    assert(popup.info:GetText()=="Leave your current group first.")
+    grouped=false
+
+    -- No answer in 15 seconds restores the button.
+    local send=C_ChatInfo.SendAddonMessage
+    C_ChatInfo.SendAddonMessage=function() return 0 end
+    j.join(id) tick(1)
+    assert(popup.join.label:GetText()=="Waiting..." and not popup.join.enabled and not popup.pulse:IsPlaying())
+    tick(16)
+    assert(popup.join.enabled and popup.info:GetText()=="No response from Raid Leader.")
+    C_ChatInfo.SendAddonMessage=send
+
+    j.join(id) tick(2)
+    assert(invited[#invited]==b.name)
+    h.events.PARTY_INVITE_REQUEST("Some Stranger")
+    assert(accepts==0)
+    h.events.PARTY_INVITE_REQUEST(a.name.."-OtherRealm")
+    assert(accepts==1 and dialog.inviteAccepted==1 and hidden==0)
+    h.events.PARTY_INVITE_REQUEST(a.name)
+    assert(accepts==1,"the whitelist is single use")
+    grouped=true
+    b.roster[a.name]={unit="raid2"}
+    j.roster() tick(1)
+    assert(hidden==1 and not popup:IsShown())
+    grouped=false
+    b.roster={}
+
+    -- Twelve requests while the leader is still solo.
+    a.roster={[b.name]={}}
+    i.stop(id) i.start(id) tick(2)
+    invited,converted={},0
+    for n=1,12 do
+        local name="Extra Player"..n
+        g.members[name]={rank=3,online=true,class="MAGE"}
+        g.db.EVENTS["r:"..id..":"..name]={event=id,player=name,status="Confirmed",ts=ts,rev=n,by=name}
+        i.request(name,id)
+        i.request(name,id)
+    end
+    assert(#invited==4 and converted==0,#invited)
+    g.members["Extra Pending"]={rank=3,online=true,class="MAGE"}
+    i.request("Extra Pending",id)
+    assert(#invited==4)
+    grouped,count=true,2
+    a.roster["Extra Player1"]={}
+    i.roster()
+    assert(converted>0 and #invited==4)
+    raided=true
+    i.roster()
+    tick(3)
+    assert(#invited==12,"players beyond the event size are still invited: "..#invited)
+    local seen={}
+    for _,name in ipairs(invited) do assert(not seen[name]) seen[name]=true end
+    count=40
+    local before=#packets
+    g.members["Extra Late"]={rank=3,online=true,class="MAGE"}
+    g.db.EVENTS["r:"..id..":Extra Late"]={event=id,player="Extra Late",status="Confirmed",ts=ts,rev=99,by="Extra Late"}
+    i.request("Extra Late",id)
+    local full
+    for n=before+1,#packets do full=full or packets[n].c=="INV_ERR" and packets[n].r=="FULL" end
+    assert(full and #invited==12)
+
+    -- Leaving the raid ends the beacon.
+    grouped,raided,count=false,false,0
+    i.roster() tick(2)
+    assert(not g.db.EVENTS[key].active and not h.db.EVENTS[key].active)
+    for name in pairs(g.members) do if name:find("^Extra ") then g.members[name]=nil end end
+    for k,v in pairs(g.db.EVENTS) do if v.player and v.player:find("^Extra ") then g.db.EVENTS[k]=nil end end
+
+    -- A confirmed player who logs in later is handed the beacon directly.
+    a.roster={}
+    local info=GetGuildRosterInfo
+    local away=true
+    GetGuildRosterInfo=function(n)
+        local r={info(n)}
+        if r[1] and r[1]:gsub("%-.*$","")==b.name and away then r[9]=false end
+        return unpack(r,1,11)
+    end
+    g.scan()
+    i.start(id)
+    tick(2)
+    h.db.EVENTS[key]=nil
+    local auto=h.settings.autoUpdate
+    h.settings.autoUpdate=false
+    away=false
+    g.scan()
+    tick(5)
+    assert(h.db.EVENTS[key] and h.db.EVENTS[key].active and popup:IsShown())
+    h.settings.autoUpdate=auto
+    GetGuildRosterInfo=info
+
+    -- Header and calendar controls.
+    i.stop(id) tick(2)
+    assert(not popup:IsShown())
+    local H=a.hub
+    if not a.mainVisible() then a.toggle() end
+    H.go(3) tick(1)
+    local function headerText() return H.inviteButton and H.inviteButton:visible() and H.inviteButton.label:GetText() end
+    assert(headerText()=="Start invites",tostring(headerText()))
+    H.inviteButton.scripts.OnClick(H.inviteButton,"LeftButton")
+    tick(2)
+    assert(g.db.EVENTS[key].active and headerText()=="Stop invites")
+    H.inviteButton.scripts.OnEnter(H.inviteButton)
+    H.inviteButton.scripts.OnClick(H.inviteButton,"LeftButton")
+    tick(2)
+    assert(not g.db.EVENTS[key].active and headerText()=="Start invites")
+
+    -- Deleting the event removes its beacon.
+    i.start(id) tick(2)
+    g.delete("EVENTS",id) tick(3)
+    assert(not g.db.EVENTS[key] and not h.db.EVENTS[key] and not popup:IsShown())
+    IsInGroup,IsInRaid,UnitIsGroupLeader,GetNumGroupMembers,GetGuildRosterInfo=unpack(saved)
+    print("Start invites: beacon rights, popup rules, late login, whitelist, five-man queue, 40 cap and stop OK")
+end
 a.startComms()
 denied=true
 a.share()

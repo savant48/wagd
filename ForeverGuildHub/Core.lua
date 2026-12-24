@@ -537,6 +537,7 @@ function events.ZONE_CHANGED_NEW_AREA()
 end
 function events.GROUP_ROSTER_UPDATE()
     roster()
+    if F.guild.invites then F.guild.invites.roster() end
     F.refresh()
     if F.lootVisible() or F.Loot.inspectActive() then F.queueInspect() end
     if F.wasRaid ~= IsInRaid() then

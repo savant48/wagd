@@ -682,6 +682,7 @@ local function eventCard(list,index,y)
     for _,a in ipairs(e.sign) do table.insert(a.origin=="OUTSIDE" and outside or inside,a) end
     local top=y+131
     if live then
+        top=G.invites.card(list,e.id,top,w)
         if e.comment and e.comment~="" then
             local note=list:label(11,top,w-22,1,e.comment,white,11)
             note:SetWordWrap(true) note:SetHeight(0)

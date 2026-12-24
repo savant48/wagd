@@ -189,6 +189,12 @@ local function allowed(d,k,v,n,old)
             (v.size==10 or v.size==20 or v.size==40) and type(v.core)=="table" and type(v.bench)=="table" and type(v.owner)=="string" and type(v.name)=="string")
     end
     if d~="EVENTS" or v.event and G.db.EVENTS[v.event] and G.db.EVENTS[v.event].deleted then return false end
+    if k:sub(1,2)=="i:" then
+        local ev=v.event and G.db.EVENTS[v.event]
+        return ev~=nil and not ev.deleted and k=="i:"..v.event and type(v.active)=="boolean"
+            and type(v.rl)=="string" and type(v.ts)=="number" and type(v.expiresAt)=="number"
+            and (not v.active or v.rl==n) and G.edit(ev.owner,n)
+    end
     if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
     if v.run then
         if k~="l:"..v.event or not G.edit(nil,n) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
@@ -262,6 +268,7 @@ local function commit(d,k,v,base)
         if k=="@"..F.name and G.active() and F.mainVisible() then H.close() H.draw() end
     end
     G.refresh()
+    if d=="EVENTS" and G.invites then G.invites.update() end
 end
 local function transmit(d,k,target,base,cmd,dirty)
     local key=d..":"..k
@@ -462,6 +469,15 @@ local function receive(p,n,ch)
                     m.snapshot=check.b
                 end
                 local ordered=G.sorted(G.db[domain])
+                if domain=="EVENTS" then
+                    local events,records={},{}
+                    for _,key in ipairs(ordered) do
+                        local list=key:match("^%a:") and records or events
+                        list[#list+1]=key
+                    end
+                    for _,key in ipairs(records) do events[#events+1]=key end
+                    ordered=events
+                end
                 if domain=="ROSTERS" then
                     for pass=1,3 do
                         for _,key in ipairs(ordered) do
@@ -508,6 +524,10 @@ local function receive(p,n,ch)
         cool[key]=GetTime()+15
         local v=G.db[d][k]
         if v and v.by==F.name then transmit(d,k,n,nil,"SNAPSHOT") end
+    elseif c=="INV_REQ" then
+        if ch=="WHISPER" and G.invites then G.invites.request(n,p.e) end
+    elseif c=="INV_ERR" then
+        if ch=="WHISPER" and G.invites then G.invites.refused(n,p.e,p.r) end
     elseif c=="LOOT_FINAL" then
         if G.delegate then G.delegate(n,p.run) end
     else
@@ -527,6 +547,8 @@ local function receive(p,n,ch)
         if not v or type(v.rev)~="number" or v.rev>(GetServerTime()+300)*1000 then return end
         local relay=c=="SYNC_DATA" and ch=="WHISPER" and s and s.peer==n
         if not relay and v.by~=n then return end
+        -- Counts even when the leader resends a beacon we already have.
+        if G.invites and d=="EVENTS" and v.by==n and k:sub(1,2)=="i:" then G.invites.heard(n) end
         if d=="EVENTS" and (v.startTs or v.ts or v.deletedAt or 0)<GetServerTime()-2592000 then return end
         if d=="ROSTERS" and k:sub(1,1)=="@" and v.by~=n then
             if old and old.rev>=v.rev then return end
@@ -620,6 +642,8 @@ function G.receive(msg,ch,sender)
     end
 end
 function G.forward(run) send({c="LOOT_FINAL",run=run}) end
+function G.message(packet,target) send(packet,target) end
+function G.push(d,k,target) transmit(d,k,target) end
 local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
@@ -712,6 +736,10 @@ function G.scan()
         end
     end
     local was=G.online
+    local arrived={}
+    for n,member in pairs(members) do
+        if n~=F.name and member.online and not (G.members[n] and G.members[n].online) then arrived[#arrived+1]=n end
+    end
     G.members,G.online=members,online
     H.officer=G.admin(F.name)
     if not IsInInstance() and not InCombatLockdown() then
@@ -743,6 +771,10 @@ function G.scan()
         end)
     end
     G.refresh()
+    if G.invites then
+        for _,n in ipairs(arrived) do G.invites.arrived(n) end
+        G.invites.update()
+    end
 end
 function G.init()
     local root=ForeverGuildHubDB

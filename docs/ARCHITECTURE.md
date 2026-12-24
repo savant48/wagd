@@ -18,6 +18,7 @@
 | [Hub.lua](../ForeverGuildHub/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
 | [Sync.lua](../ForeverGuildHub/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |
 | [Live.lua](../ForeverGuildHub/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP, гільдчат і передача історії роздачі в календар |
+| [Invites.lua](../ForeverGuildHub/Invites.lua) | `F.guild.invites`: автозбір рейду за подією. Маяк, черга інвайтів РЛа, миготливе віконце, whitelist-прийом, кнопки шапки й календаря |
 | [Theme.lua](../ForeverGuildHub/Theme.lua) | Modern, Hybrid і Classic, ролі оформлення віджетів, шрифти й навігація |
 | [Collection.lua](../ForeverGuildHub/Collection.lua) | Збір рецептів, списки майстрів, знімки вкладок банку й перегляд гільдбанку |
 | [Guild.lua](../ForeverGuildHub/Guild.lua) | Ростери, список членів гільдії, календар, форми подій та історія роздачі з календаря |

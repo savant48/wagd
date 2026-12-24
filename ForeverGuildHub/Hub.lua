@@ -712,6 +712,7 @@ function H.draw()
         end
         H.rankBadge=s:button(w-228,y,140,M.btnH,"",nil,"plain",8,true)
         H.guildRank()
+        if G.invites then G.invites.header(s,w,y,px) end
     else
         H.indicator=nil
         s:button(w-198,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)

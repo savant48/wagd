@@ -24,6 +24,12 @@ function methods:SetValue(n)
     if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,n) end
 end
 methods.CreateLine=widget
+function methods:CreateAnimationGroup() return widget(self) end
+methods.CreateAnimation=widget
+methods.SetFromAlpha,methods.SetToAlpha,methods.SetDuration,methods.SetLooping=noop,noop,noop,noop
+function methods:Play() self.playing=true end
+function methods:Stop() self.playing=false end
+function methods:IsPlaying() return self.playing or false end
 methods.SetThickness,methods.SetStartPoint,methods.SetEndPoint=noop,noop,noop
 methods.CreateTexture=widget
 methods.CreateFontString=widget
