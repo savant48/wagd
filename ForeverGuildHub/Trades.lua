@@ -177,7 +177,8 @@ local function byPlayer(s)
     s:search(x+14,128,w-28,T("Search this player's recipes..."),personal,function(v)
         personal=v s.scrolls.personal.offset=0 H.filter()
     end)
-    list=s:scroll("personal",x+14,173,w-20,s.h-186)
+    -- Row painters run again on scroll: never reassign the other list's variable.
+    local book=s:scroll("personal",x+14,173,w-20,s.h-186)
     local rows={}
     local query=personal:match("^%s*(.-)%s*$"):lower()
     for _,v in ipairs(p.jobs) do
@@ -190,20 +191,20 @@ local function byPlayer(s)
         if #recipes==0 then rows[#rows+1]={empty=true} end
     end
     -- A grid of thin rules instead of boxes around recipes.
-    list:rows(rows,30,function(row,y)
+    book:rows(rows,30,function(row,y)
         if row.title then
-            list:label(8,y+3,list.w-60,24,row.title,gold,13,true)
-            list:label(list.w-46,y+3,38,24,row.count,muted,10,false,"RIGHT")
-            list:box(0,y+28,list.w,1,"divider")
+            book:label(8,y+3,book.w-60,24,row.title,gold,13,true)
+            book:label(book.w-46,y+3,38,24,row.count,muted,10,false,"RIGHT")
+            book:box(0,y+28,book.w,1,"divider")
         elseif row.empty then
-            list:label(8,y,list.w-16,30,T("No results"),muted)
+            book:label(8,y,book.w-16,30,T("No results"),muted)
         else
-            local half=math.floor(list.w/2)
-            list:box(half,y,1,30,"divider")
-            list:box(0,y+29,list.w,1,"divider")
+            local half=math.floor(book.w/2)
+            book:box(half,y,1,30,"divider")
+            book:box(0,y+29,book.w,1,"divider")
             for i,r in ipairs(row) do
                 local x=i==1 and 0 or half+1
-                local b=list:button(x,y,i==1 and half or list.w-x,30,r,nil,{"nav",white},nil,true,12)
+                local b=book:button(x,y,i==1 and half or book.w-x,30,r,nil,{"nav",white},nil,true,12)
                 b.label:SetWordWrap(true)
                 recipeButton(b,r,G.recipeID(row.job,r))
             end
@@ -305,15 +306,16 @@ local function byProfession(s)
         if starred[a.id]~=starred[b.id] then return starred[a.id] or false end
         return p.name<q.name
     end)
-    list=s:scroll("makers",x+12,119,width-18,s.h-132)
-    if #crafters==0 then list:label(0,28,list.w,30,T("No crafters"),muted,12,false,"CENTER") end
-    list:rows(crafters,63,function(c,y)
+    -- A variable of its own, or the recipe rows would paint into this pane.
+    local crew=s:scroll("makers",x+12,119,width-18,s.h-132)
+    if #crafters==0 then crew:label(0,28,crew.w,30,T("No crafters"),muted,12,false,"CENTER") end
+    crew:rows(crafters,63,function(c,y)
         local p=S.people[c.id]
-        list:box(0,y,list.w,57,"card")
-        person(list,9,y+6,list.w-87,p)
-        list:label(23,y+28,list.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
-        favorite(list,list.w-72,y+14,c.id)
-        list:button(list.w-38,y+14,28,28,"",function() H.whisper(p) end,purple,7)
+        crew:box(0,y,crew.w,57,"card")
+        person(crew,9,y+6,crew.w-87,p)
+        crew:label(23,y+28,crew.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
+        favorite(crew,crew.w-72,y+14,c.id)
+        crew:button(crew.w-38,y+14,28,28,"",function() H.whisper(p) end,purple,7)
     end)
 end
 local checking

@@ -233,6 +233,10 @@ local function testProfessionRendering()
     assert(hasLabel(list,"Recipe 10001"))
     list:scrollTo(list.limit)
     assert(not hasLabel(list,"Recipe 10001") and hasLabel(list,"Recipe 10900"))
+    -- Scrolling one list must never paint its rows into the other pane.
+    assert(not hasLabel(H.body.scrolls.players,"Recipe "))
+    H.body.scrolls.players:scrollTo(H.body.scrolls.players.limit)
+    assert(not hasLabel(list,a.name) and hasLabel(list,"Recipe 10900"))
     H.redraw()
     assert(lookups==900 and #list.pool.button<40)
     -- Hover shows the standard tooltip; Shift+click links the crafted item or the spell.
@@ -261,6 +265,7 @@ local function testProfessionRendering()
     list=H.body.scrolls.crafts
     assert(list.limit>33000 and #list.pool.button<30 and lookups==1700)
     list:scrollTo(list.limit)
+    assert(hasLabel(list,"Recipe ") and not hasLabel(H.body.scrolls.makers,"Recipe "))
     H.redraw()
     assert(lookups==1700 and #list.pool.button<30 and list.offset==list.limit)
     click("By player")
