@@ -793,12 +793,11 @@ function G.scan()
 end
 function G.init()
     local root=ForeverGuildHubDB
-    root.settings=root.settings or {autoUpdate=true,uiTheme="modern"}
+    root.settings=root.settings or {autoUpdate=true}
     G.settings=root.settings
     local scale=tonumber(G.settings.uiScale) or 85
     G.settings.uiScale=math.max(65,math.min(115,math.floor(scale/5+.5)*5))
-    local theme=G.settings.uiTheme
-    F.ThemeManager.theme=F.ThemeManager.allowSwitch and (theme=="hybrid" or theme=="classic") and theme or "modern"
+    F.ThemeManager.load(G.settings,root)
     if not G.live then return end
     local result=C_ChatInfo.RegisterAddonMessagePrefix(G.prefix)
     G.ready=result==0 or result==3

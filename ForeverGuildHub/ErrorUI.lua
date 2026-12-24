@@ -8,7 +8,7 @@ local openList
 
 -- A read-only, scrollable, selectable block of text.
 local function textBox(s,key,x,y,w,h,value)
-    s:box(x,y,w,h,"0d111a","2b354f")
+    s:box(x,y,w,h,"input")
     local list=s:scroll(key,x+8,y+8,w-12,h-16)
     local box=list.editor
     if not box then
@@ -20,7 +20,7 @@ local function textBox(s,key,x,y,w,h,value)
         box:SetAutoFocus(false)
         box:SetMaxLetters(0)
         U.font(box,M.fontMd)
-        box:SetTextColor(U.rgb("e2e8f0"))
+        U.tint(box,"e2e8f0")
         box:SetScript("OnEscapePressed",H.close)
         box:SetScript("OnHide",function(self) self:ClearFocus() end)
         box:SetScript("OnSizeChanged",function(_,_,height) list:finish(height+6) end)

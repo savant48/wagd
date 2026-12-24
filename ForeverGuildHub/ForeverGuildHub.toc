@@ -13,11 +13,11 @@ Samples.lua
 Loot.lua
 Core.lua
 Comms.lua
+Theme.lua
 UI.lua
 Hub.lua
 Sync.lua
 Live.lua
-Theme.lua
 Collection.lua
 Guild.lua
 Trades.lua

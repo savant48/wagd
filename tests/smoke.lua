@@ -650,7 +650,7 @@ do
     local page=search.parent.parent
     local backgrounds={}
     for _,w in ipairs(frames) do
-        if w.parent==page and (w.skinBG=="121621" or w.skinBG=="111520") then
+        if w.parent==page and (w.variant=="panel") then
             backgrounds[#backgrounds+1]=w
         end
     end
@@ -1590,14 +1590,95 @@ local function testUsuryDemo()
     click("Create")
     assert(visible("UI preview") and #sent==packets)
     click("Done")
-    for _,theme in ipairs({"hybrid","classic","modern"}) do
-        F.ThemeManager:ApplyTheme(theme)
+    for _,theme in ipairs({"modern","hybrid"}) do
+        F.ThemeManager.apply(theme)
         H.go(6)
         assert(rows()==4)
     end
     print("usury demo: states, strikethrough, filters, record modal and themes OK")
 end
 testUsuryDemo()
+-- Switching skins must not move, resize, add or remove a single widget.
+local function testSkins()
+    local H,T=F.hub,F.ThemeManager
+    local function snapshot()
+        local out={}
+        local function add(surface,tag)
+            for kind,pool in pairs(surface.pool) do
+                for i,w in ipairs(pool) do
+                    if i<=surface.used[kind] and w:visible() then
+                        out[#out+1]=table.concat({tag,kind,i,tostring(w.x),tostring(w.relative),tostring(w.width),tostring(w.height)},":")
+                    end
+                end
+            end
+            for key,list in pairs(surface.scrolls or {}) do
+                if list.viewport:visible() then
+                    for kind,pool in pairs(list.pool) do
+                        for i,w in ipairs(pool) do
+                            if i<=list.used[kind] and w:visible() then
+                                out[#out+1]=table.concat({tag,key,kind,i,tostring(w.x),tostring(w.relative),tostring(w.width),tostring(w.height)},":")
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        add(H.shell,"shell") add(H.body,"body") add(H.dialog,"dialog")
+        for _,frame in ipairs({H.win,H.body.frame,H.raids,H.dock.frame}) do
+            out[#out+1]=table.concat({tostring(frame.x),tostring(frame.relative),tostring(frame.width),tostring(frame.height),tostring(frame:GetScale())},":")
+        end
+        table.sort(out)
+        return table.concat(out,"\n")
+    end
+    assert(T.theme=="hybrid" and T.allowSwitch)
+    H.chat=true
+    for section=1,7 do
+        T.apply("hybrid")
+        H.go(section)
+        local hybrid=snapshot()
+        T.apply("modern")
+        assert(H.section==section and snapshot()==hybrid,"layout moved in section "..section)
+    end
+    for _,open in ipairs({F.usury.open,F.openErrorDialog}) do
+        T.apply("hybrid")
+        H.go(6)
+        open()
+        local hybrid=snapshot()
+        H.close()
+        T.apply("modern")
+        open()
+        assert(snapshot()==hybrid)
+        H.close()
+    end
+    T.apply("hybrid")
+    -- The removed theme and unknown values migrate; the default applies to new players.
+    for saved,expected in pairs({classic="hybrid",bogus="hybrid",modern="modern",hybrid="hybrid"}) do
+        local settings={uiTheme=saved}
+        T.load(settings,{})
+        assert(settings.uiTheme==expected and T.theme==expected)
+    end
+    local fresh={}
+    T.load(fresh,{})
+    assert(fresh.uiTheme=="hybrid")
+    local legacy={}
+    T.load(legacy,{theme="classic"})
+    assert(legacy.uiTheme=="hybrid")
+    T.allowSwitch=false
+    local locked={uiTheme="modern"}
+    T.load(locked,{})
+    assert(T.theme=="hybrid")
+    T.apply("modern")
+    assert(T.theme=="hybrid")
+    H.go(7)
+    assert(not visible(F.T("theme_modern")))
+    T.allowSwitch=true
+    H.go(7)
+    assert(visible("Modern") and visible("Hybrid (Warcraft)"))
+    H.chat=false
+    H.go(1)
+    print("skins: identical layout, switching, saved theme migration and locked skin OK")
+end
+testSkins()
 local function testGuildHub()
     local H=F.hub
     assert(SLASH_FOREVERGUILDHUB1=="/fgh")

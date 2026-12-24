@@ -10,7 +10,7 @@
 | --- | --- |
 | Синхронізація, черги, права | [Sync.lua](../ForeverGuildHub/Sync.lua) → `G.sync`, `G.receive`, `G.put`, `G.scan`, `allowed` |
 | Склад, ролі, RSVP, архів рейду | [Live.lua](../ForeverGuildHub/Live.lua) → `G.view`, `G.manage`, `G.rsvp`, `G.finish`, `G.recordRun` |
-| Теми | [Theme.lua](../ForeverGuildHub/Theme.lua) → `F.ThemeManager:ApplyTheme` |
+| Теми (Settings → `Hybrid` / `Modern`) | [Theme.lua](../ForeverGuildHub/Theme.lua) → `F.ThemeManager.apply`; `allowSwitch=false` ховає перемикач і лишає `hybrid` |
 | Рецепти та вкладки банку | [Collection.lua](../ForeverGuildHub/Collection.lua) → `G.trades`, `G.shareJobs`, `G.bankView` |
 
 ## Головне вікно
@@ -27,7 +27,7 @@
 | Календар → Raid ID або Таблиця луту | [Guild.lua](../ForeverGuildHub/Guild.lua) → `eventHistory`, `H.refreshCalendar` → `L.eventRun`, `L.openEvent` |
 | Повідомлення майстру | [Trades.lua](../ForeverGuildHub/Trades.lua) → `H.whisper` → `ChatFrameUtil.ActivateChat` → `SetTellTarget` → `SetChatType("WHISPER")` → `UpdateHeader()` |
 | Професії | `H.builders[4]` → `G.trades`, `G.recipes`, `professionIndex`, `Surface:rows`. Відомі користувачі аддону з поточної гільдії, пошук за гравцем або рецептом, обране та публікація вибраних професій через `syncModal` |
-| Банк | `H.builders[5]` → `G.bankView` для живих даних. Request data, пошук за назвою або ID, 98 слотів, підказки й загальна сума золота. `H.bankGrid` групує колонки в Classic |
+| Банк | `H.builders[5]` → `G.bankView` для живих даних. Request data, пошук за назвою або ID, 98 слотів, підказки й загальна сума золота. Вкладки банку горизонтальні в обох скінах |
 | Шрифти та піктограми | [Media](../ForeverGuildHub/Media), `F.ui.font`, `H.symbol` |
 
 [Samples.lua](../ForeverGuildHub/Samples.lua) містить приклади для перегляду макета. Перевірки ізоляції демонстраційних даних і локалізації є в `testGuildHub` у [smoke.lua](../tests/smoke.lua).

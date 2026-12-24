@@ -8,11 +8,11 @@ local lootTitle, drops, focus, all
 local demandRaid,demandBoss,demandText=nil,nil,""
 local gold, muted = "f5d77f", "94a3b8"
 local tier = {"fbbf24","38bdf8","cbd5e1"}
-local function color(value,hex) return "|cff"..hex..value.."|r" end
+local function color(value,hex) return "|cff"..F.ThemeManager.text(hex)..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
 
-local M={headerH=38,classicHeaderH=54,sidebarW=188,btnH=24,btnSmH=20,btnLgH=28,
-    inputH=24,subTabH=24,bottomTabH=28,roleW=36,roleH=15,iconMd=30,iconSm=22,
+local M={headerH=38,sidebarW=188,btnH=24,btnSmH=20,btnLgH=28,
+    inputH=24,subTabH=24,roleW=36,roleH=15,iconMd=30,iconSm=22,
     fontXs=9,fontSm=10,fontMd=11,fontLg=13}
 local round=function(n) return math.floor(n+.5) end
 local placements,raidLists
@@ -37,87 +37,60 @@ end
 local function rgb(hex)
     return tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
 end
-local function fill(t,hex)
-    local r,g,b=rgb(hex)
-    t:SetColorTexture(r,g,b,1)
-end
-local function border(frame)
-    local edges={}
-    for i,anchors in ipairs({{"TOPLEFT","TOPRIGHT"},{"BOTTOMLEFT","BOTTOMRIGHT"},{"TOPLEFT","BOTTOMLEFT"},{"TOPRIGHT","BOTTOMRIGHT"}}) do
-        local edge=frame:CreateTexture(nil,"BORDER")
-        edge:SetPoint(anchors[1],frame,anchors[1],0,0)
-        edge:SetPoint(anchors[2],frame,anchors[2],0,0)
-        if i<3 then edge:SetHeight(1) else edge:SetWidth(1) end
-        edges[i]=edge
-    end
-    frame.edges=edges
-end
-local function style(frame,bg,edge,role)
-    local native,transparent
-    if F.ThemeManager then bg,edge,native,transparent=F.ThemeManager.paint(frame,bg,edge,role) end
-    if not frame.bg then frame.bg=background(frame,0,0,0) end
-    fill(frame.bg,bg)
-    if not frame.edges then border(frame) end
-    frame.bg:SetShown(not native and not transparent)
-    for _,t in ipairs(frame.edges) do
-        fill(t,edge or bg)
-        t:SetShown(not native and not transparent)
-    end
-end
+local function style(frame,variant,mark) F.ThemeManager.skin(frame,variant,mark) end
 local function font(line,size,bold)
     local manager=F.ThemeManager
-    local theme=manager and manager.theme or "modern"
-    if manager then manager.fonts[line]={size,bold} end
-    local path=theme=="classic" and (STANDARD_TEXT_FONT or GameFontNormal and GameFontNormal:GetFont())
-    line:SetFont(path or "Interface\\AddOns\\ForeverGuildHub\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
-    local shadow=theme=="modern" and 0 or 1
+    manager.fonts[line]={size,bold}
+    line:SetFont("Interface\\AddOns\\ForeverGuildHub\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    local shadow=manager.tokens().shadow
     line:SetShadowColor(0,0,0,1)
     line:SetShadowOffset(shadow,-shadow)
+end
+-- Colour a registered line so that a skin switch can translate it again.
+local function tint(line,hex)
+    line.tint=hex
+    line:SetTextColor(rgb(F.ThemeManager.text(hex)))
 end
 local function text(parent,x,y,w,h,label,fontName,align)
     local line = place(parent:CreateFontString(nil,"OVERLAY",fontName or "GameFontHighlight"),x,y,w,h)
     line:SetJustifyH(align or "LEFT")
     line:SetWordWrap(false)
     font(line,fontName=="GameFontNormalLarge" and M.fontLg or fontName=="GameFontHighlightSmall" and M.fontSm or M.fontMd,fontName=="GameFontNormalLarge" or fontName=="GameFontNormal")
-    if fontName=="GameFontNormal" or fontName=="GameFontNormalLarge" then line:SetTextColor(rgb(gold)) end
+    if fontName=="GameFontNormal" or fontName=="GameFontNormalLarge" then tint(line,gold) end
     F.caption(line,label or "")
     return line
 end
 local function button(parent,x,y,w,h,label,action,noTemplate)
-    local b
-    if not noTemplate then
-        local ok,native=pcall(CreateFrame,"Button",nil,parent,"UIPanelButtonTemplate")
-        if ok and native.GetRegions then
-            b=native
-            b.skinTemplate={}
-            for _,r in ipairs({b:GetRegions()}) do
-                if r:IsObjectType("Texture") then table.insert(b.skinTemplate,r) end
-            end
-            if b.NineSlice then table.insert(b.skinTemplate,b.NineSlice) end
-            if #b.skinTemplate==0 then b.skinTemplate=nil end
-        elseif ok then b=native end
-    end
-    b=place(b or CreateFrame("Button",nil,parent),x,y,w,h)
-    b.skinButton=true
-    style(b,"161c2b","29324a",noTemplate and "item" or "btn_secondary")
+    local b=place(CreateFrame("Button",nil,parent),x,y,w,h)
+    b.isItem=noTemplate
     local hover = b:CreateTexture(nil,"HIGHLIGHT")
     hover:SetAllPoints()
-    hover:SetColorTexture(0.6,0.75,1,0.09)
     local press = b:CreateTexture(nil,"OVERLAY")
     press:SetAllPoints()
-    press:SetColorTexture(0.97,0.82,0.45,0.12)
     press:Hide()
+    b.hover,b.press=hover,press
     b:SetScript("OnMouseDown",function() press:Show() end)
     b:SetScript("OnMouseUp",function() press:Hide() end)
     b:SetScript("OnHide",function() press:Hide() end)
     b.label = text(b,4,0,w-8,h,label,nil,"CENTER")
+    tint(b.label,"e2e8f0")
+    style(b,noTemplate and "item" or "plain")
+    if b.HookScript then
+        local function repaint() style(b,b.variant,b.mark) end
+        b:HookScript("OnEnable",repaint)
+        b:HookScript("OnDisable",repaint)
+    end
     b:RegisterForClicks("LeftButtonUp","RightButtonUp")
     b:SetScript("OnClick",action)
     return b
 end
 local function active(b,on)
-    style(b,on and "262013" or "121722",on and "987632" or "252d42",b.skinRole=="item" and "item" or on and "btn_primary" or "btn_secondary")
-    b.label:SetTextColor(rgb(on and gold or "cbd5e1"))
+    tint(b.label,on and gold or "cbd5e1")
+    if b.isItem then style(b,on and "itemSelected" or "item") else style(b,on and "on" or "plain") end
+end
+local function subtab(b,on)
+    tint(b.label,on and gold or "cbd5e1")
+    F.ThemeManager.skinSubTab(b,on)
 end
 local function tooltip(b)
     if b.id and b.id > 0 then
@@ -239,7 +212,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
     return area
 end
 
-F.ui={M=M,style=style,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     item=item,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority}
 
 local function buildEditor()
@@ -251,7 +224,7 @@ local function buildEditor()
     local box = panel(dialog,362,162,474,342)
     box:ClearAllPoints()
     box:SetPoint("CENTER")
-    style(box,"141926","967739")
+    style(box,"popup")
     local pic = icon(box,18,16,42)
     local title = text(box,72,14,380,25,"","GameFontNormalLarge")
     local note = text(box,72,39,380,20,"","GameFontHighlightSmall")
@@ -391,10 +364,10 @@ local function buildBrowser(page)
     local previous, query, results = nil, "", {}
     local frame=panel(page,270,0,714,raidPageHeight)
     frame:SetFrameLevel(page:GetFrameLevel())
-    style(frame,"121621","262e42")
+    style(frame,"panel")
     local bossY=44
     local bossPanel=panel(page,0,bossY,258,raidPageHeight-bossY)
-    style(bossPanel,"111520","232b3f")
+    style(bossPanel,"panel")
     function page.resize(_,height)
         frame:SetHeight(height)
         bossPanel:SetHeight(height-bossY)
@@ -407,7 +380,7 @@ local function buildBrowser(page)
     active(dropdown,true)
     F.hub.symbol(dropdown,11,226,4,16,gold)
     local field = panel(page,520,0,258,M.inputH)
-    style(field,"0d111a","2b354f")
+    style(field,"input")
     F.hub.symbol(field,9,8,4,16,muted)
     local search = place(CreateFrame("EditBox",nil,field),30,0,190,M.inputH)
     search:SetAutoFocus(false)
@@ -419,7 +392,7 @@ local function buildBrowser(page)
         search:ClearFocus()
     end
     local reset = button(field,218,0,28,M.inputH,"X",clear,true)
-    style(reset,"0d111a",nil,"chromeless")
+    style(reset,"chromeless")
     search:SetScript("OnEscapePressed",clear)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
     search:SetScript("OnHide",function(self) self:ClearFocus() end)
@@ -449,12 +422,12 @@ local function buildBrowser(page)
     end,function(row,boss)
         local on=query=="" and boss==selected
         active(row,on)
-        if not on then style(row,"111520") end
+        if not on then style(row,"rowAlt") end
         row.title:SetText(color("•   "..boss.name,on and gold or muted))
     end)
     picker=panel(page,0,26,258,8+26*#F.raids)
     picker:SetFrameLevel(page:GetFrameLevel()+15)
-    style(picker,"141926","796332")
+    style(picker,"popup")
     local function choose(r)
         raid,selected=r,r.bosses[1]
         picker:Hide()
@@ -464,16 +437,6 @@ local function buildBrowser(page)
     end
     for i,r in ipairs(F.raids) do
         button(picker,4,4+26*(i-1),250,M.btnH,r.name.." ("..r.size..")",function() choose(r) end)
-    end
-    local native
-    if MenuUtil then
-        native=place(CreateFrame("DropdownButton",nil,page,"WowStyle1DropdownTemplate"),0,0,258,M.inputH)
-        native:SetupMenu(function(_,root)
-            for _,r in ipairs(F.raids) do
-                root:CreateRadio(r.name.." ("..r.size..")",function() return raid==r end,function() choose(r) end)
-            end
-        end)
-        native:Hide()
     end
     picker:Hide()
     page:SetScript("OnHide",function() picker:Hide() end)
@@ -503,19 +466,10 @@ local function buildBrowser(page)
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
         row.slot:SetText(color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted))
         row.priority:SetText(wish and priority(wish.p)..(wish.slot=="WEAPON_OFF" and " OH" or "") or "")
-        style(row,wish and "1c1a16" or "0e121b",wish and "776135" or "20283b")
+        style(row,wish and "itemMarked" or "item")
     end)
     page.render = function()
-        local classic=native and F.ThemeManager.theme=="classic"
-        dropdown:SetShown(not classic)
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
-        if native then
-            native:SetShown(classic and true or false)
-            if classic then
-                picker:Hide()
-                if native.OverrideText then native:OverrideText(dropdown.label:GetText()) end
-            end
-        end
         local searching = query ~= ""
         local pending
         results,pending=searchItems(searching and order or selected.items,query)
@@ -569,7 +523,7 @@ local function exportWishlist()
     local H=F.hub
     local s=H.modal(740,450,T("Export Wish List").."   •   "..viewed)
     s:label(18,43,700,24,"CSV    /    "..count.." "..T("wishes"),muted)
-    s:box(18,74,704,306,"0d111a","2b354f")
+    s:box(18,74,704,306,"input")
     local list=s:scroll("wishlistCSV",29,84,685,286)
     local box=list.editor
     if not box then
@@ -581,7 +535,7 @@ local function exportWishlist()
         box:SetAutoFocus(false)
         box:SetMaxLetters(0)
         font(box,13)
-        box:SetTextColor(rgb("e2e8f0"))
+        tint(box,"e2e8f0")
         box:SetScript("OnEscapePressed",H.close)
         box:SetScript("OnHide",function(self) self:ClearFocus() end)
         box:SetScript("OnSizeChanged",function(_,_,height) list:finish(height+6) end)
@@ -614,17 +568,11 @@ local function buildCharacter(page)
     local geometry=placements
     placements=nil
     local center=panel(page,0,0,1,1)
-    style(center,"10141f","273047","panel")
+    style(center,"panel")
     local title=text(center,0,0,1,1,"","GameFontNormal","CENTER")
     local stats=text(center,0,0,1,1,"","GameFontHighlightSmall","CENTER")
     stats:SetWordWrap(true)
     local model=CreateFrame("PlayerModel",nil,center)
-    local rotate={}
-    for i,delta in ipairs({-1,1}) do
-        rotate[i]=button(center,0,0,M.btnH,M.btnH,i==1 and "<" or ">",function()
-            if model.SetFacing then model:SetFacing(model:GetFacing()+delta*.4) end
-        end,true)
-    end
     local totals=text(center,0,0,1,1,"",nil,"CENTER")
     local back=button(center,0,0,1,M.btnH,"My character",function()
         if test then selectTab(3) else F.showCharacter(F.name) end
@@ -637,7 +585,7 @@ local function buildCharacter(page)
     local function createCard(slot,weapon)
         local card=panel(page,0,0,1,1)
         cards[slot]=card
-        style(card,"121621","262e42","card")
+        style(card,"card")
         card.name=text(card,0,0,1,1,F.labels[slot],weapon and "GameFontNormal" or "GameFontHighlightSmall")
         card.gear,card.wishes,card.empty,card.count,card.headers={},{},{},{},{}
         for i=1,#F.slots[slot] do card.gear[i]=icon(card,0,0,M.iconMd) end
@@ -654,7 +602,7 @@ local function buildCharacter(page)
         headers[col]={}
         for i,label in ipairs(labels) do
             headers[col][i]=text(page,0,0,1,1,label,i<=2 and "GameFontHighlightSmall" or nil,i==1 and "LEFT" or "CENTER")
-            if i<=2 then headers[col][i]:SetTextColor(rgb(muted)) end
+            if i<=2 then tint(headers[col][i],muted) end
         end
         for _,slot in ipairs(slots) do createCard(slot,false) end
     end
@@ -713,8 +661,6 @@ local function buildCharacter(page)
         position(title,3,7,centerW-6,23)
         position(stats,3,31,centerW-6,26)
         position(model,0,58,centerW,armorHeight-120)
-        position(rotate[1],4,armorHeight-88,M.btnH,M.btnH)
-        position(rotate[2],centerW-28,armorHeight-88,M.btnH,M.btnH)
         position(totals,3,armorHeight-60,centerW-6,24)
         position(back,5,armorHeight-33,centerW-10,M.btnH)
         back.label:SetSize(centerW-18,M.btnH)
@@ -751,7 +697,6 @@ local function buildCharacter(page)
         back.label:SetText(test and T("Back to loot") or T("My character"))
         local unit=state.roster[viewed] and state.roster[viewed].unit
         model:SetShown(unit~=nil)
-        for _,arrow in ipairs(rotate) do arrow:SetShown(unit~=nil and F.ThemeManager.theme~="modern") end
         if unit and unit~=currentUnit then model:SetUnit(unit) end
         currentUnit=unit
         for slot,card in pairs(cards) do
@@ -823,7 +768,7 @@ local function buildLoot(page)
         end,function(row,entry)
             row.label:SetText(T(entry.name)..(entry.size and " ("..entry.size..")" or ""))
         end,true)
-        style(menu,"141926","796332","panel")
+        style(menu,"popup")
         menu:SetFrameLevel(page:GetFrameLevel()+15)
         menu:Hide()
         return menu
@@ -833,7 +778,7 @@ local function buildLoot(page)
     raidPicker:update(raidOptions)
     local previousRaid
     local searchField=panel(page,558,0,426,M.inputH)
-    style(searchField,"0d111a","2b354f")
+    style(searchField,"input")
     F.hub.symbol(searchField,9,8,4,16,muted)
     local search=place(CreateFrame("EditBox",nil,searchField),28,0,360,M.inputH)
     search:SetAutoFocus(false)
@@ -845,7 +790,7 @@ local function buildLoot(page)
         search:ClearFocus()
     end
     local reset=button(searchField,393,0,28,M.inputH,"X",clearSearch,true)
-    style(reset,"0d111a",nil,"chromeless")
+    style(reset,"chromeless")
     search:SetScript("OnEscapePressed",clearSearch)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
     search:SetScript("OnTextChanged",function(self)
@@ -982,7 +927,7 @@ local function buildSets(page)
         render()
     end
     local mine = panel(page,0,0,984,68)
-    style(mine,"121621","262e42")
+    style(mine,"panel")
     local summary = text(mine,12,7,182,23,"","GameFontNormalLarge")
     local group = text(mine,12,33,182,22,"","GameFontHighlightSmall")
     local bank, headers, families = {}, {}, {}
@@ -1159,13 +1104,13 @@ local function build()
     end
     win.closeTest=button(area,804,0,180,M.btnH,"Close preview",function() F.closeTestView() end)
     win.share=button(area,780,0,204,M.btnH,"Share in Chat",function() F.share() end)
-    style(win.share,"1a2133","806831")
+    style(win.share,"soft")
     local shareIconSize=18
     F.hub.symbol(win.share,10,12,(M.btnH-shareIconSize)/2,shareIconSize,gold)
-    win.share.label:SetTextColor(rgb(gold))
+    tint(win.share.label,gold)
     win.share.label:ClearAllPoints()
     place(win.share.label,27,0,166,M.btnH)
-    style(panel(area,0,29,984,1),"252d42")
+    style(panel(area,0,29,984,1),"divider")
     for i=1,4 do
         pages[i]=panel(area,0,37,984,raidPageHeight)
         pages[i]:Hide()
@@ -1220,7 +1165,7 @@ selectTab = function(index)
     dialog:Hide()
     F.hub.go(1)
     win:Show()
-    for i,b in pairs(tabs) do active(b,tab == i) end
+    for i,b in pairs(tabs) do subtab(b,tab == i) end
     for i=1,4 do
         pages[i]:SetShown(tab == i)
     end
@@ -1240,9 +1185,8 @@ function F.fitMain()
         original={point,relative,anchor,(x or 0)*oldScale,(y or 0)*oldScale}
     end
     local h=F.hub
-    local extraBottom=F.ThemeManager.theme~="modern" and 32 or 0
     local userScale=(F.guild.settings.uiScale or 85)/100
-    local fit=math.min((UIParent:GetWidth()-left-20)/h.w,(UIParent:GetHeight()-20)/(h.h+extraBottom))
+    local fit=math.min((UIParent:GetWidth()-left-20)/h.w,(UIParent:GetHeight()-20)/h.h)
     local scale=math.max(.5,math.min(userScale,fit))
     if scale~=oldScale then win:SetScale(scale) end
     if left>0 then

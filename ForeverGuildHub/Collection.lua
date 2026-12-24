@@ -180,26 +180,18 @@ local bankTab,query,selected=1,"",nil
 local M=F.ui.M
 
 function H.bankGrid(s,x,y,w,h)
-    local grouped=F.ThemeManager.theme=="classic"
-    local gap=grouped and 6 or 0
-    local size=math.max(12,math.min(M.iconMd,math.floor((w-24-gap*6-26)/14),math.floor((h-18-12)/7)))
-    local gridW,gridH=14*size+26+gap*6,7*size+12
+    local size=math.max(12,math.min(M.iconMd,math.floor((w-24-26)/14),math.floor((h-18-12)/7)))
+    local gridW,gridH=14*size+26,7*size+12
     local start=x+math.floor((w-gridW)/2)
-    s:box(start-7,y,gridW+14,gridH+14,"090c13","1e2536","inset")
-    if grouped then
-        for i=0,6 do
-            s:box(start+i*(size*2+4+gap)-2,y+4,size*2+6,gridH+6,"100e0c","595348","custom")
-        end
-    end
+    s:box(start-7,y,gridW+14,gridH+14,"inset")
     return function(col,row)
-        return start+col*(size+2)+gap*math.floor(col/2),y+7+row*(size+2),size
+        return start+col*(size+2),y+7+row*(size+2),size
     end, y+gridH+19
 end
 
 function G.bankView(s)
     local db=G.db.BANK.snapshot or {tabs={}}
     local w,h=s.w,s.h
-    local vertical=F.ThemeManager.theme~="modern"
     local tabs=G.sorted(db.tabs)
     if not db.tabs[bankTab] then bankTab,selected=tabs[1] or 1,nil end
     local due=math.max(0,math.ceil((G.bankDue or 0)-GetTime()))
@@ -216,8 +208,8 @@ function G.bankView(s)
         end)
     end
     if db.by then s:label(0,0,w-170,M.btnH,T("Updated by").."  "..db.by.."  "..date("%d.%m %H:%M",db.at),H.muted) end
-    local panelW=w-(vertical and 38 or 0)
-    s:box(0,32,panelW,h-32,"121621","2a334a")
+    local panelW=w
+    s:box(0,32,panelW,h-32,"panel")
     local search=query:lower()
     local function matches(id)
         local name=C_Item.GetItemInfo(id)
@@ -226,9 +218,8 @@ function G.bankView(s)
     s:search(panelW-299,41,171,T("Search items..."),query,function(v) query=v H.filter() end)
     local money=db.gold or 0
     local coins=GetCoinTextureString and GetCoinTextureString(money) or tostring(money)
-    s:badge(panelW-121,41,112,M.btnH,coins,H.gold,"0b0e16","283148")
+    s:badge(panelW-121,41,112,M.btnH,coins,H.gold,"inset")
     local tabWidth=math.min(120,math.floor((panelW-18)/math.max(1,#tabs)))
-    local tabHeight=math.min(33,math.floor((h-39)/math.max(1,#tabs)))
     for j,tab in ipairs(tabs) do
         local name,icon=GetGuildBankTabInfo(tab)
         local title=name or "Tab "..tab
@@ -236,15 +227,13 @@ function G.bankView(s)
         if search~="" then
             for _,entry in pairs(db.tabs[tab].slots) do if matches(entry.id) then count=count+1 end end
         end
-        local b=s:button(vertical and panelW or 9+(j-1)*tabWidth,vertical and 37+(j-1)*tabHeight or 72,
-            vertical and 38 or tabWidth-3,vertical and tabHeight or M.btnH,
-            vertical and (icon and "|T"..icon..":20:20|t" or tostring(tab)) or title,
+        local b=s:button(9+(j-1)*tabWidth,72,
+            tabWidth-3,M.btnH,
+            title,
             function() bankTab,selected=tab,nil H.redraw() end,bankTab==tab and "on" or "plain")
         if search~="" then
-            local x=vertical and panelW+19 or 9+j*tabWidth-24
-            local y=vertical and 37+(j-1)*tabHeight or 72
-            if not vertical then b.label:SetWidth(tabWidth-28) end
-            s:badge(x,y+2,19,13,count,H.green,"0c3029","166452")
+            b.label:SetWidth(tabWidth-28)
+            s:badge(9+j*tabWidth-24,74,19,13,count,H.green,"good")
         end
         b.enter=function() GameTooltip:SetOwner(b,"ANCHOR_RIGHT") GameTooltip:SetText(title) GameTooltip:Show() end
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -255,9 +244,9 @@ function G.bankView(s)
     for _ in pairs(snapshot.slots) do occupied=occupied+1 end
     local title=GetGuildBankTabInfo(bankTab)
     s:label(9,41,panelW-317,M.btnH,(title or "Tab "..bankTab).."  "..occupied.."/98",H.gold,M.fontLg,true)
-    local gridY=vertical and 78 or 104
+    local gridY=104
     local point,footer=H.bankGrid(s,0,gridY,panelW,h-gridY-51)
-    s:box(8,footer,panelW-16,29,"0c1018","222a3e","inset")
+    s:box(8,footer,panelW-16,29,"inset")
     local details=s:label(16,footer,panelW-32,29,"",H.muted)
     local function show(slot)
         local entry=snapshot.slots[slot]

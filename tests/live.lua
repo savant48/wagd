@@ -46,7 +46,7 @@ C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
 end
 local function client(n)
     local c={name=n,me={main="RDD",updatedAt=GetServerTime(),class="MAGE",equip={},wishlist={},tier="000000"},roster={}}
-    ForeverGuildHubDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "hybrid"}}
+    ForeverGuildHubDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
     for file in io.lines(addon.."/"..addon..".toc") do
         file=file:gsub("\r","")
         if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,c) end
@@ -179,18 +179,13 @@ assert(hasLabel(H.body.scrolls.guild,names.raid3) and H.body.pool.check[1].check
 assert(not g.trades().index[names.raid3])
 click("Show players without the addon")
 assert(not hasLabel(H.body.scrolls.guild,names.raid3))
-assert(a.ThemeManager.theme=="classic" and b.ThemeManager.theme=="hybrid")
-assert(g.settings.uiTheme=="classic" and h.settings.uiTheme=="hybrid")
+assert(a.ThemeManager.theme=="hybrid" and b.ThemeManager.theme=="modern")
+assert(g.settings.uiTheme=="hybrid" and h.settings.uiTheme=="modern")
 local packetCount=#packets
-for _,theme in ipairs({"classic","hybrid","modern"}) do
-    a.ThemeManager:ApplyTheme(theme)
+for _,theme in ipairs({"modern","hybrid"}) do
+    a.ThemeManager.apply(theme)
     assert(a.ThemeManager.theme==theme and g.settings.uiTheme==theme)
     for i=1,7 do H.go(i) end
-    if theme~="modern" then
-        local tabs=a.ThemeManager.tabs
-        assert(#tabs==7 and tabs[1].relativeTo==H.win and tabs[1].relative=="BOTTOMLEFT")
-        assert(tabs[7].relativeTo==tabs[6])
-    end
     H.win:ClearAllPoints()
     H.win:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",36,696)
     local anchorX,anchorY=H.win.x*H.win:GetScale(),H.win.y*H.win:GetScale()
@@ -203,7 +198,7 @@ for _,theme in ipairs({"classic","hybrid","modern"}) do
         local button=assert(scaleButton(scale))
         button.scripts.OnClick(button,"LeftButton")
         assert(g.settings.uiScale==scale and H.win:GetScale()<=scale/100)
-        assert(scaleButton(scale).skinRole=="btn_primary")
+        assert(scaleButton(scale).variant=="on")
         assert(math.abs(H.win.x*H.win:GetScale()-anchorX)<.001)
         assert(math.abs(H.win.y*H.win:GetScale()-anchorY)<.001)
         for _,frame in ipairs({H.raids,H.shell.frame,H.body.frame,H.dock.frame,H.dialog.frame}) do
@@ -211,7 +206,7 @@ for _,theme in ipairs({"classic","hybrid","modern"}) do
         end
     end
     click("Reset to 85%")
-    assert(g.settings.uiScale==85 and scaleButton(85).skinRole=="btn_primary")
+    assert(g.settings.uiScale==85 and scaleButton(85).variant=="on")
 end
 assert(#packets==packetCount)
 

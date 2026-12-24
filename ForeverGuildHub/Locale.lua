@@ -405,6 +405,8 @@ local uk = {
     ["Enter a valid amount."] = "Вкажіть коректну суму.",
     ["Reject"] = "Відхилити",
     ["Rejected"] = "Відхилено",
+    ["theme_hybrid"] = "Гібрид (Warcraft)",
+    ["theme_modern"] = "Модерн",
     ["Dev module is not installed."] = "Модуль розробника не встановлено.",
     ["Start invites"] = "Почати збір",
     ["Stop invites"] = "Зупинити збір",
@@ -432,9 +434,11 @@ local uk = {
     ["Finish your current chat draft first."] = "Спочатку завершіть чернетку повідомлення в чаті.",
 }
 
+-- English text normally is its own key; these keys are identifiers.
+local en={theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern"}
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
-    return key
+    return en[key] or key
 end
 
 -- Persistent Wishlist controls need relabelling. Hub surfaces redraw on language change.
