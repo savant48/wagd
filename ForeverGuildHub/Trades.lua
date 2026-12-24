@@ -59,8 +59,9 @@ local function status(p)
 end
 local function syncModal()
     local s=H.modal(454,282,T("Sync professions"))
+    local own=G.active() and G.localJobs() or S.mine
     local draft={}
-    for i,p in ipairs(S.mine) do
+    for i,p in ipairs(own) do
         local gather=p.id and (p.id==393 or p.id==182 or p.id==186) or not p.id and i==2
         draft[i]=#S.people[1].jobs==0 and not gather
         for _,shared in ipairs(S.people[1].jobs) do if shared==p or p.id and shared.id==p.id then draft[i]=true end end
@@ -76,16 +77,19 @@ local function syncModal()
         H.symbol(check,15,1,1,16,"0b0e16")
         paint()
         s:label(61,y+8,235,23,p.name.." ("..p.skill..")",white,12,true)
-        s:label(61,y+32,235,19,T("Recipes").."  "..#p.recipes,muted,11)
+        s:label(61,y+32,235,19,T("Recipes").."  "..#G.recipes(p),muted,11)
         s:badge(312,y+22,110,21,T(gather and "Gathering" or "Crafting"),gather and muted or green)
     end
-    if G.active() and #S.mine==0 then s:label(18,64,418,26,T("Open the profession first"),muted) end
+    if G.active() and #own==0 then s:label(18,64,418,26,T("Open the profession first"),muted) end
     s:button(126,225,140,36,T("Cancel"),H.close)
     s:button(276,225,160,36,T("Sync"),function()
         local jobs={}
-        for i,p in ipairs(S.mine) do if draft[i] then jobs[#jobs+1]=p end end
-        if G.active() and not G.shareJobs(jobs) then return end
-        S.people[1].jobs=jobs
+        for i,p in ipairs(own) do if draft[i] then jobs[#jobs+1]=p end end
+        if G.active() then
+            if not G.shareJobs(jobs) then return end
+        else
+            S.people[1].jobs=jobs
+        end
         if #jobs>0 then player=1 personal="" end
         H.close() H.redraw()
     end,"primary")
@@ -107,8 +111,8 @@ local function byPlayer(s)
         search=v s.scrolls.players.offset=0 H.filter()
     end)
     local list=s:scroll("players",14,118,left-20,s.h-130)
-    for j,id in ipairs(people) do
-        local p,y=S.people[id],(j-1)*68
+    list:rows(people,68,function(id,y)
+        local p=S.people[id]
         local row=list:card(0,y,list.w,62,player==id,function()
             player=id personal=""
             if s.scrolls.personal then s.scrolls.personal.offset=0 end
@@ -127,8 +131,7 @@ local function byPlayer(s)
         end
         list:button(list.w-72,y+16,28,28,"",function() H.whisper(p) end,"plain",7)
         favorite(list,list.w-38,y+16,id)
-    end
-    list:finish(#people*68)
+    end)
     local p,x,w=S.people[player],left+16,s.w-left-16
     s:box(x,60,w,s.h-60)
     person(s,x+14,72,w-105,p,13)
@@ -145,41 +148,88 @@ local function byPlayer(s)
         personal=v s.scrolls.personal.offset=0 H.filter()
     end)
     list=s:scroll("personal",x+14,173,w-20,s.h-186)
-    local y=0
+    local rows={}
+    local query=personal:match("^%s*(.-)%s*$"):lower()
     for _,v in ipairs(p.jobs) do
         local recipes={}
-        for _,r in ipairs(v.recipes) do if matches(r,personal) then recipes[#recipes+1]=r end end
-        local h=49+math.max(1,math.ceil(#recipes/2))*39
-        list:box(0,y,list.w,h,"0e121b","222a3e")
-        list:label(12,y+8,list.w-64,23,v.name.." ("..v.skill..")",gold,12,true)
-        list:label(list.w-52,y+8,38,23,#recipes,muted,10,false,"RIGHT")
-        for j,r in ipairs(recipes) do
-            local width=(list.w-30)/2
-            local xx,yy=12+(j-1)%2*(width+6),y+38+math.floor((j-1)/2)*39
-            list:box(xx,yy,width,33,"141926","242d44")
-            list:label(xx+9,yy,width-18,33,r,white,12):SetWordWrap(true)
+        for _,r in ipairs(G.recipes(v)) do
+            if r:lower():find(query,1,true) then recipes[#recipes+1]=r end
         end
-        if #recipes==0 then list:label(12,y+38,list.w-24,28,T("No results"),muted) end
-        y=y+h+12
+        rows[#rows+1]={title=v.name.." ("..v.skill..")",count=#recipes}
+        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1]} end
+        if #recipes==0 then rows[#rows+1]={empty=true} end
     end
-    list:finish(y)
+    list:rows(rows,39,function(row,y)
+        list:box(0,y,list.w,39,"0e121b","222a3e")
+        if row.title then
+            list:label(12,y+8,list.w-64,23,row.title,gold,12,true)
+            list:label(list.w-52,y+8,38,23,row.count,muted,10,false,"RIGHT")
+        elseif row.empty then
+            list:label(12,y,list.w-24,28,T("No results"),muted)
+        else
+            local width=(list.w-30)/2
+            for i,r in ipairs(row) do
+                local x=12+(i-1)*(width+6)
+                list:box(x,y+2,width,33,"141926","242d44")
+                list:label(x+9,y+2,width-18,33,r,white,12):SetWordWrap(true)
+            end
+        end
+    end)
 end
-local function byProfession(s)
-    local recipes,counts={},{}
-    for _,name in ipairs(professions) do recipes[name]={} counts[name]=0 end
+local index
+local function professionIndex()
+    if index and #index.people==#S.people then
+        local same=true
+        for i,p in ipairs(S.people) do
+            local old=index.people[i]
+            if old.name~=p.name or old.jobs~=p.jobs then same=false break end
+        end
+        if same then return index end
+    end
+    local jobs,counts,seen,people={},{},{},{}
+    for _,name in ipairs(professions) do jobs[name]={} counts[name]=0 seen[name]={} end
     for i,p in ipairs(S.people) do
+        people[i]={name=p.name,jobs=p.jobs}
         for _,v in ipairs(p.jobs) do
-            local map=recipes[v.name]
-            for _,r in ipairs(v.recipes) do
-                if not map[r] then counts[v.name]=counts[v.name]+1 map[r]={} end
-                table.insert(map[r],{id=i,skill=v.skill})
+            local known=seen[v.name]
+            if known then
+                jobs[v.name][#jobs[v.name]+1]={id=i,job=v}
+                if v.recipeIDs then
+                    for id in pairs(v.recipeIDs) do known[id]=true end
+                else
+                    for _,name in ipairs(v.recipes) do known[name]=true end
+                end
             end
         end
     end
+    for name,known in pairs(seen) do
+        for _ in pairs(known) do counts[name]=counts[name]+1 end
+    end
+    index={people=people,jobs=jobs,recipes={},counts=counts}
+    return index
+end
+local function byProfession(s)
+    local data=professionIndex()
+    local recipes=data.recipes[job]
+    if not recipes then
+        local complete=true
+        recipes={}
+        for _,crafter in ipairs(data.jobs[job]) do
+            local names,ready=G.recipes(crafter.job)
+            complete=complete and ready
+            for _,r in ipairs(names) do
+                local makers=recipes[r] or {}
+                recipes[r]=makers
+                makers[#makers+1]={id=crafter.id,skill=crafter.job.skill}
+            end
+        end
+        if complete then data.recipes[job]=recipes end
+    end
     local names={}
-    for r in pairs(recipes[job]) do if matches(r,craft) then names[#names+1]=r end end
+    local query=craft:match("^%s*(.-)%s*$"):lower()
+    for r in pairs(recipes) do if r:lower():find(query,1,true) then names[#names+1]=r end end
     table.sort(names)
-    local active=recipes[job][recipe] and matches(recipe,craft) and recipe or names[1]
+    local active=recipes[recipe] and recipe:lower():find(query,1,true) and recipe or names[1]
     local left,mid=math.floor((s.w-32)/4),math.floor((s.w-32)*5/12)
     local x=left+16
     s:box(0,60,left,s.h-60)
@@ -188,7 +238,7 @@ local function byProfession(s)
         s:button(10,y,left-20,34,name,function()
             job=name recipe=nil craft="" s.scrolls.crafts.offset=0 H.redraw()
         end,job==name and "on" or "dark",nil,true)
-        s:button(left-52,y+7,32,20,tostring(counts[name]),nil,"plain",nil,false,10,true)
+        s:button(left-52,y+7,32,20,tostring(data.counts[name]),nil,"plain",nil,false,10,true)
     end
     s:box(x,60,mid,s.h-60)
     s:label(x+14,71,mid-64,25,job,gold,13,true)
@@ -199,22 +249,21 @@ local function byProfession(s)
     end)
     local list=s:scroll("crafts",x+14,160,mid-20,s.h-172)
     if #names==0 then list:label(0,28,list.w,30,T("No recipes"),muted,12,false,"CENTER") end
-    for i,r in ipairs(names) do
-        local online,y=0,(i-1)*43
-        local makers=recipes[job][r]
+    list:rows(names,43,function(r,y)
+        local online=0
+        local makers=recipes[r]
         for _,c in ipairs(makers) do if S.people[c.id].online then online=online+1 end end
         local b=list:button(0,y,list.w,37,r,function() recipe=r H.redraw() end,active==r and "on" or "dark",nil,true,12)
         b.label:SetWidth(list.w-70)
         b.label:SetWordWrap(true)
         list:button(list.w-52,y+8,43,21,F.ui.color(online,green).."/"..#makers,nil,"plain",nil,false,10,true)
-    end
-    list:finish(#names*43)
+    end)
     x=x+mid+16
     local width=s.w-x
     s:box(x,60,width,s.h-60)
     s:label(x+12,67,width-24,36,active or T("Select a recipe"),gold,12,true):SetWordWrap(true)
     s:box(x+12,108,width-24,1,"22293c")
-    local crafters=recipes[job][active] or {}
+    local crafters=recipes[active] or {}
     table.sort(crafters,function(a,b)
         local p,q=S.people[a.id],S.people[b.id]
         if p.online~=q.online then return p.online end
@@ -223,18 +272,18 @@ local function byProfession(s)
     end)
     list=s:scroll("makers",x+12,119,width-18,s.h-132)
     if #crafters==0 then list:label(0,28,list.w,30,T("No crafters"),muted,12,false,"CENTER") end
-    for i,c in ipairs(crafters) do
-        local p,y=S.people[c.id],(i-1)*63
+    list:rows(crafters,63,function(c,y)
+        local p=S.people[c.id]
         list:box(0,y,list.w,57,"0e121b","242d42")
         person(list,9,y+6,list.w-87,p)
         list:label(23,y+28,list.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
         favorite(list,list.w-72,y+14,c.id)
         list:button(list.w-38,y+14,28,28,"",function() H.whisper(p) end,purple,7)
-    end
-    list:finish(#crafters*63)
+    end)
 end
 local checking
 H.onOpen[4]=function()
+    if G.active() then checking=nil return end
     local session={}
     checking=session
     C_Timer.After(.65,function()
@@ -263,11 +312,16 @@ H.builders[4]=function(s)
     s:box(0,48,s.w,1,"22293d")
     local synced=#S.people[1].jobs>0
     local status=T(checking and "Checking..." or "Up to date")
-    s:label(s.w-302,4,132,M.btnH,status,checking and gold or green,11,true,"RIGHT")
+    local syncX,y=s.w-162,4
+    local statusW=H.measure(status,M.fontMd,true)
+    local statusX=syncX-10-statusW
+    s:label(statusX,y,statusW,M.btnH,status,checking and gold or green,M.fontMd,true)
     if not checking then
-        H.symbol(s:box(s.w-173-H.measure(status,11,true),6,21,21,nil,nil,"chromeless"),15,0,0,18,green)
+        local size=16
+        local icon=s:box(statusX-6-size,y+(M.btnH-size)/2,size,size,nil,nil,"chromeless")
+        H.symbol(icon,15,0,0,size,green)
     end
-    local sync=s:button(s.w-162,4,162,M.btnH,T("Sync professions"),syncModal,synced and "soft" or "primary")
+    local sync=s:button(syncX,y,162,M.btnH,T("Sync professions"),syncModal,synced and "soft" or "primary")
     refreshMark(sync,not synced)
     if byJob then byProfession(s) else byPlayer(s) end
 end

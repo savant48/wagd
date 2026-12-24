@@ -4,17 +4,19 @@ local win, tabs, pages, status, dialog, render, selectTab, edit
 local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
-local lootTitle, drops, focus, all = selected.name, selected.items, selected.items[1], false
+local lootTitle, drops, focus, all
+local demandRaid,demandBoss,demandText=nil,nil,""
 local gold, muted = "f5d77f", "94a3b8"
 local tier = {"fbbf24","38bdf8","cbd5e1"}
 local function color(value,hex) return "|cff"..hex..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
 
-local M={headerH=38,classicHeaderH=54,sidebarW=160,btnH=24,btnSmH=20,btnLgH=28,
+local M={headerH=38,classicHeaderH=54,sidebarW=188,btnH=24,btnSmH=20,btnLgH=28,
     inputH=24,subTabH=24,bottomTabH=28,roleW=36,roleH=15,iconMd=30,iconSm=22,
     fontXs=9,fontSm=10,fontMd=11,fontLg=13}
 local round=function(n) return math.floor(n+.5) end
 local placements,raidLists
+local raidAreaHeight,raidPageHeight=590,488
 local function place(frame,x,y,w,h)
     frame:SetSize(round(w),round(h))
     frame:SetPoint("TOPLEFT",round(x),-round(y))
@@ -177,7 +179,7 @@ local function setIcon(b,id)
 end
 
 -- Recycle only the visible rows. Wheel and page buttons share one scroll offset.
-local function list(parent,x,y,w,h,count,setup,draw)
+local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
     local area = panel(parent,x,y,w,h)
     local step = math.floor((h-30)/count)
     local visible=count
@@ -213,7 +215,7 @@ local function list(parent,x,y,w,h,count,setup,draw)
     if raidLists then
         raidLists[#raidLists+1]=function(ratio,delta)
             local width=w*ratio
-            local height=h+delta
+            local height=fixedHeight and h or h+delta
             visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
             area:SetHeight(height)
             prev:ClearAllPoints()
@@ -225,9 +227,10 @@ local function list(parent,x,y,w,h,count,setup,draw)
             paint()
         end
     end
-    function area:update(entries,reset)
+    function area:update(entries,reset,revealIndex)
         data = entries
         if reset then offset = 0 end
+        if revealIndex then self:reveal(revealIndex) end
         paint()
     end
     function area:reveal(i)
@@ -368,12 +371,34 @@ for _,raid in ipairs(F.raids) do
     end
 end
 
+local function itemQuery(raw)
+    return lower(raw:match("|Hitem:(%d+)") or raw:match("^%s*(.-)%s*$"))
+end
+local function searchItems(ids,query)
+    if query=="" then return ids,false end
+    if not query:match("^%d+$") and nextItem==1 then indexNames() end
+    local results,pending={},false
+    local numeric=query:match("^%d+$")
+    for _,id in ipairs(ids) do
+        local key=numeric and tostring(id) or names[id]
+        if not key then pending=loading
+        elseif key:find(query,1,true) then results[#results+1]=id end
+    end
+    return results,pending
+end
+
 local function buildBrowser(page)
     local previous, query, results = nil, "", {}
-    local frame=panel(page,270,0,714,488)
+    local frame=panel(page,270,0,714,raidPageHeight)
     frame:SetFrameLevel(page:GetFrameLevel())
     style(frame,"121621","262e42")
-    style(panel(page,0,44,258,444),"111520","232b3f")
+    local bossY=44
+    local bossPanel=panel(page,0,bossY,258,raidPageHeight-bossY)
+    style(bossPanel,"111520","232b3f")
+    function page.resize(_,height)
+        frame:SetHeight(height)
+        bossPanel:SetHeight(height-bossY)
+    end
     local heading = text(page,284,25,233,24,"","GameFontNormal")
     font(heading,13,true)
     local count = text(page,520,27,450,20,"","GameFontHighlightSmall")
@@ -400,16 +425,15 @@ local function buildBrowser(page)
     search:SetScript("OnHide",function(self) self:ClearFocus() end)
     search:SetScript("OnTextChanged",function(self)
         local raw = self:GetText()
-        query = lower(raw:match("|Hitem:(%d+)") or raw:match("^%s*(.-)%s*$"))
+        query = itemQuery(raw)
         placeholder:SetShown(raw == "")
         reset:SetShown(raw ~= "")
-        if query ~= "" and not query:match("^%d+$") and nextItem == 1 then indexNames() end
         render()
     end)
     reset:Hide()
     local function demand(id)
         search:ClearFocus()
-        if query == "" then F.showLoot(selected.name,selected.items,id)
+        if query == "" then F.showLoot(selected.name,selected.items,id,raid,selected)
         elseif #results > 0 then F.showLoot("Search results",results,id) end
     end
     local view = button(page,788,0,184,M.btnH,"View boss demand",function() demand() end)
@@ -419,7 +443,7 @@ local function buildBrowser(page)
         row:SetScript("OnClick",function(self)
             selected=self.entry
             clear()
-            if IsShiftKeyDown() then F.showLoot(selected.name,selected.items) return end
+            if IsShiftKeyDown() then F.showLoot(selected.name,selected.items,nil,raid,selected) return end
             render()
         end)
     end,function(row,boss)
@@ -493,17 +517,8 @@ local function buildBrowser(page)
             end
         end
         local searching = query ~= ""
-        local pending = false
-        results = selected.items
-        if searching then
-            results = {}
-            local numeric = query:match("^%d+$")
-            for _,id in ipairs(order) do
-                local key = numeric and tostring(id) or names[id]
-                if not key then pending = loading
-                elseif key:find(query,1,true) then results[#results+1] = id end
-            end
-        end
+        local pending
+        results,pending=searchItems(searching and order or selected.items,query)
         heading:SetText(searching and T("All raids") or selected.name)
         local unit = searching and (#results == 1 and " "..T("match") or " "..T("matches")) or (#results == 1 and " "..T("drop") or " "..T("drops"))
         count:SetText(color((searching and "" or raid.name.."   /   ")..#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))
@@ -590,24 +605,28 @@ local function exportWishlist()
 end
 
 local function buildCharacter(page)
-    local slots={
-        "HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","WEAPON_MAIN","WEAPON_OFF",
-        "HANDS","WAIST","LEGS","FEET","FINGER","TRINKET","RANGED","OTHER",
+    local columns={
+        {"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST"},
+        {"HANDS","WAIST","LEGS","FEET","FINGER","TRINKET"},
     }
-    local cards={}
+    local weapons={"WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
+    local cards,headers={},{}
+    local geometry=placements
+    placements=nil
     local center=panel(page,0,0,1,1)
     style(center,"10141f","273047","panel")
-    local model=place(CreateFrame("PlayerModel",nil,center),0,24,124,250)
+    local title=text(center,0,0,1,1,"","GameFontNormal","CENTER")
+    local stats=text(center,0,0,1,1,"","GameFontHighlightSmall","CENTER")
+    stats:SetWordWrap(true)
+    local model=CreateFrame("PlayerModel",nil,center)
     local rotate={}
     for i,delta in ipairs({-1,1}) do
-        rotate[i]=button(center,i==1 and 4 or 96,275,24,M.btnH,i==1 and "<" or ">",function()
+        rotate[i]=button(center,0,0,M.btnH,M.btnH,i==1 and "<" or ">",function()
             if model.SetFacing then model:SetFacing(model:GetFacing()+delta*.4) end
         end,true)
     end
-    local title=text(page,0,0,310,M.btnH,"","GameFontNormal")
-    local stats=text(page,315,0,210,M.btnH,"","GameFontHighlightSmall")
-    local totals=text(page,540,0,160,M.btnH,"",nil,"CENTER")
-    local back=button(page,744,0,240,M.btnH,"My character",function()
+    local totals=text(center,0,0,1,1,"",nil,"CENTER")
+    local back=button(center,0,0,1,M.btnH,"My character",function()
         if test then selectTab(3) else F.showCharacter(F.name) end
     end)
     local function change(b,mouse)
@@ -615,107 +634,237 @@ local function buildCharacter(page)
         if mouse=="RightButton" and not test and viewed==F.name then edit(b.id)
         elseif IsShiftKeyDown() then F.showLoot("Selected item",{b.id},b.id) end
     end
-    local geometry=placements
-    placements=nil
-    local viewport=CreateFrame("ScrollFrame",nil,page)
-    local grid=panel(viewport,0,0,1,360)
-    viewport:SetScrollChild(grid)
-    viewport:EnableMouseWheel(true)
-    local limit,offset=0,0
-    viewport:SetScript("OnMouseWheel",function(_,delta)
-        offset=math.max(0,math.min(limit,offset-delta*45))
-        viewport:SetVerticalScroll(offset)
-    end)
-    for _,slot in ipairs(slots) do
-        local card=panel(grid,0,0,1,1)
+    local function createCard(slot,weapon)
+        local card=panel(page,0,0,1,1)
         cards[slot]=card
         style(card,"121621","262e42","card")
-        text(card,5,0,125,13,F.labels[slot],"GameFontHighlightSmall")
-        card.gear,card.wishes={},{}
-        for j=1,#F.slots[slot] do
-            card.gear[j]=icon(card,5+(j-1)*32,13,M.iconMd)
-        end
-        local x=math.max(41,9+#card.gear*32)
-        card.empty=text(card,x,14,25,24,"")
-        for j=1,6 do
-            local chip=icon(card,x+(j-1)*32,13,M.iconMd,change)
-            chip.mark=text(chip,0,0,M.iconMd,13,"",nil,"RIGHT")
-            card.wishes[j]=chip
+        card.name=text(card,0,0,1,1,F.labels[slot],weapon and "GameFontNormal" or "GameFontHighlightSmall")
+        card.gear,card.wishes,card.empty,card.count,card.headers={},{},{},{},{}
+        for i=1,#F.slots[slot] do card.gear[i]=icon(card,0,0,M.iconMd) end
+        for p=1,3 do
+            card.empty[p]=text(card,0,0,1,1,color("-",muted),nil,"CENTER")
+            if weapon then card.headers[p]=text(card,0,0,1,1,priority(p),nil,"CENTER") end
+            card.wishes[p]={}
+            card.count[p]=0
+            for i=1,F.capacity(slot,p) do card.wishes[p][i]=icon(card,0,0,M.iconMd,change) end
         end
     end
+    for col,slots in ipairs(columns) do
+        local labels={"SLOT","WORN",priority(1),priority(2),priority(3)}
+        headers[col]={}
+        for i,label in ipairs(labels) do
+            headers[col][i]=text(page,0,0,1,1,label,i<=2 and "GameFontHighlightSmall" or nil,i==1 and "LEFT" or "CENTER")
+            if i<=2 then headers[col][i]:SetTextColor(rgb(muted)) end
+        end
+        for _,slot in ipairs(slots) do createCard(slot,false) end
+    end
+    for _,slot in ipairs(weapons) do createCard(slot,true) end
     placements=geometry
-    function page.resize(w,h)
-        local height=h-130
-        viewport:ClearAllPoints()
-        place(viewport,0,28,w,height)
-        grid:SetWidth(w)
-        limit=math.max(0,360-height)
-        offset=math.min(offset,limit)
-        viewport:SetVerticalScroll(offset)
-        local showModel=w>=840
-        local gap=showModel and 140 or 8
-        local width=math.floor((w-gap)/2)
-        center:ClearAllPoints()
-        place(center,width+8,31,124,352)
-        center:SetShown(showModel)
-        for i,slot in ipairs(slots) do
-            local card=cards[slot]
-            card:ClearAllPoints()
-            place(card,i<=8 and 0 or width+gap,((i-1)%8)*45,width,44)
+
+    local function position(frame,x,y,w,h)
+        frame:ClearAllPoints()
+        place(frame,x,y,w,h)
+    end
+    local function positionIcons(icons,count,x,y,w,h)
+        local gap=2
+        local size=math.max(1,math.min(M.iconMd,h-4,math.floor((w-4-(count-1)*gap)/math.max(1,count))))
+        local start=x+(w-count*size-(count-1)*gap)/2
+        for i,b in ipairs(icons) do
+            if i<=count then
+                position(b,start+(i-1)*(size+gap),y+(h-size)/2,size,size)
+                b.tex:SetSize(size-2,size-2)
+                b.label:SetSize(math.max(1,size-4),size)
+            end
         end
     end
+    local function positionWishes(card)
+        for p=1,3 do
+            local x=card.wishX+(p-1)*card.wishW
+            positionIcons(card.wishes[p],card.count[p],x,card.iconY,card.wishW,card.iconH)
+            position(card.empty[p],x,card.iconY,card.wishW,card.iconH)
+        end
+    end
+    function page.resize(w,h)
+        local top,gap,weaponH=27,9,76
+        local height=math.min(raidPageHeight,h-1)
+        local step=math.min(62,math.floor((height-top-gap-weaponH)/6))
+        local armorHeight=top+6*step
+        local centerW=math.floor(w*202/984)
+        local sideW=math.floor((w-centerW-2*gap)/2)
+        local nameW=math.floor(sideW*.22)
+        local gearW=math.floor(sideW*.19)
+        local wishW=(sideW-nameW-gearW)/3
+        for col,slots in ipairs(columns) do
+            local x=col==1 and 0 or w-sideW
+            local head=headers[col]
+            position(head[1],x+7,0,nameW-7,top)
+            position(head[2],x+nameW,0,gearW,top)
+            for p=1,3 do position(head[p+2],x+nameW+gearW+(p-1)*wishW,0,wishW,top) end
+            for i,slot in ipairs(slots) do
+                local card=cards[slot]
+                position(card,x,top+(i-1)*step,sideW,step-3)
+                position(card.name,7,0,nameW-7,step-3)
+                positionIcons(card.gear,#card.gear,nameW,0,gearW,step-3)
+                card.wishX,card.wishW,card.iconY,card.iconH=nameW+gearW,wishW,0,step-3
+                positionWishes(card)
+            end
+        end
+        position(center,sideW+gap,0,centerW,armorHeight-3)
+        position(title,3,7,centerW-6,23)
+        position(stats,3,31,centerW-6,26)
+        position(model,0,58,centerW,armorHeight-120)
+        position(rotate[1],4,armorHeight-88,M.btnH,M.btnH)
+        position(rotate[2],centerW-28,armorHeight-88,M.btnH,M.btnH)
+        position(totals,3,armorHeight-60,centerW-6,24)
+        position(back,5,armorHeight-33,centerW-10,M.btnH)
+        back.label:SetSize(centerW-18,M.btnH)
+
+        local weaponStep=(w+gap)/4
+        for i,slot in ipairs(weapons) do
+            local card=cards[slot]
+            local width=weaponStep-gap
+            local compact=width<175
+            local gear=math.floor(width*.31)
+            local headerY=compact and 21 or 4
+            local iconY=headerY+18
+            position(card,(i-1)*weaponStep,armorHeight+gap-3,width,weaponH)
+            position(card.name,6,2,compact and width-12 or gear-6,20)
+            card.wishX,card.wishW,card.iconY,card.iconH=gear,(width-gear)/3,iconY,weaponH-iconY
+            for p=1,3 do position(card.headers[p],gear+(p-1)*card.wishW,headerY,card.wishW,18) end
+            positionIcons(card.gear,#card.gear,0,iconY,gear,card.iconH)
+            positionWishes(card)
+        end
+    end
+
+    local inventorySlots={"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands",
+        "Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged","Tabard"}
     local currentUnit
-    page.render = function()
-        local state = test or F
-        local record = state.db[viewed] or F.me
-        local count = 0
-        local sums={0,0,0}
+    page.render=function()
+        local state=test or F
+        local record=state.db[viewed] or F.me
+        local count,sums=0,{0,0,0}
         for _,wish in pairs(record.wishlist) do count=count+1 sums[wish.p]=sums[wish.p]+1 end
         totals:SetText(priority(1).."  "..sums[1].."    "..priority(2).."  "..sums[2].."    "..priority(3).."  "..sums[3])
         title:SetText(viewed)
-        stats:SetText(count.. " "..T("wishes").."   /   "..date("%d %b %H:%M",record.updatedAt))
-        back:SetShown(test ~= nil or viewed ~= F.name)
+        stats:SetText(count.." "..T("wishes").."   /   "..date("%d %b %H:%M",record.updatedAt))
+        back:SetShown(test~=nil or viewed~=F.name)
         back.label:SetText(test and T("Back to loot") or T("My character"))
-        local unit = state.roster[viewed] and state.roster[viewed].unit
-        model:SetShown(unit ~= nil)
-        for _,arrow in ipairs(rotate) do arrow:SetShown(unit and F.ThemeManager.theme~="modern") end
-        if unit and unit ~= currentUnit then model:SetUnit(unit) end
-        currentUnit = unit
+        local unit=state.roster[viewed] and state.roster[viewed].unit
+        model:SetShown(unit~=nil)
+        for _,arrow in ipairs(rotate) do arrow:SetShown(unit~=nil and F.ThemeManager.theme~="modern") end
+        if unit and unit~=currentUnit then model:SetUnit(unit) end
+        currentUnit=unit
         for slot,card in pairs(cards) do
-            for j,b in ipairs(card.gear) do
-                local index=F.slots[slot][j]
+            for i,b in ipairs(card.gear) do
+                local index=F.slots[slot][i]
                 setIcon(b,record.equip[index])
                 if not test and viewed==F.name and GetInventoryItemTexture then
                     local tex=GetInventoryItemTexture("player",index)
-                    if not tex and GetInventorySlotInfo then
-                        local keys={"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands","Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged","Tabard"}
-                        tex=select(2,GetInventorySlotInfo(keys[index].."Slot"))
-                    end
+                    if not tex and GetInventorySlotInfo then tex=select(2,GetInventorySlotInfo(inventorySlots[index].."Slot")) end
                     if tex then b.tex:SetTexture(tex) b.tex:Show() b.label:SetText("") end
                 end
             end
-            local count=0
             for p=1,3 do
-                for _,id in ipairs(F.occupants(record.wishlist,slot,p)) do
-                    count=count+1
-                    local chip=card.wishes[count]
-                    setIcon(chip,id)
-                    chip.mark:SetText(priority(p))
+                local ids=F.occupants(record.wishlist,slot,p)
+                card.count[p]=#ids
+                card.empty[p]:SetShown(#ids==0)
+                for i,b in ipairs(card.wishes[p]) do
+                    setIcon(b,ids[i])
+                    b:SetShown(ids[i]~=nil)
                 end
             end
-            for j,chip in ipairs(card.wishes) do chip:SetShown(j<=count) end
-            card.empty:SetText(count==0 and "—" or "")
+            positionWishes(card)
         end
     end
-    page:SetScript("OnShow",function() currentUnit = nil end)
+    page:SetScript("OnShow",function() currentUnit=nil end)
 end
 
 local function buildLoot(page)
-    local previous, previousDrops, previousScope
-    local title = text(page,0,0,290,30,"","GameFontNormalLarge")
-    local target = text(page,304,0,380,30)
-    local scope = button(page,690,0,156,28,"",function() all = not all render() end)
-    local inspect = button(page,854,0,130,28,"Inspect nearby",function()
+    local previous,previousSource,previousQuery,previousScope
+    local raidItems={}
+    local allRaids,allBosses={name="All raids"},{name="All bosses"}
+    local raidOptions={allRaids}
+    for _,r in ipairs(F.raids) do
+        raidOptions[#raidOptions+1]=r
+        local items,seen={},{}
+        for _,b in ipairs(r.bosses) do
+            for _,id in ipairs(b.items) do
+                if not seen[id] then items[#items+1]=id seen[id]=true end
+            end
+        end
+        raidItems[r]=items
+    end
+    local raidPicker,bossPicker
+    local function browse(r,b)
+        demandRaid,demandBoss=r,b
+        lootTitle,drops,focus=nil,nil,nil
+        raidPicker:Hide()
+        bossPicker:Hide()
+        render()
+    end
+    local raidButton=button(page,0,0,272,M.inputH,"",function()
+        bossPicker:Hide()
+        raidPicker:SetShown(not raidPicker:IsShown())
+    end)
+    local bossButton=button(page,280,0,270,M.inputH,"",function()
+        if not demandRaid then return end
+        raidPicker:Hide()
+        bossPicker:SetShown(not bossPicker:IsShown())
+    end)
+    for _,control in ipairs({raidButton,bossButton}) do
+        F.hub.symbol(control,11,247,4,16,gold)
+        control.label:ClearAllPoints()
+        place(control.label,8,0,231,M.inputH)
+        control.label:SetJustifyH("LEFT")
+    end
+    local function picker(x,choose)
+        local menu=list(page,x,25,270,232,7,function(row)
+            row:SetScript("OnClick",function(self) choose(self.entry) end)
+        end,function(row,entry)
+            row.label:SetText(T(entry.name)..(entry.size and " ("..entry.size..")" or ""))
+        end,true)
+        style(menu,"141926","796332","panel")
+        menu:SetFrameLevel(page:GetFrameLevel()+15)
+        menu:Hide()
+        return menu
+    end
+    raidPicker=picker(0,function(entry) browse(entry~=allRaids and entry or nil,nil) end)
+    bossPicker=picker(280,function(entry) browse(demandRaid,entry~=allBosses and entry or nil) end)
+    raidPicker:update(raidOptions)
+    local previousRaid
+    local searchField=panel(page,558,0,426,M.inputH)
+    style(searchField,"0d111a","2b354f")
+    F.hub.symbol(searchField,9,8,4,16,muted)
+    local search=place(CreateFrame("EditBox",nil,searchField),28,0,360,M.inputH)
+    search:SetAutoFocus(false)
+    search:SetMaxLetters(100)
+    font(search,M.fontMd)
+    local placeholder=text(searchField,28,0,360,M.inputH,"Search item name or ID","GameFontHighlightSmall")
+    local function clearSearch()
+        search:SetText("")
+        search:ClearFocus()
+    end
+    local reset=button(searchField,393,0,28,M.inputH,"X",clearSearch,true)
+    style(reset,"0d111a",nil,"chromeless")
+    search:SetScript("OnEscapePressed",clearSearch)
+    search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
+    search:SetScript("OnTextChanged",function(self)
+        if self:GetText()==demandText then return end
+        demandText=self:GetText()
+        lootTitle,drops=nil,nil
+        raidPicker:Hide()
+        bossPicker:Hide()
+        render()
+    end)
+    page:SetScript("OnHide",function()
+        search:ClearFocus()
+        raidPicker:Hide()
+        bossPicker:Hide()
+    end)
+    local title = text(page,0,26,290,M.btnH,"","GameFontNormalLarge")
+    local target = text(page,304,26,312,M.btnH)
+    local scope = button(page,624,26,188,M.btnH,"",function() all = not all render() end)
+    local inspect = button(page,820,26,164,M.btnH,"Inspect nearby",function()
         if test then
             test.empty = not test.empty
             render()
@@ -723,9 +872,10 @@ local function buildLoot(page)
         end
         if UnitIsGroupLeader("player") then F.queueInspect() else F.say("Only the group leader can refresh nearby gear.") end
     end)
-    local menu = list(page,0,40,292,448,11,function(row,w,h)
+    local menu = list(page,0,54,292,434,11,function(row,w,h)
         row.pic = place(row:CreateTexture(nil,"ARTWORK"),4,3,29,29)
-        row.title = text(row,40,0,w-46,h,"","GameFontHighlightSmall")
+        row.title = text(row,40,1,w-46,18,"","GameFontHighlightSmall")
+        row.source = text(row,40,18,w-46,h-18,"","GameFontHighlightSmall")
         tipTarget(row)
         row:SetScript("OnClick",function(self) focus = self.id render() end)
     end,function(row,id)
@@ -733,17 +883,26 @@ local function buildLoot(page)
         row.id = id
         row.pic:SetTexture(texture)
         row.title:SetText(label)
+        local source=sources[id]
+        local label=source and table.concat(source.labels,"; ") or ""
+        if source and demandRaid then
+            for i,name in ipairs(source.raids) do
+                if name==demandRaid.name then label=source.bosses[i] break end
+            end
+        end
+        row.source:SetText(color(label,muted))
         active(row,id == focus)
     end)
     local function header(x,w,label)
-        text(page,x,37,w,26,color(label,muted),"GameFontHighlightSmall")
+        text(page,x,53,w,24,color(label,muted),"GameFontHighlightSmall")
     end
     header(316,190,"PLAYER")
     header(514,70,"PRIORITY")
     header(600,130,"EQUIPPED")
     header(746,214,"LAST SYNC   /   STATUS")
-    local empty = text(page,305,172,677,34,"","GameFontHighlight","CENTER")
-    local candidates = list(page,304,66,680,422,9,function(row,w,h)
+    local empty = text(page,305,172,677,42,"","GameFontHighlight","CENTER")
+    empty:SetWordWrap(true)
+    local candidates = list(page,304,79,680,409,9,function(row,w,h)
         row.name = text(row,12,0,190,h)
         row.p = text(row,220,0,68,h)
         row.gear = {icon(row,296,7,M.iconSm),icon(row,334,7,M.iconSm)}
@@ -766,21 +925,45 @@ local function buildLoot(page)
         row.stamp:SetText(stamp)
     end)
     page.render = function()
-        title:SetText(T(lootTitle))
-        scope.label:SetText(all and T("All cached players") or T("Current group"))
-        inspect.label:SetText(test and (test.empty and T("Show wishes") or T("Empty list")) or T("Inspect nearby"))
-        local rows = test and test.empty and {} or F.candidates(focus,all,test)
-        target:SetText(color(#rows.."  /  ",gold)..item(focus))
-        if previousDrops ~= drops or previous ~= focus then
-            for i,id in ipairs(drops) do if id == focus then menu:reveal(i) break end end
+        raidButton:SetShown(not test)
+        bossButton:SetShown(not test)
+        searchField:SetShown(not test)
+        raidButton.label:SetText(demandRaid and (demandRaid.name.." ("..demandRaid.size..")") or T("All raids"))
+        bossButton.label:SetText(demandBoss and demandBoss.name or T("All bosses"))
+        bossButton:SetEnabled(demandRaid~=nil)
+        if previousRaid~=demandRaid then
+            local options={allBosses}
+            for _,boss in ipairs(demandRaid and demandRaid.bosses or {}) do options[#options+1]=boss end
+            bossPicker:update(options,true)
+            previousRaid=demandRaid
         end
-        menu:update(drops)
-        candidates:update(rows,focus ~= previous or previousDrops ~= drops or all ~= previousScope)
-        if #rows == 0 then
-            empty:SetText(color(all and T("No cached player has selected this item.") or
-                T("No matching wishes in this group. Click Current group to see all cached players."),muted))
-        else empty:SetText("") end
-        previous, previousDrops, previousScope = focus, drops, all
+        if search:GetText()~=demandText then search:SetText(demandText) end
+        placeholder:SetShown(demandText=="")
+        reset:SetShown(demandText~="")
+        local query=itemQuery(demandText)
+        local source=drops or demandBoss and demandBoss.items or demandRaid and raidItems[demandRaid] or order
+        local items,pending=searchItems(source,query)
+        local index
+        for i,id in ipairs(items) do if id==focus then index=i break end end
+        if not index then focus=items[1] index=focus and 1 end
+        local changed=previousSource~=source or previousQuery~=query
+        local caption=lootTitle and T(lootTitle) or demandBoss and demandBoss.name
+            or demandRaid and demandRaid.name or T("All raids")
+        title:SetText(caption)
+        scope.label:SetText(all and T("All cached players") or T(IsInRaid() and "Current raid" or "Current group"))
+        inspect.label:SetText(test and (test.empty and T("Show wishes") or T("Empty list")) or T("Inspect nearby"))
+        local rows = focus and not (test and test.empty) and F.candidates(focus,all,test) or {}
+        target:SetText(focus and (color(#rows.."  /  ",gold)..item(focus)) or "")
+        menu:update(items,changed,(changed or previous~=focus) and index or nil)
+        candidates:update(rows,focus~=previous or changed or all~=previousScope)
+        if not focus then
+            empty:SetText(T(pending and "Loading item names..." or "No items match this search."))
+        elseif #rows==0 then
+            empty:SetText(T(all and "No cached player has selected this item." or "No one in your raid or party has this item on their wishlist."))
+        else
+            empty:SetText("")
+        end
+        previous,previousSource,previousQuery,previousScope=focus,source,query,all
     end
 end
 
@@ -976,13 +1159,14 @@ local function build()
         if F.guild.live ~= F.locked() then F.share() else render() end
     end)
     style(win.share,"1a2133","806831")
-    F.hub.symbol(win.share,10,12,7,18,gold)
+    local shareIconSize=18
+    F.hub.symbol(win.share,10,12,(M.btnH-shareIconSize)/2,shareIconSize,gold)
     win.share.label:SetTextColor(rgb(gold))
     win.share.label:ClearAllPoints()
     place(win.share.label,27,0,166,M.btnH)
     style(panel(area,0,29,984,1),"252d42")
     for i=1,4 do
-        pages[i]=panel(area,0,37,984,488)
+        pages[i]=panel(area,0,37,984,raidPageHeight)
         pages[i]:Hide()
     end
     status=text(area,0,542,984,20,"","GameFontHighlightSmall")
@@ -998,20 +1182,22 @@ local function build()
     placements,raidLists=nil,nil
     function F.resizeRaids(w,h)
         local ratio=w/984
+        local delta=h-raidAreaHeight
+        local pageHeight=raidPageHeight+delta
         for _,g in ipairs(geometry) do
             local f=g.frame
             local parent=f:GetParent()
             local childRatio=parent.raidFixedWidth and 1 or ratio
             f.raidFixedWidth=g.w==g.h and g.w<=44 or parent.raidFixedWidth
             local width=f.raidFixedWidth and g.w or g.w*childRatio
-            local y=g.y>=542 and parent==area and g.y+h-590 or g.y
-            local height=parent==area and g.h==488 and h-102 or g.h
+            local y=g.y>=542 and parent==area and g.y+delta or g.y
+            local height=parent==area and g.h==raidPageHeight and pageHeight or g.h
             f:ClearAllPoints()
             place(f,g.x*childRatio,y,width,height)
 
         end
-        for _,layout in ipairs(lists) do layout(ratio,h-590) end
-        if pages[2].resize then pages[2].resize(w,h) end
+        for _,layout in ipairs(lists) do layout(ratio,delta) end
+        for _,page in ipairs(pages) do if page.resize then page.resize(w,pageHeight) end end
         if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
     end
     buildEditor()
@@ -1045,20 +1231,28 @@ local original
 function F.fitMain()
     if not win then return end
     local left=F.developerWidth()
-    if left>0 and not original then original={win:GetPoint(1)} end
+    local oldScale=win:GetScale()
+    local point,relative,anchor,x,y=win:GetPoint(1)
+    if left>0 and not original then
+        original={point,relative,anchor,(x or 0)*oldScale,(y or 0)*oldScale}
+    end
     local h=F.hub
     local extraBottom=F.ThemeManager.theme~="modern" and 32 or 0
     local userScale=(F.guild.settings.uiScale or 85)/100
     local fit=math.min((UIParent:GetWidth()-left-20)/h.w,(UIParent:GetHeight()-20)/(h.h+extraBottom))
     local scale=math.max(.5,math.min(userScale,fit))
-    win:SetScale(scale)
+    if scale~=oldScale then win:SetScale(scale) end
     if left>0 then
         win:ClearAllPoints()
         win:SetPoint("CENTER",UIParent,"CENTER",left/(2*scale),0)
     elseif original then
         win:ClearAllPoints()
-        win:SetPoint(unpack(original))
+        win:SetPoint(original[1],original[2],original[3],original[4]/scale,original[5]/scale)
         original=nil
+    elseif scale~=oldScale and point and ((x or 0)~=0 or (y or 0)~=0) then
+        -- Anchor offsets are measured in the window's scaled coordinates.
+        win:ClearAllPoints()
+        win:SetPoint(point,relative,anchor,(x or 0)*oldScale/scale,(y or 0)*oldScale/scale)
     end
 end
 
@@ -1070,8 +1264,9 @@ function F.hideForLoot()
     if F.mainVisible() then win:Hide() end
 end
 
-function F.showLoot(title,ids,id)
+function F.showLoot(title,ids,id,sourceRaid,sourceBoss)
     lootTitle,drops,focus=title,ids,id or ids[1]
+    demandRaid,demandBoss,demandText=sourceRaid,sourceBoss,""
     selectTab(3)
 end
 function F.showCharacter(name)
@@ -1096,7 +1291,8 @@ end
 function F.openTestView(state,id)
     if not win then build() end
     if not savedView then
-        savedView={filters=pages[4].filters({}),tab=tab,viewed=viewed,all=all,title=lootTitle,drops=drops,focus=focus}
+        savedView={filters=pages[4].filters({}),tab=tab,viewed=viewed,all=all,title=lootTitle,drops=drops,focus=focus,
+            raid=demandRaid,boss=demandBoss,query=demandText}
     end
     test,all=state,false
     tabs[1]:SetEnabled(false)
@@ -1111,6 +1307,7 @@ function F.closeTestView()
     tabs[2].label:SetText(T("My Character"))
     tab,viewed,all=old.tab,old.viewed,old.all
     lootTitle,drops,focus=old.title,old.drops,old.focus
+    demandRaid,demandBoss,demandText=old.raid,old.boss,old.query
     pages[4].filters(old.filters)
     if win:IsShown() then win:Hide() end
 end

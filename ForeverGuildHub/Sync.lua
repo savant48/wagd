@@ -1,5 +1,5 @@
 local _,F=...
-local G={members={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
+local G={members={},peers={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
 F.guild=G
 local H=F.hub
 local domains={"ROSTERS","EVENTS","WISHLIST","PROFS","BANK"}
@@ -17,6 +17,9 @@ function G.name(n)
     if F.readable(n) and type(n)=="string" then return (n:gsub("%-.*$","")) end
 end
 function G.active() return G.live and not F.preview end
+function G.usesAddon(n)
+    return G.members[n] and (n==F.name or G.peers[n] or G.db.WISHLIST[n] or G.db.PROFS[n]) and true or false
+end
 function G.role(n)
     local m=G.members[n]
     if not m then return "Raider" end
@@ -37,9 +40,12 @@ function G.refresh()
     G.redrawing=true
     C_Timer.After(.08,function()
         G.redrawing=nil
-        if G.active() and H.win and H.win:IsShown() and not H.overlay.frame:IsShown() then
-            H.redraw()
-            F.refresh()
+        if G.active() and H.win and H.win:IsShown() then
+            H.guildRank()
+            if not H.overlay.frame:IsShown() then
+                H.redraw()
+                F.refresh()
+            end
         end
     end)
 end
@@ -603,7 +609,14 @@ function G.receive(msg,ch,sender)
     if b.count==total then
         buffers[id]=nil
         local ok,p=pcall(decode,table.concat(b))
-        if ok and type(p)=="table" then pcall(receive,p,n,ch) end
+        if ok and type(p)=="table" and type(p.c)=="string" then
+            local handled=pcall(receive,p,n,ch)
+            if handled and not G.peers[n] then
+                local known=G.usesAddon(n)
+                G.peers[n]=true
+                if not known then G.refresh() end
+            end
+        end
     end
 end
 function G.forward(run) send({c="LOOT_FINAL",run=run}) end
@@ -611,7 +624,7 @@ local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
     session,paused,G.online,G.syncDue,G.bankDue=nil,false,false,nil,nil
-    G.key,G.members,G.chat=key,{},{}
+    G.key,G.members,G.peers,G.chat=key,{},{},{}
     G.started=nil
     G.pausedUntil=nil
     H.officer=false
@@ -630,7 +643,7 @@ local function switch(key)
 end
 local function removeMember(n)
     local db=G.db
-    G.members[n],F.db[n],db.crafters[n]=nil,nil,nil
+    G.members[n],G.peers[n],F.db[n],db.crafters[n]=nil,nil,nil,nil
     for d,k in pairs({ROSTERS="@"..n,PROFS=n,WISHLIST=n}) do
         local key=d..":"..k
         db[d][k],db.log[key],db.dirty[key]=nil,nil,nil
@@ -668,11 +681,14 @@ function G.scan()
     local showOffline=not GetGuildRosterShowOffline or GetGuildRosterShowOffline()
     local members,online,readCount={},false,0
     for i=1,(not showOffline and numOnline or total) do
-        local raw,_,rank,_,_,_,_,_,on,_,class=GetGuildRosterInfo(i)
+        local raw,rankName,rank,_,_,_,_,_,on,_,class=GetGuildRosterInfo(i)
         local n=G.name(raw)
         if n and F.readable(rank) and F.readable(on) and F.readable(class) and type(rank)=="number" then
             if not members[n] then readCount=readCount+1 end
-            members[n]={rank=rank,class=class,online=on}
+            local readableRank=F.readable(rankName) and type(rankName)=="string" and rankName~="" and rankName
+            local previous=G.members[n]
+            members[n]={rank=rank,rankName=readableRank or previous and previous.rank==rank and previous.rankName,
+                class=class,online=on}
             if n~=F.name and on then online=true end
         end
     end
@@ -690,7 +706,9 @@ function G.scan()
         for n in pairs(db.crafters) do if not members[n] then removeMember(n) end end
     else
         for n,member in pairs(G.members) do
-            if not members[n] then members[n]={rank=member.rank,class=member.class,online=false} end
+            if not members[n] then
+                members[n]={rank=member.rank,rankName=member.rankName,class=member.class,online=false}
+            end
         end
     end
     local was=G.online

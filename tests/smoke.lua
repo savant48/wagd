@@ -39,7 +39,8 @@ function methods:SetMultiLine(value) self.multiline=value end
 function methods:SetCursorPosition(value) self.cursor=value end
 function methods:HighlightText() self.highlighted=self:GetText() end
 methods.SetAutoFocus,methods.SetFontObject,methods.SetMaxLetters=noop,noop,noop
-methods.ClearFocus,methods.SetHeight,methods.SetEnabled=noop,noop,noop
+methods.ClearFocus,methods.SetEnabled=noop,noop
+function methods:SetHeight(value) self.height=value end
 methods.SetHighlightTexture,methods.AddLine,methods.ClearAllPoints=noop,noop,noop
 function methods:GetParent() return self.parent end
 function methods:SetPoint(a,b,c,x,y)
@@ -63,6 +64,7 @@ function methods:Hide() self:SetShown(false) end
 function methods:IsShown() return self.shown end
 function methods:IsMouseOver() return false end
 function methods:SetAttribute(k,v) self[k]=v end
+function methods:SetChecked(value) self.checked=value end
 function methods:GetAttribute(k) return self[k] end
 function methods:visible() return self.shown and (not self.parent or self.parent:visible()) end
 function CreateFrame(kind,name,p) local f=widget(p) if name then _G[name]=f end return f end
@@ -276,6 +278,32 @@ click("P1|r     ")
 assert(F.me.wishlist[279493].p==1)
 assert(not ForeverGuildHubWindow.export:visible())
 click("My Character")
+do
+    local function checkPaperDoll()
+        local worn,slots,wish={},{}
+        for _,w in ipairs(frames) do
+            if w:visible() then
+                if w.value=="WORN" then worn[#worn+1]=w end
+                for _,slot in ipairs({"HEAD","HANDS","WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}) do
+                    if w.value==F.labels[slot] then slots[slot]=w.parent end
+                end
+                if w.id==279493 and w.scripts.OnClick then wish=w end
+            end
+        end
+        assert(#worn==2 and worn[1].relativeTo<worn[2].relativeTo)
+        assert(slots.HEAD.relative==slots.HANDS.relative and slots.HEAD.relativeTo<slots.HANDS.relativeTo)
+        for _,slot in ipairs({"WEAPON_OFF","RANGED","OTHER"}) do
+            assert(slots[slot].relative==slots.WEAPON_MAIN.relative)
+        end
+        assert(slots.WEAPON_MAIN.relative<slots.HEAD.relative)
+        assert(wish.parent==slots.HANDS and wish.relativeTo>worn[2].width)
+        assert(wish.relativeTo+wish.width<=slots.HANDS.width)
+    end
+    checkPaperDoll()
+    F.resizeRaids(552,426)
+    checkPaperDoll()
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+end
 do
     local before=F.pack(F.me)
     click("Export Wish List")
@@ -523,6 +551,23 @@ local function visible(s)
     return false
 end
 assert(search and search:visible())
+do
+    local page=search.parent.parent
+    local backgrounds={}
+    for _,w in ipairs(frames) do
+        if w.parent==page and (w.skinBG=="121621" or w.skinBG=="111520") then
+            backgrounds[#backgrounds+1]=w
+        end
+    end
+    assert(#backgrounds==2)
+    for _,height in ipairs({590,426,640,500}) do
+        F.resizeRaids(552,height)
+        for _,panel in ipairs(backgrounds) do
+            assert(-panel.relative+panel.height==page.height)
+        end
+    end
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+end
 local waiting=true
 C_Item.GetItemInfo=function(id)
     if id==279047 and waiting then return end
@@ -564,6 +609,46 @@ click("Raid Browser")
 click("Khalith")
 assert(search:GetText()=="" and visible("[Gear 279496]"))
 print("all-raid search, async names, ID, sources, deduplication, priority, demand and clear OK")
+
+local function testDemand()
+    click("Demand")
+    local field
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnTextChanged and w~=F.hub.input then field=w end
+    end
+    assert(field and visible("Search item name or ID"))
+    click("All raids")
+    click("Hyjal Summit (20)")
+    click("All bosses")
+    click("Bandalar")
+    assert(visible("[Gear 278496]") and not visible("[Gear 279493]"))
+    field:SetText("GeAr 279047")
+    assert(visible("No items match this search.") and not visible("[Gear 279047]"))
+    click("Hyjal Summit (20)")
+    click("All raids")
+    assert(visible("[Gear 279047]") and visible("Onyxia"))
+    local id,guest=279047,"Cached Raider"
+    local wish={p=2,slot=F.slot(id)}
+    local record=F.db[names.raid2]
+    local old=record.wishlist[id]
+    record.wishlist[id]=wish
+    F.db[guest]={wishlist={[id]=wish},equip={},updatedAt=GetServerTime()}
+    itemClick(id,"LeftButton")
+    assert(visible(names.raid2) and not visible(guest))
+    click("Current raid")
+    assert(visible(guest))
+    click("All cached players")
+    assert(not visible(guest))
+    record.wishlist[id],F.db[guest]=old,nil
+    field.scripts.OnEscapePressed(field)
+    assert(field:GetText()=="")
+    click("Raid Browser")
+    click("View boss demand")
+    assert(visible("Khalith the Dreadspinner") and visible("[Gear 279496]"))
+    click("Raid Browser")
+    print("Demand filters, name search, raid candidates and browser handoff OK")
+end
+testDemand()
 
 local mini=ForeverGuildHubMinimapButton
 assert(mini:visible() and mini.x<0 and mini.y<0)
@@ -795,7 +880,7 @@ local function testDeveloper()
     advance(1)
     assert(not visible("Acquired") and not next(F.preview.awards))
     click("Empty list")
-    assert(visible("No matching wishes"))
+    assert(visible("No one in your raid or party"))
     click("Show wishes")
     click("Test Character")
     assert(visible("Back to loot"))
@@ -1454,7 +1539,7 @@ local function testGuildHub()
     assert(H.win.height==530)
     drag(H.handles.corner,-500,-500)
     assert(H.win.width==980 and H.win.height==500 and H.chatW==220)
-    assert(H.body.w==580 and H.body.h==446 and day.offset<=day.limit)
+    assert(H.body.w==H.w-H.chatW-F.ui.M.sidebarW-20 and H.body.h==446 and day.offset<=day.limit)
     assert(ForeverGuildHubDB.layout.width==980 and ForeverGuildHubDB.layout.chat==220)
     drag(H.handles.corner,200,80)
     drag(H.handles.split,-16,0)
@@ -1469,6 +1554,15 @@ local function testGuildHub()
     assert(visible("Опитування..."))
     advance(1)
     assert(visible("Актуально") and visible("Enchant Weapon - Spell Power") and panes.players.limit>0)
+    local status,check
+    for _,label in ipairs(H.body.pool.label) do
+        if label:visible() and label:GetText()=="Актуально" then status=label end
+    end
+    for _,box in ipairs(H.body.pool.box) do
+        if box:visible() and box.glyph and box.glyph:visible() then check=box end
+    end
+    assert(status and check and check.relativeTo+check.width<status.relativeTo)
+    assert(-check.relative+check.height/2==-status.relative+status.height/2)
     local function testWhisper()
         assert(H.dock.frame:GetScale()==1 and not visible("Шепіт"))
         local function plain(s) return (s:gsub("|cff%x%x%x%x%x%x",""):gsub("|r","")) end
@@ -1575,19 +1669,26 @@ local function testGuildHub()
     click("English")
     assert(H.section==6 and visible("Interface language") and not visible("BoE gear"))
     assert(not H.overlay.frame:visible() and visible("Raids & Wishlist"))
+    local rosterTab
+    for _,b in ipairs(H.shell.pool.button) do
+        if b:visible() and b.label:GetText()=="Rosters & Members" then rosterTab=b end
+    end
+    assert(rosterTab and rosterTab.label.width>=130)
     click("Rosters & Members")
     testEventFields(1,"Persetron 10","Barrow Deeps")
     click("Bank")
     assert(visible("BoE gear"))
     click("Raids & Wishlist")
     click("Raid Browser")
+    local share=H.win.share
+    assert(-share.glyph.relative+share.glyph.height/2==share.height/2)
     assert(visible("Search all raids by name or ID"))
     assert(F.pack(F.me,true)==before and #sent==packets)
     GetLocale=function() return "deDE" end
     assert(F.ui.item(279493):find("Chillhowl's Dominion",1,true))
     GetLocale=nil
     H.chat=false H.draw()
-    assert(not H.dock.frame:visible() and H.win.width==H.w and H.body.w==1000 and not H.handles.split:visible())
+    assert(not H.dock.frame:visible() and H.win.width==H.w and H.body.w==H.w-F.ui.M.sidebarW-20 and not H.handles.split:visible())
     print("Guild Hub: raid date picker, event loot, late sync, attendance, scrolling, native whisper, guild chat, professions, bank, resize and isolation OK")
 end
 testGuildHub()

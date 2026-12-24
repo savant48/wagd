@@ -3,8 +3,9 @@ local guild="Alpha"
 function GetGuildInfo() return guild end
 function UnitFactionGroup() return "Horde" end
 function GetNumGuildMembers() return 3 end
+local guildRanks={"Founder","Veteran","Council"}
 function GetGuildRosterInfo(i)
-    return names["raid"..i].."-Forever",nil,({0,2,1})[i],60,nil,nil,nil,nil,true,nil,"MAGE"
+    return names["raid"..i].."-Forever",guildRanks[i],({0,2,1})[i],60,nil,nil,nil,nil,true,nil,"MAGE"
 end
 local knownProfession=1
 function GetProfessions() return knownProfession end
@@ -140,7 +141,7 @@ end
 assert(h.db.BANK.snapshot.tabs[1] and h.db.BANK.snapshot.tabs[2] and not h.db.BANK.snapshot.tabs[3])
 g.events.TRADE_SKILL_SHOW()
 assert(not g.db.PROFS[a.name])
-g.shareJobs(g.trades().mine)
+g.shareJobs(g.localJobs())
 tick(2)
 assert(h.db.PROFS[a.name].jobs[171].recipes[31])
 h.db.PROFS[a.name]=nil
@@ -158,6 +159,26 @@ assert(delta and #h.db.log["PROFS:"..a.name]==20)
 assert(h.db.PROFS[a.name].jobs[171].skill==21)
 a.toggle()
 local H=a.hub
+assert(H.rankBadge.label:GetText()=="Founder")
+guildRanks[1]="Guild Captain"
+g.scan()
+tick(1)
+assert(H.rankBadge.label:GetText()=="Guild Captain" and g.role(a.name)=="Guild Master")
+assert(h.members[b.name].rankName=="Veteran" and h.role(b.name)=="Raid Leader")
+assert(g.trades().index[b.name] and not g.trades().index[names.raid3])
+H.go(2)
+local function hasLabel(list, name)
+    for _,label in ipairs(list.pool.label or {}) do
+        if label:visible() and tostring(label:GetText()):find(name,1,true) then return true end
+    end
+    return false
+end
+assert(not hasLabel(H.body.scrolls.guild,names.raid3) and not H.body.pool.check[1].checked)
+click("Show players without the addon")
+assert(hasLabel(H.body.scrolls.guild,names.raid3) and H.body.pool.check[1].checked)
+assert(not g.trades().index[names.raid3])
+click("Show players without the addon")
+assert(not hasLabel(H.body.scrolls.guild,names.raid3))
 assert(a.ThemeManager.theme=="classic" and b.ThemeManager.theme=="hybrid")
 assert(g.settings.uiTheme=="classic" and h.settings.uiTheme=="hybrid")
 local packetCount=#packets
@@ -170,18 +191,66 @@ for _,theme in ipairs({"classic","hybrid","modern"}) do
         assert(#tabs==6 and tabs[1].relativeTo==H.win and tabs[1].relative=="BOTTOMLEFT")
         assert(tabs[6].relativeTo==tabs[5])
     end
-    for _,scale in ipairs({65,85,115}) do
-        local slider=H.body.uiScale
-        slider:SetValue(scale)
+    H.win:ClearAllPoints()
+    H.win:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",36,696)
+    local anchorX,anchorY=H.win.x*H.win:GetScale(),H.win.y*H.win:GetScale()
+    local function scaleButton(scale)
+        for _,w in ipairs(H.body.pool.button) do
+            if w:visible() and w.label:GetText()==scale.."%" then return w end
+        end
+    end
+    for scale=65,115,5 do
+        local button=assert(scaleButton(scale))
+        button.scripts.OnClick(button,"LeftButton")
         assert(g.settings.uiScale==scale and H.win:GetScale()<=scale/100)
+        assert(scaleButton(scale).skinRole=="btn_primary")
+        assert(math.abs(H.win.x*H.win:GetScale()-anchorX)<.001)
+        assert(math.abs(H.win.y*H.win:GetScale()-anchorY)<.001)
         for _,frame in ipairs({H.raids,H.shell.frame,H.body.frame,H.dock.frame,H.dialog.frame}) do
             assert(frame:GetScale()==1)
         end
     end
     click("Reset to 85%")
-    assert(g.settings.uiScale==85)
+    assert(g.settings.uiScale==85 and scaleButton(85).skinRole=="btn_primary")
 end
 assert(#packets==packetCount)
+
+local function testProfessionRendering()
+    local oldView,oldSpell=g.view,C_Spell.GetSpellName
+    local oldMine,oldOther=g.db.PROFS[a.name],g.db.PROFS[b.name]
+    local foreign="Former Member"
+    local mine,other={},{}
+    for i=1,900 do mine[10000+i]=true end
+    for i=1,800 do other[20000+i]=true end
+    g.db.PROFS[a.name]={jobs={[171]={skill=300,recipes=mine}}}
+    g.db.PROFS[b.name]={jobs={[202]={skill=300,recipes=other}}}
+    g.db.PROFS[foreign]=g.db.PROFS[b.name]
+    local lookups=0
+    C_Spell.GetSpellName=function(id) lookups=lookups+1 return "Recipe "..id end
+    g.view=function() error("Professions must not assemble calendar or roster data") end
+    assert(not g.trades().index[foreign])
+    H.go(4)
+    local list=H.body.scrolls.personal
+    assert(list.limit>16000 and #list.pool.label<30 and lookups==900)
+    assert(hasLabel(list,"Recipe 10001"))
+    list:scrollTo(list.limit)
+    assert(not hasLabel(list,"Recipe 10001") and hasLabel(list,"Recipe 10900"))
+    H.redraw()
+    assert(lookups==900 and #list.pool.label<30)
+    click("By profession")
+    assert(lookups==900)
+    click("Engineering")
+    list=H.body.scrolls.crafts
+    assert(list.limit>33000 and #list.pool.button<30 and lookups==1700)
+    list:scrollTo(list.limit)
+    H.redraw()
+    assert(lookups==1700 and #list.pool.button<30 and list.offset==list.limit)
+    click("By player")
+    g.view,C_Spell.GetSpellName=oldView,oldSpell
+    g.db.PROFS[a.name],g.db.PROFS[b.name],g.db.PROFS[foreign]=oldMine,oldOther,nil
+    H.go(6)
+end
+testProfessionRendering()
 click("Auto Update")
 assert(g.settings.autoUpdate==false)
 click("Manage permissions")

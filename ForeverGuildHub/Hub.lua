@@ -40,7 +40,6 @@ function H.surface(parent,x,y,w,h,level)
     return setmetatable({frame=frame,pool={},used={},offsets={}},Surface)
 end
 function Surface:begin()
-    if self.uiScale then self.uiScale:Hide() end
     if self.nativePicker then self.nativePicker:Hide() end
     if self.autoBox then self.autoBox:Hide() end
     if self.content then self.content:Hide() self.content=nil end
@@ -67,7 +66,11 @@ function Surface:get(kind,x,y,w,h)
     self.used[kind]=n
     local obj=pool[n]
     if not obj then
-        if kind=="nativeSearch" then
+        if kind=="check" then
+            obj=CreateFrame("CheckButton",nil,self.frame,"UICheckButtonTemplate")
+            obj.label=U.text(obj,27,0,1,M.btnH)
+            obj:SetScript("OnClick",action)
+        elseif kind=="nativeSearch" then
             obj=CreateFrame("EditBox",nil,self.frame,"SearchBoxTemplate")
             obj:SetAutoFocus(false)
             obj:SetMaxLetters(120)
@@ -231,6 +234,7 @@ function Surface:scrollTo(offset,animating)
     if self.limit>0 then
         position(self.thumb,0,(self.h-self.thumbH)*self.offset/self.limit,7,self.thumbH)
     end
+    if self.paintRows then self.paintRows() end
 end
 function Surface:reveal(offset)
     local start,elapsed=self.offset,0
@@ -276,12 +280,25 @@ function Surface:scroll(key,x,y,w,h)
         end)
         self.scrolls[key]=list
     end
+    list.paintRows=nil
     list:begin()
     list.w,list.h=w-12,h
     position(list.viewport,x,y,list.w,h)
     position(list.rail,x+w-7,y,7,h)
     list.viewport:Show()
     return list
+end
+function Surface:rows(items,step,draw)
+    local start,stop
+    self.paintRows=function()
+        local first=math.floor(self.offset/step)+1
+        local last=math.min(#items,math.ceil((self.offset+self.h)/step))
+        if first==start and last==stop then return end
+        start,stop=first,last
+        self:begin()
+        for i=first,last do draw(items[i],(i-1)*step) end
+    end
+    self:finish(#items*step)
 end
 function Surface:card(x,y,w,h,on,fn)
     local b=self:box(x,y,w,h,on and "221d12" or "0e121b",on and "d4af37" or "242d42",on and "selected" or "card")
@@ -381,28 +398,21 @@ H.builders[6]=function(s)
         s:button((i-1)*(width+6),148,width,M.btnH,({"Modern UI","Classic Stylized (Hybrid)","Blizzard Classic UI"})[i],
             function() F.ThemeManager:ApplyTheme(k) end,F.ThemeManager.theme==k and "on" or "plain")
     end
-    local slider=s.uiScale or CreateFrame("Slider",nil,s.frame)
-    if not s.uiScale then
-        s.uiScale=slider
-        slider:SetOrientation("HORIZONTAL")
-        slider:SetMinMaxValues(65,115)
-        slider:SetValueStep(5)
-        slider:SetObeyStepOnDrag(true)
-        slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    end
-    s:label(0,194,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
-    s:box(0,234,235,6,"454154",nil,"custom")
-    position(slider,0,219,235,34)
-    local value=s:label(249,223,54,M.btnH,(G.settings.uiScale or 85).."%",gold)
-    slider:SetScript("OnValueChanged",nil)
-    slider:SetValue(G.settings.uiScale or 85)
-    slider:SetScript("OnValueChanged",function(_,n)
-        G.settings.uiScale=math.floor(n+.5)
-        value:SetText(G.settings.uiScale.."%")
+    local function setScale(scale)
+        if G.settings.uiScale==scale then return end
+        G.settings.uiScale=scale
         F.fitMain()
-    end)
-    slider:Show()
-    s:button(315,223,172,M.btnH,T("Reset to 85%"),function() slider:SetValue(85) end,"plain")
+        H.redraw()
+    end
+    local scaleWidth=math.min(56,math.floor((s.w-60)/11))
+    local scaleRowWidth=11*scaleWidth+60
+    s:label(0,194,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
+    for scale=65,115,5 do
+        local x=(scale-65)/5*(scaleWidth+6)
+        s:button(x,223,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
+            G.settings.uiScale==scale and "on" or "plain")
+    end
+    s:button(scaleRowWidth-148,194,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
     local autoY=272
     local auto=G.settings.autoUpdate~=false
     if F.ThemeManager.theme=="classic" and s.frame.HookScript then
@@ -615,6 +625,15 @@ function H.syncStatus()
         t:SetTexCoord(0,1,0,1)
     end
 end
+function H.guildRank()
+    local b=H.rankBadge
+    if not b then return end
+    local G=F.guild
+    local member=G.members[F.name]
+    local rank=G.key and member and member.rankName
+    b.label:SetText(rank or "")
+    b:SetShown(rank and true or false)
+end
 function H.draw()
     local G=F.guild
     local theme=F.ThemeManager.theme
@@ -626,6 +645,7 @@ function H.draw()
         if H.indicator.glyph and H.indicator.glyph.SetRotation then H.indicator.glyph:SetRotation(0) end
     end
     s:begin()
+    H.rankBadge=nil
     H.win:SetSize(w,h)
     s.frame:SetSize(w,h)
     H.overlay.frame:SetSize(w,h)
@@ -690,7 +710,8 @@ function H.draw()
             sync:SetScript("OnUpdate",countdown)
             countdown(sync)
         end
-        s:button(w-228,y,140,M.btnH,T(G.role(F.name)),nil,G.admin(F.name) and "on" or "plain",8,true)
+        H.rankBadge=s:button(w-228,y,140,M.btnH,"",nil,"plain",8,true)
+        H.guildRank()
     else
         H.indicator=nil
         s:button(w-198,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
@@ -702,10 +723,11 @@ function H.draw()
     end
     if not themed then
     s:box(0,M.headerH,M.sidebarW,h-M.headerH,"0d111a","21283b","chrome")
+    local navW=M.sidebarW-12
     for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do
-        s:button(6,48+(i-1)*34,148,M.btnLgH,T(title),function() H.go(i) end,H.section==i and "on" or "nav",i,true,12)
+        s:button(6,48+(i-1)*34,navW,M.btnLgH,T(title),function() H.go(i) end,H.section==i and "on" or "nav",i,true,12)
     end
-    s:button(6,h-39,148,M.btnLgH,T("Settings"),F.openSettings,H.section==6 and "on" or "nav",6,true)
+    s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==6 and "on" or "nav",6,true)
     end
     if not themed and not G.active() and H.section>1 and H.section<6 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)

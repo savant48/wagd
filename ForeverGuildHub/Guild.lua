@@ -500,7 +500,7 @@ local function guildRow(list,id,g,y)
     local offset=filter~="All" and p.main~=filter
     local card=list:box(0,y,w,50,offset and "101420" or "0e121b","242d42","card")
     local right=w-8
-    if canEdit() then
+    if g and canEdit() then
         if not has(g.bench,id) then
             right=right-54
             list:button(right,y+7,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
@@ -562,7 +562,8 @@ H.builders[2]=function(s)
     local people={}
     local q=query:match("^%s*(.-)%s*$"):lower()
     for id,p in ipairs(S.people) do
-        if (not live or G.members[p.name]) and (filter=="All" or p.main==filter or p.off==filter) and (p.name.." "..p.classID.." "..p.spec):lower():find(q,1,true) then
+        local listed=not live or G.members[p.name] and (G.settings.showMembersWithoutAddon or G.usesAddon(p.name))
+        if listed and (filter=="All" or p.main==filter or p.off==filter) and (p.name.." "..p.classID.." "..p.spec):lower():find(q,1,true) then
             people[#people+1]=id
         end
     end
@@ -574,16 +575,29 @@ H.builders[2]=function(s)
         end)
     end
     s:label(x+14,76,width-28,24,T("Guild members").."  ("..#people..")",gold,13,true)
-    s:search(x+14,109,width-28,T("Search name, class or spec..."),query,function(v)
+    local offset=0
+    if live then
+        local check=s:get("check",x+12,100,24,24)
+        check.label:SetWidth(width-52)
+        check.label:SetText(T("Show players without the addon"))
+        check:SetChecked(G.settings.showMembersWithoutAddon and true or false)
+        check.action=function()
+            G.settings.showMembersWithoutAddon=not G.settings.showMembersWithoutAddon
+            s.scrolls.guild.offset=0
+            H.redraw()
+        end
+        offset=24
+    end
+    s:search(x+14,109+offset,width-28,T("Search name, class or spec..."),query,function(v)
         query=v s.scrolls.guild.offset=0 H.filter()
     end)
     local bw=math.floor((width-23)/5)
     for i,r in ipairs({"All","TANK","RDD","MDD","HEAL"}) do
-        s:button(x+14+(i-1)*bw,149,bw-5,26,T(r),function()
+        s:button(x+14+(i-1)*bw,149+offset,bw-5,26,T(r),function()
             filter=r s.scrolls.guild.offset=0 H.redraw()
         end,filter==r and "primary" or "plain")
     end
-    local list=s:scroll("guild",x+13,187,width-21,h-200)
+    local list=s:scroll("guild",x+13,187+offset,width-21,h-200-offset)
     local y=0
     for _,id in ipairs(people) do y=guildRow(list,id,g,y) end
     list:finish(y)

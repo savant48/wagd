@@ -7,16 +7,18 @@ local function sorted(t)
     return a
 end
 G.sorted=sorted
+function G.person(n)
+    local m=G.members[n] or {}
+    local v=F.db[n] or {}
+    return {name=n,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
+        classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
+end
 function G.view()
     local db=G.db
     local s={people={},groups={},events={},lockouts={},mine={},index={}}
     local function person(n)
         if s.index[n] then return s.index[n] end
-        local m=G.members[n] or {}
-        local v=F.db[n] or {}
-        local p={name=n,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
-            classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
-        s.people[#s.people+1]=p
+        s.people[#s.people+1]=G.person(n)
         s.index[n]=#s.people
         return #s.people
     end

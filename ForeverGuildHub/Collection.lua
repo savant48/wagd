@@ -79,21 +79,37 @@ end
 G.events.TRADE_SKILL_SHOW=scan
 G.events.TRADE_SKILL_LIST_UPDATE=scan
 G.events.CRAFT_SHOW=scan
+local sharedJobs=setmetatable({},{__mode="k"})
+local recipeLists=setmetatable({},{__mode="k"})
+local spellNames={}
+local noJobs={}
 local function jobs(raw)
     local result={}
     for id,v in pairs(raw or {}) do
         if names[id] then
-            local job={id=id,name=names[id],skill=v.skill,recipes={}}
-            for recipe in pairs(v.recipes) do
-                local name=C_Spell.GetSpellName(recipe)
-                table.insert(job.recipes,name or "Spell #"..recipe)
-            end
-            table.sort(job.recipes)
-            table.insert(result,job)
+            result[#result+1]={id=id,name=names[id],skill=v.skill,recipeIDs=v.recipes}
         end
     end
     table.sort(result,function(a,b) return a.id<b.id end)
     return result
+end
+function G.recipes(job)
+    if job.recipes then return job.recipes,true end
+    local ids=job.recipeIDs
+    if recipeLists[ids] then return recipeLists[ids],true end
+    local result,ready={},true
+    for id in pairs(ids) do
+        local name=spellNames[id]
+        if not name then
+            name=C_Spell.GetSpellName(id)
+            spellNames[id]=name
+        end
+        if not name then ready=false end
+        result[#result+1]=name or "Spell #"..id
+    end
+    table.sort(result)
+    if ready then recipeLists[ids]=result end
+    return result,ready
 end
 local function knownJobs()
     if not GetProfessions or not GetProfessionInfo then return mine() end
@@ -127,12 +143,24 @@ function G.events.PLAYER_ENTERING_WORLD(...)
     entering(...)
     pruneJobs()
 end
+function G.localJobs() return jobs(knownJobs()) end
 function G.trades()
-    local s=G.view()
-    s.mine=jobs(knownJobs())
-    for _,p in ipairs(s.people) do
-        local shared=G.db.PROFS[p.name]
-        if shared then p.jobs=jobs(shared.jobs) end
+    local s={people={},index={}}
+    local function add(n)
+        local p=G.person(n)
+        local shared=G.db.PROFS[n]
+        if shared then
+            if not sharedJobs[shared] then sharedJobs[shared]=jobs(shared.jobs) end
+            p.jobs=sharedJobs[shared]
+        else
+            p.jobs=noJobs
+        end
+        s.people[#s.people+1]=p
+        s.index[n]=#s.people
+    end
+    add(F.name)
+    for _,n in ipairs(G.sorted(G.members)) do
+        if n~=F.name and G.usesAddon(n) then add(n) end
     end
     return s
 end
