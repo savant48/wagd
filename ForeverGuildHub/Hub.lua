@@ -79,6 +79,8 @@ function Surface:get(kind,x,y,w,h)
             obj:HookScript("OnTextChanged",input)
         elseif kind=="label" then
             obj=U.text(self.frame,0,0,1,1)
+        elseif kind=="rule" then
+            obj=self.frame:CreateTexture(nil,"OVERLAY",nil,7)
         elseif kind=="image" then
             obj=self.frame:CreateTexture(nil,"ARTWORK")
         elseif kind=="field" then
@@ -107,6 +109,7 @@ function Surface:get(kind,x,y,w,h)
 end
 function Surface:box(x,y,w,h,bg,edge,role)
     local b=self:get("box",x,y,w,h)
+    b:SetAlpha(1)
     if b.glyph then b.glyph:Hide() end
     if b.highlight then b.highlight:Hide() end
     b:EnableMouse(false)
@@ -114,8 +117,16 @@ function Surface:box(x,y,w,h,bg,edge,role)
     U.style(b,bg or "121621",edge or "262e42",role or "panel")
     return b
 end
+-- A one pixel line drawn above text, used to strike settled debts through.
+function Surface:rule(x,y,w,tint)
+    local t=self:get("rule",x,y,w,1)
+    local r,g,b=U.rgb(tint)
+    t:SetColorTexture(r,g,b,.85)
+    return t
+end
 function Surface:label(x,y,w,h,value,tint,size,bold,align)
     local l=self:get("label",x,y,w,h)
+    l:SetAlpha(1)
     l:SetJustifyH(align or "LEFT")
     l:SetWordWrap(false)
     U.font(l,size or M.fontMd,bold)
@@ -172,6 +183,9 @@ function Surface:field(x,y,w,h,placeholder,value,change)
     h=M.inputH
     self:box(x,y,w,h,"0d111a","2b354f","inset")
     local e=self:get("field",x+10,y,w-20,h)
+    -- Pooled boxes may have been numeric a moment ago.
+    e:SetNumeric(false)
+    e:SetMaxLetters(120)
     if e:GetText()~=(value or "") then e:SetText(value or "") end
     local hint=self:label(x+10,y,w-20,h,placeholder,muted,11)
     hint:SetShown(e:GetText()=="")
@@ -367,8 +381,8 @@ function H.modal(w,h,title,anchorX,anchorY)
     return m
 end
 local managing=false
-H.onOpen[6]=function() managing=false end
-H.builders[6]=function(s)
+H.onOpen[7]=function() managing=false end
+H.builders[7]=function(s)
     local G=F.guild
     if G.active() and G.admin(F.name) then
         s:button(s.w-235,0,235,33,T(managing and "Settings" or "Manage permissions"),function()
@@ -635,6 +649,14 @@ function H.guildRank()
     b.label:SetText(rank or "")
     b:SetShown(rank and true or false)
 end
+function H.navTitle(i,title)
+    local n=i==6 and F.usury.badge() or 0
+    return T(title)..(n>0 and " "..U.color("("..n..")",gold) or "")
+end
+function H.refreshNav()
+    if F.ThemeManager.theme~="modern" then F.ThemeManager.navigation(H.split)
+    elseif H.usuryNav then H.usuryNav.label:SetText(H.navTitle(6,"Usury")) end
+end
 function H.draw()
     local G=F.guild
     local theme=F.ThemeManager.theme
@@ -652,6 +674,7 @@ function H.draw()
     H.overlay.frame:SetSize(w,h)
     F.fitMain()
     local split=w-(H.chat and H.chatW or 0)
+    H.split=split
     local left=classic and 14 or themed and 12 or M.sidebarW+10
     local top=classic and 62 or 46
     local cw,ch=split-left-(classic and 14 or 10),h-(classic and 74 or 54)
@@ -726,12 +749,14 @@ function H.draw()
     if not themed then
     s:box(0,M.headerH,M.sidebarW,h-M.headerH,"0d111a","21283b","chrome")
     local navW=M.sidebarW-12
-    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do
-        s:button(6,48+(i-1)*34,navW,M.btnLgH,T(title),function() H.go(i) end,H.section==i and "on" or "nav",i,true,12)
+    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Usury"}) do
+        local b=s:button(6,48+(i-1)*34,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
+            H.section==i and "on" or "nav",i==6 and 0 or i,true,12)
+        if i==6 then H.usuryNav=b end
     end
-    s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==6 and "on" or "nav",6,true)
+    s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "on" or "nav",6,true)
     end
-    if not themed and not G.active() and H.section>1 and H.section<6 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
+    if not themed and not G.active() and H.section>1 and H.section<7 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()

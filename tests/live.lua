@@ -185,11 +185,11 @@ local packetCount=#packets
 for _,theme in ipairs({"classic","hybrid","modern"}) do
     a.ThemeManager:ApplyTheme(theme)
     assert(a.ThemeManager.theme==theme and g.settings.uiTheme==theme)
-    for i=1,6 do H.go(i) end
+    for i=1,7 do H.go(i) end
     if theme~="modern" then
         local tabs=a.ThemeManager.tabs
-        assert(#tabs==6 and tabs[1].relativeTo==H.win and tabs[1].relative=="BOTTOMLEFT")
-        assert(tabs[6].relativeTo==tabs[5])
+        assert(#tabs==7 and tabs[1].relativeTo==H.win and tabs[1].relative=="BOTTOMLEFT")
+        assert(tabs[7].relativeTo==tabs[6])
     end
     H.win:ClearAllPoints()
     H.win:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",36,696)
@@ -248,7 +248,7 @@ local function testProfessionRendering()
     click("By player")
     g.view,C_Spell.GetSpellName=oldView,oldSpell
     g.db.PROFS[a.name],g.db.PROFS[b.name],g.db.PROFS[foreign]=oldMine,oldOther,nil
-    H.go(6)
+    H.go(7)
 end
 testProfessionRendering()
 click("Auto Update")
@@ -425,6 +425,91 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     assert(not g.db.EVENTS[key] and not h.db.EVENTS[key] and not popup:IsShown())
     IsInGroup,IsInRaid,UnitIsGroupLeader,GetNumGroupMembers,GetGuildRosterInfo=unpack(saved)
     print("Start invites: beacon rights, popup rules, late login, whitelist, five-man queue, 40 cap and stop OK")
+end
+do -- Usury: two keys, two signers, strikethrough history and cleanup.
+    local x,y=a.usury,b.usury
+    local function press(c,label)
+        for _,w in ipairs(c.hub.body.scrolls.debts.pool.button) do
+            if w:visible() and w.label:GetText()==label then w.scripts.OnClick(w,"LeftButton") tick(2) return end
+        end
+        error("debt button not found "..label)
+    end
+    local function show(c)
+        active=c
+        if not c.mainVisible() then c.toggle() end
+        c.hub.go(6)
+    end
+    local function only(c) return c.usury.entries()[1] end
+    active=a
+    local made=x.create(b.name,2500000,"Mount")
+    assert(made) tick(3)
+    local key,answer="1:"..made.id,"2:"..made.id
+    assert(h.db.DEBTS[key].amount==2500000 and only(b).state=="PENDING")
+    assert(x.badge()==0 and y.badge()==1 and x.totals()==0)
+    -- Neither side can write the other's half.
+    local forged=g.copy(h.db.DEBTS[key])
+    active=b
+    forged.amount=100
+    assert(not h.put("DEBTS",key,forged))
+    forged.amount,forged.settledAt=2500000,GetServerTime()
+    assert(not h.put("DEBTS",key,forged))
+    active=a
+    assert(not g.put("DEBTS",answer,{debt=made.id,borrower=b.name,state="APPROVED",updatedAt=GetServerTime()}))
+    show(b)
+    press(b,"Approve")
+    assert(only(a).state=="ACTIVE" and x.totals()==2500000 and select(2,y.totals())==2500000)
+    active=a
+    assert(not g.put("DEBTS",key,{id=made.id,lender=a.name,borrower=b.name,deleted=true,deletedAt=GetServerTime()}))
+    show(b)
+    press(b,"Money sent")
+    assert(only(a).state=="SENT" and x.badge()==1)
+    press(b,"Undo")
+    assert(only(a).state=="ACTIVE")
+    press(b,"Money sent")
+    show(a)
+    press(a,"Money received")
+    assert(only(a).state=="SETTLED" and only(b).state=="SETTLED" and x.totals()==0 and y.badge()==0)
+    local rules=0
+    for _,w in ipairs(a.hub.body.scrolls.debts.pool.rule) do if w:visible() then rules=rules+1 end end
+    assert(rules==2)
+    active=b
+    assert(not h.put("DEBTS",answer,{debt=made.id,borrower=b.name,state="APPROVED",updatedAt=GetServerTime()}))
+
+    -- A rejected request stays private and the lender can dismiss it.
+    advance(1)
+    active=a
+    local second=x.create(b.name,100,"") tick(3)
+    show(b)
+    press(b,"Reject")
+    assert(g.db.DEBTS["2:"..second.id].state=="DECLINED")
+    assert(x.totals()==0)
+    show(a)
+    press(a,"Dismiss debt")
+    assert(g.db.DEBTS["1:"..second.id].deleted and h.db.DEBTS["1:"..second.id].deleted)
+    assert(#x.entries()==1 and #y.entries()==1)
+
+    -- A client without the history pulls both halves, lender record first.
+    h.db.DEBTS={}
+    advance(30)
+    active=b
+    assert(h.sync()) tick(40)
+    assert(h.db.DEBTS[key] and h.db.DEBTS[answer] and only(b).state=="SETTLED")
+
+    -- Thirty days after settlement both keys go; open debts never expire.
+    active=a
+    local open=x.create(b.name,100,"") tick(3)
+    g.db.DEBTS["1:"..open.id].createdAt=GetServerTime()-90*86400
+    g.db.DEBTS[key].settledAt=GetServerTime()-2592001
+    g.scan()
+    assert(not g.db.DEBTS[key] and not g.db.DEBTS[answer] and g.db.DEBTS["1:"..open.id])
+    active=a
+    assert(x.create(a.name,100,"")==nil)
+    h.db.DEBTS[key].settledAt=GetServerTime()-2592001
+    h.scan()
+    assert(not h.db.DEBTS[key])
+    show(a) a.hub.go(2)
+    show(b) b.hub.go(2)
+    print("Usury: signed halves, full cycle, rejection, pull sync order and retention OK")
 end
 a.startComms()
 denied=true

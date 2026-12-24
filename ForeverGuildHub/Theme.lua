@@ -79,7 +79,7 @@ local function hybridFrame(win)
     ring:SetTexCoord(0,.55,0,.55)
 end
 
-local titles={"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Settings"}
+local titles={"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Usury","Settings"}
 function M.navigation(split)
     local win=H.win
     local classic,hybrid=M.theme=="classic",M.theme=="hybrid"
@@ -103,7 +103,7 @@ function M.navigation(split)
     for i,title in ipairs(titles) do
         local b=tabs[i]
         if not b then
-            local function open() if i==6 then F.openSettings() else H.go(i) end end
+            local function open() if i==7 then F.openSettings() else H.go(i) end end
             if classic and PanelTemplates_TabResize then
                 b=CreateFrame("Button",nil,win,"PanelTabButtonTemplate")
                 b:SetScript("OnClick",open)
@@ -111,8 +111,8 @@ function M.navigation(split)
             b:SetFrameLevel(win:GetFrameLevel()+4)
             tabs[i]=b
         end
-        local label=F.T(title)
-        local w=math.max(90,math.min(math.floor((H.w-38)/6),H.measure(label,U.M.fontMd,true)+26))
+        local label=H.navTitle(i,title)
+        local w=math.max(90,math.min(math.floor((H.w-38)/7),H.measure(label,U.M.fontMd,true)+26))
         b:SetSize(w,U.M.bottomTabH)
         b:ClearAllPoints()
         if i==1 then b:SetPoint("TOPLEFT",win,"BOTTOMLEFT",14,2)

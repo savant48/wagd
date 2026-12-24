@@ -2,6 +2,13 @@
 local _, F = ...
 local S = {}
 F.samples = S
+-- "mine" is the local player's side of the debt.
+S.debts = {
+    {other="Kerchuk Stormblade", mine="borrower", state="PENDING", amount=500000, comment="Flasks", age=3600},
+    {other="Drunk Wolf", mine="lender", state="ACTIVE", amount=2500000, comment="Epic mount", age=86400},
+    {other="Lyra Dawnwhisper", mine="lender", state="SENT", amount=1204500, comment="BoE", age=172800},
+    {other="Persetron Ironward", mine="borrower", state="SETTLED", amount=800000, comment="Repairs", age=345600},
+}
 S.people = {
     {name="Savant Moltenmind", classID="MAGE", spec="Frost / Arcane", main="RDD", off="HEAL", online=true, jobs={}},
     {name="Persetron Ironward", classID="WARRIOR", spec="Protection", main="TANK", off="MDD", online=true, jobs={{name="Blacksmithing", skill=300, recipes={"Lionheart Helm", "Bracers of Might", "Dark Iron Plate", "Elemental Sharpening Stone"}}}},

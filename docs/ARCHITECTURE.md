@@ -19,6 +19,7 @@
 | [Sync.lua](../ForeverGuildHub/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |
 | [Live.lua](../ForeverGuildHub/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP, гільдчат і передача історії роздачі в календар |
 | [Invites.lua](../ForeverGuildHub/Invites.lua) | `F.guild.invites`: автозбір рейду за подією. Маяк, черга інвайтів РЛа, миготливе віконце, whitelist-прийом, кнопки шапки й календаря |
+| [Usury.lua](../ForeverGuildHub/Usury.lua) | `F.usury`: права домену `DEBTS`, стан боргу, підсумки, бейдж вкладки та весь UI «Лихварства» (`H.builders[6]`). Налаштування тепер `H.builders[7]` |
 | [ErrorLog.lua](../ForeverGuildHub/ErrorLog.lua) | Стоїть першим у TOC і не залежить від інших модулів. `F.ErrorLog`, `F.captureError`, `F.showErrors`: ланцюжок `geterrorhandler`, журнал, звіт, аварійне вікно |
 | [ErrorUI.lua](../ForeverGuildHub/ErrorUI.lua) | Рядок журналу в налаштуваннях, список помилок та експорт у стилі Хабу |
 | [Theme.lua](../ForeverGuildHub/Theme.lua) | Modern, Hybrid і Classic, ролі оформлення віджетів, шрифти й навігація |

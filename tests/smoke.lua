@@ -26,6 +26,7 @@ end
 methods.CreateLine=widget
 function methods:RegisterEvent(e) self.events=self.events or {} self.events[e]=true end
 methods.SetFontObject=noop
+function methods:SetNumeric(value) self.numeric=value end
 -- The client's single error handler, plus another addon already using it.
 local foreignSeen={}
 local errorHandler=function(err) foreignSeen[#foreignSeen+1]=err end
@@ -1544,12 +1545,65 @@ local function testErrorLog()
     print("error log filtering, dedup, throttle, limits, retention, settings UI, export and fallback OK")
 end
 testErrorLog()
+local function testUsuryDemo()
+    local H=F.hub
+    F.openSettings()
+    assert(H.section==7)
+    local function rows()
+        local n=0
+        for _,w in ipairs(H.body.scrolls.debts.pool.box) do if w:visible() and w.height==54 then n=n+1 end end
+        return n
+    end
+    local function rules()
+        local n=0
+        for _,w in ipairs(H.body.scrolls.debts.pool.rule or {}) do if w:visible() then n=n+1 end end
+        return n
+    end
+    local packets=#sent
+    click("Usury")
+    local owed,owe,waiting=F.usury.totals()
+    assert(H.section==6 and visible("Owed to me") and owed==3704500 and owe==0 and waiting==2)
+    assert(rows()==4 and rules()==2 and F.usury.badge()==0)
+    click("Settled (30d)")
+    assert(rows()==1 and rules()==2)
+    click("Active")
+    assert(rows()==3 and rules()==0)
+    click("All guild")
+    assert(rows()==2)
+    click("My records")
+    -- "All" is also the start of "All guild", so match the whole label.
+    for _,w in ipairs(H.body.pool.button) do
+        if w:visible() and w.label:GetText()=="All" then w.scripts.OnClick(w,"LeftButton") break end
+    end
+    assert(rows()==4)
+    click("Money received")
+    assert(visible("UI preview"))
+    click("Done")
+    click("+ Record debt")
+    click("Drunk Wolf")
+    local numeric={}
+    for _,w in ipairs(H.dialog.pool.field) do if w:visible() then numeric[#numeric+1]=w end end
+    assert(#numeric==3)
+    numeric[1]:SetText("12")
+    numeric[3]:SetText(string.rep("я",90))
+    assert(#numeric[3]:GetText()==120)
+    click("Create")
+    assert(visible("UI preview") and #sent==packets)
+    click("Done")
+    for _,theme in ipairs({"hybrid","classic","modern"}) do
+        F.ThemeManager:ApplyTheme(theme)
+        H.go(6)
+        assert(rows()==4)
+    end
+    print("usury demo: states, strikethrough, filters, record modal and themes OK")
+end
+testUsuryDemo()
 local function testGuildHub()
     local H=F.hub
     assert(SLASH_FOREVERGUILDHUB1=="/fgh")
     for _,id in ipairs(F.catalog) do assert(F.englishItems[id],id) end
     SlashCmdList.FOREVERGUILDHUB("settings")
-    assert(H.section==6 and H.body.frame:visible() and not H.overlay.frame:visible())
+    assert(H.section==7 and H.body.frame:visible() and not H.overlay.frame:visible())
     assert(not H.dock.frame:visible() and not H.handles.split:visible())
     for _,button in ipairs(H.shell.pool.button) do
         if button:visible() and button.relativeTo==H.w-80 then button.scripts.OnClick(button,"LeftButton") break end
@@ -1922,7 +1976,7 @@ local function testGuildHub()
     click("Спорядження BoE")
     click("Налаштування")
     click("English")
-    assert(H.section==6 and visible("Interface language") and not visible("BoE gear"))
+    assert(H.section==7 and visible("Interface language") and not visible("BoE gear"))
     assert(not H.overlay.frame:visible() and visible("Raids & Wishlist"))
     local rosterTab
     for _,b in ipairs(H.shell.pool.button) do

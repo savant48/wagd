@@ -2,7 +2,7 @@ local _,F=...
 local G={members={},peers={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
 F.guild=G
 local H=F.hub
-local domains={"ROSTERS","EVENTS","WISHLIST","PROFS","BANK"}
+local domains={"ROSTERS","EVENTS","WISHLIST","PROFS","BANK","DEBTS"}
 local queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
 local ticker,paused,session
 local serial,tokens,last,wait,backoff=0,9,0,0,0
@@ -42,6 +42,7 @@ function G.refresh()
         G.redrawing=nil
         if G.active() and H.win and H.win:IsShown() then
             H.guildRank()
+            H.refreshNav()
             if not H.overlay.frame:IsShown() then
                 H.redraw()
                 F.refresh()
@@ -146,6 +147,7 @@ end
 function G.id() return F.name..":"..seq() end
 local function allowed(d,k,v,n,old)
     if not G.members[n] or old and old.deleted and not v.deleted then return false end
+    if d=="DEBTS" then return F.usury.allowed(k,v,n,old) end
     if d=="BANK" then
         if k~="snapshot" or type(v.tabs)~="table" or type(v.at)~="number" or v.gold and type(v.gold)~="number" then return false end
         for index,tab in pairs(v.tabs) do
@@ -491,7 +493,9 @@ local function receive(p,n,ch)
                         if version(domain,key)>(m[key] or 0) then transmit(domain,key,n,m[key]) end
                     end
                 end
-                for key,rev in pairs(m) do
+                -- A lender's record must arrive before the borrower's answer to it.
+                for _,key in ipairs(G.sorted(m)) do
+                    local rev=m[key]
                     local current=version(domain,key)
                     if rev>current then need[#need+1]={domain,key,current} end
                 end
@@ -531,7 +535,7 @@ local function receive(p,n,ch)
     elseif c=="LOOT_FINAL" then
         if G.delegate then G.delegate(n,p.run) end
     else
-        if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS") then return end
+        if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS") then return end
         local old=G.db[d][k]
         local v=p.v
         if p.chain then
@@ -549,6 +553,8 @@ local function receive(p,n,ch)
         if not relay and v.by~=n then return end
         -- Counts even when the leader resends a beacon we already have.
         if G.invites and d=="EVENTS" and v.by==n and k:sub(1,2)=="i:" then G.invites.heard(n) end
+        -- Relayed copies never replace what we signed ourselves.
+        if d=="DEBTS" and (F.usury.stale(v) or v.by==F.name and old) then return end
         if d=="EVENTS" and (v.startTs or v.ts or v.deletedAt or 0)<GetServerTime()-2592000 then return end
         if d=="ROSTERS" and k:sub(1,1)=="@" and v.by~=n then
             if old and old.rev>=v.rev then return end
@@ -750,6 +756,14 @@ function G.scan()
                 if (v.deletedAt or v.startTs or v.ts or math.huge)<cutoff then
                     db[d][k],db.dirty[d..":"..k]=nil,nil
                 end
+            end
+        end
+    end
+    if not IsInInstance() and not InCombatLockdown() then
+        for _,id in ipairs(F.usury.expired(db.DEBTS,members,complete)) do
+            for _,k in ipairs({"1:"..id,"2:"..id}) do
+                db.DEBTS[k],db.dirty["DEBTS:"..k]=nil,nil
+                cancel("DEBTS:"..k)
             end
         end
     end

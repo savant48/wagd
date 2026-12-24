@@ -1280,7 +1280,7 @@ end
 function F.openSettings()
     if dialog then dialog:Hide() end
     if not F.mainVisible() then F.toggle() end
-    F.hub.go(6)
+    F.hub.go(7)
 end
 function F.toggle()
     if F.mainVisible() then win:Hide() else

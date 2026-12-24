@@ -22,5 +22,6 @@ Collection.lua
 Guild.lua
 Trades.lua
 Invites.lua
+Usury.lua
 LootUI.lua
 ErrorUI.lua
