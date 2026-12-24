@@ -521,6 +521,7 @@ function events.PLAYER_LOGIN()
         elseif cmd=="settings" then F.openSettings()
         elseif cmd=="lootsettings" then F.Loot.settings()
         elseif cmd=="dev" then F.toggleDeveloper()
+        elseif cmd=="errors" then F.showErrors()
         else F.toggle() end
     end
     F.createMinimapButton()

@@ -413,6 +413,7 @@ H.builders[6]=function(s)
             G.settings.uiScale==scale and "on" or "plain")
     end
     s:button(scaleRowWidth-148,194,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
+    if H.errorRow then H.errorRow(s,312) end
     local autoY=272
     local auto=G.settings.autoUpdate~=false
     if F.ThemeManager.theme=="classic" and s.frame.HookScript then

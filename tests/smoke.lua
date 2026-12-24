@@ -8,7 +8,7 @@ local function widget(parent)
     frames[#frames+1]=w
     return w
 end
-for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID SetFocus SetUnit RegisterEvent AddMessage"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID SetFocus SetUnit AddMessage"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
 function methods:SetScrollChild(child) self.child=child end
@@ -24,6 +24,13 @@ function methods:SetValue(n)
     if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,n) end
 end
 methods.CreateLine=widget
+function methods:RegisterEvent(e) self.events=self.events or {} self.events[e]=true end
+methods.SetFontObject=noop
+-- The client's single error handler, plus another addon already using it.
+local foreignSeen={}
+local errorHandler=function(err) foreignSeen[#foreignSeen+1]=err end
+function geterrorhandler() return errorHandler end
+function seterrorhandler(fn) errorHandler=fn end
 function methods:CreateAnimationGroup() return widget(self) end
 methods.CreateAnimation=widget
 methods.SetFromAlpha,methods.SetToAlpha,methods.SetDuration,methods.SetLooping=noop,noop,noop,noop
@@ -207,7 +214,7 @@ for file in io.lines(addon.."/"..addon..".toc") do
 end
 local function event(e,...)
     for _,f in ipairs(frames) do
-        if f.scripts.OnEvent then f.scripts.OnEvent(f,e,...) return end
+        if f.scripts.OnEvent and f.events and f.events[e] then f.scripts.OnEvent(f,e,...) end
     end
 end
 local function testForeverNames()
@@ -1426,6 +1433,117 @@ local function testVoteGrid()
 end
 testVoteGrid()
 
+local function testErrorLog()
+    local E,H=F.ErrorLog,F.hub
+    E.clear()
+    advance(2)
+    local savedStack,savedSecret=debugstack,issecretvalue
+    local trace="Interface/AddOns/ForeverGuildHub/ErrorLog.lua:9: in function <ErrorLog>\n"
+        .."[Interface/AddOns/ForeverGuildHub/Sync.lua]:397: in function <Sync>\n[C]: in function 'xpcall'"
+    debugstack=function() return trace end
+    ADDON_PATH="Interface/AddOns/ForeverGuildHub/"
+    local ours="["..ADDON_PATH.."Sync.lua]:397: attempt to index local 'v' (a nil value)"
+    local seen=#foreignSeen
+
+    -- Chained handler: ours is stored, everything is still passed on.
+    geterrorhandler()(ours)
+    assert(#foreignSeen==seen+1 and #E.entries()==1)
+    local record=ForeverGuildHubDB.errorLog[1]
+    assert(record.where=="Sync.lua:397" and record.why=="attempt to index local 'v' (a nil value)")
+    assert(record.kind=="LUA" and record.count==1 and not record.stack:find("ErrorLog",1,true)
+        and not record.stack:find("xpcall",1,true))
+
+    -- Another addon's error has only our logger in its stack.
+    debugstack=function()
+        return "Interface/AddOns/ForeverGuildHub/ErrorLog.lua:9: in function <x>\nInterface/AddOns/Details/core.lua:1: in main chunk"
+    end
+    geterrorhandler()("Interface/AddOns/Details/core.lua:1: boom")
+    assert(#E.entries()==1 and #foreignSeen==seen+2)
+    debugstack=function() return trace end
+
+    advance(2)
+    geterrorhandler()(ours)
+    assert(#E.entries()==1 and record.count==2 and record.lastSeen>record.firstSeen)
+
+    -- Errors swallowed by protected calls are still recorded.
+    advance(2)
+    local ok=xpcall(function() error(ADDON_PATH.."Comms.lua:12: bad packet 0x1234",0) end,F.captureError)
+    assert(not ok and #E.entries()==2 and E.entries()[1].where=="Comms.lua:12")
+    assert(E.entries()[1].fp:find("0xADDR",1,true))
+
+    advance(2)
+    issecretvalue=function(v) return v=="hidden" end
+    geterrorhandler()("hidden")
+    assert(E.entries()[1].why=="<Secret Value Lua Error>")
+    issecretvalue=savedSecret
+
+    advance(2)
+    event("ADDON_ACTION_BLOCKED","OtherAddon","TargetUnit()")
+    event("ADDON_ACTION_FORBIDDEN","ForeverGuildHub","InviteUnit()")
+    assert(E.entries()[1].kind=="BLOCKED" and E.entries()[1].why=="Protected action blocked: InviteUnit()")
+
+    -- Storm throttle, the 50 entry cap and the 30 day retention.
+    E.clear()
+    advance(2)
+    for n=1,200 do geterrorhandler()(ADDON_PATH.."UI.lua:"..n..": storm") end
+    assert(#E.entries()==10,#E.entries())
+    for n=11,70 do
+        advance(1)
+        geterrorhandler()(ADDON_PATH.."UI.lua:"..n..": storm")
+    end
+    assert(#E.entries()==50 and E.entries()[1].where=="UI.lua:70" and E.entries()[50].where=="UI.lua:21")
+    E.entries()[50].lastSeen=GetServerTime()-2592001
+    E.purge()
+    assert(#E.entries()==49)
+
+    -- Settings row, list, export and clearing.
+    E.clear()
+    local function row()
+        for _,w in ipairs(frames) do
+            if w:visible() and w.label and tostring(w.label.value):find("^Error Logs %(") then return w end
+        end
+    end
+    F.openSettings()
+    assert(row().label.value=="Error Logs (0)" and row().enabled==false)
+    SlashCmdList.FOREVERGUILDHUB("errors")
+    assert(not visible("Export all"))
+    advance(2)
+    geterrorhandler()(ours)
+    advance(2)
+    geterrorhandler()(ADDON_PATH.."Hub.lua:1: second")
+    H.redraw()
+    assert(row().label.value=="Error Logs (2)" and row().enabled)
+    SlashCmdList.FOREVERGUILDHUB("errors")
+    assert(visible("Export all") and visible("Sync.lua:397"))
+    click("Export selected")
+    local report=H.dialog.scrolls.errExport.editor
+    assert(report.highlighted==report:GetText() and report:GetText():find("Entries: 1",1,true)
+        and report:GetText():find("Hub.lua:1",1,true))
+    click("Back")
+    click("Export all")
+    assert(report:GetText():find("Entries: 2",1,true) and report:GetText():find("Sync.lua:397",1,true))
+    click("Back")
+    click("Clear Error Log")
+    assert(#E.entries()==2)
+    click("Confirm clear")
+    assert(#E.entries()==0 and #ForeverGuildHubDB.errorLog==0 and row().enabled==false)
+
+    -- A broken Hub still gives the player something to copy.
+    advance(2)
+    geterrorhandler()(ours)
+    local open=F.openErrorDialog
+    F.openErrorDialog=function() error(ADDON_PATH.."Hub.lua:5: cannot build",0) end
+    SlashCmdList.FOREVERGUILDHUB("errors")
+    local fallback=ForeverGuildHubErrorFallback
+    assert(fallback:IsShown() and fallback.box:GetText():find("Sync.lua:397",1,true))
+    fallback:Hide()
+    F.openErrorDialog=open
+    E.clear()
+    H.close()
+    debugstack,ADDON_PATH=savedStack,nil
+    print("error log filtering, dedup, throttle, limits, retention, settings UI, export and fallback OK")
+end
+testErrorLog()
 local function testGuildHub()
     local H=F.hub
     assert(SLASH_FOREVERGUILDHUB1=="/fgh")

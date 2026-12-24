@@ -630,9 +630,10 @@ function G.receive(msg,ch,sender)
     b[i],b.count=data,b.count+1
     if b.count==total then
         buffers[id]=nil
-        local ok,p=pcall(decode,table.concat(b))
+        local p
+        local ok=xpcall(function() p=decode(table.concat(b)) end,F.captureError)
         if ok and type(p)=="table" and type(p.c)=="string" then
-            local handled=pcall(receive,p,n,ch)
+            local handled=xpcall(function() receive(p,n,ch) end,F.captureError)
             if handled and not G.peers[n] then
                 local known=G.usesAddon(n)
                 G.peers[n]=true
