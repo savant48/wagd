@@ -1,10 +1,10 @@
 # Карта функцій ForeverGuild Hub
 
-[Початок](../AGENTS.md) · [Дані та протокол](DATA-AND-SYNC.md) · [Тести й реліз](TESTING.md)
+[Початок](../AGENTS.md) · [Архітектура](ARCHITECTURE.md) · [Дані та протокол](DATA-AND-SYNC.md) · [Тести й реліз](TESTING.md)
 
 Назви функцій у таблицях можна шукати через `rg -n -F 'назва' ForeverGuildHub`. Стовпець UI веде до [UI.lua](../ForeverGuildHub/UI.lua). У кожної вкладки своя `page.render` усередині відповідного конструктора.
 
-## Гільдійні модулі 0.8.0
+## Гільдійні модулі
 
 | Функція | Точка входу |
 | --- | --- |
@@ -18,13 +18,16 @@
 | Екран | Точка входу |
 | --- | --- |
 | `/fgh`, навігація, гільд-чат і вибір ролей | [Hub.lua](../ForeverGuildHub/Hub.lua) → `F.hub.build`, `H.go`, `H.draw`, `drawChat`, `rolePicker` |
+| Права панель гільд-чату | Згорнута за замовчуванням. Кнопка чату в шапці перемикає `H.chat` і ширину робочої області |
 | Зміна ширини й висоти вікна, ширина чату | [Hub.lua](../ForeverGuildHub/Hub.lua) → `grip`, `track`, `layout`, `saveSize` |
 | Прокрутка колесом, повзунок, перехід до картки | [Hub.lua](../ForeverGuildHub/Hub.lua) → `Surface:scroll`, `Surface:finish`, `Surface:scrollTo`, `Surface:reveal` |
-| Шестерня внизу ліворуч, `/fgh settings` | `F.openSettings` → `H.builders[6]`, [Locale.lua](../ForeverGuildHub/Locale.lua) → `F.T`, `F.relabel` |
+| Settings у навігації, `/fgh settings` | `F.openSettings` → `H.builders[6]`. Мова, тема, кнопки масштабу 65–115%, Auto Update і доступне уповноваженим керування правами |
+| Ранг у шапці та список членів гільдії | `G.scan` → `rankName` → `H.guildRank`. Галочка Show players without the addon у `H.builders[2]` розширює правий список. Уже призначені Core і Bench відображаються окремо |
 | Ростери, склад, календар, форми подій | [Guild.lua](../ForeverGuildHub/Guild.lua) → `H.builders[2]`, `H.builders[3]`, `eventModal`, `eventFields`, `eventDatePicker`, `participants`, `eventCard`, `rosterModal` |
 | Календар → Raid ID або Таблиця луту | [Guild.lua](../ForeverGuildHub/Guild.lua) → `eventHistory`, `H.refreshCalendar` → `L.eventRun`, `L.openEvent` |
 | Повідомлення майстру | [Trades.lua](../ForeverGuildHub/Trades.lua) → `H.whisper` → `ChatFrameUtil.ActivateChat` → `SetTellTarget` → `SetChatType("WHISPER")` → `UpdateHeader()` |
-| Професії та банк | [Trades.lua](../ForeverGuildHub/Trades.lua) → `H.builders[4]`, `H.builders[5]`, `syncModal` |
+| Професії | `H.builders[4]` → `G.trades`, `G.recipes`, `professionIndex`, `Surface:rows`. Відомі користувачі аддону з поточної гільдії, пошук за гравцем або рецептом, обране та публікація вибраних професій через `syncModal` |
+| Банк | `H.builders[5]` → `G.bankView` для живих даних. Request data, пошук за назвою або ID, 98 слотів, підказки й загальна сума золота. `H.bankGrid` групує колонки в Classic |
 | Шрифти та піктограми | [Media](../ForeverGuildHub/Media), `F.ui.font`, `H.symbol` |
 
 [Samples.lua](../ForeverGuildHub/Samples.lua) містить приклади для перегляду макета. Перевірки ізоляції демонстраційних даних і локалізації є в `testGuildHub` у [smoke.lua](../tests/smoke.lua).
@@ -40,13 +43,14 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Raid Browser, вибір рейду | `buildBrowser`, `selected`, `dropdown`, `picker` | [LootData.lua](../ForeverGuildHub/LootData.lua) → `F.raids`. Записи з `group=true` позначають додаткові списки луту |
 | Пошук по всіх рейдах за назвою, ID або лінком | `buildBrowser` → `OnTextChanged`, `sources`, `order`, `results` | `indexNames`, `loadName`, `item` використовують англійські назви з клієнта або [Catalog.lua](../ForeverGuildHub/Catalog.lua). Один ID може мати кілька джерел |
 | Клік на предмет, P1–P3, Clear, зміна руки, підтвердження заміни | `buildEditor`, `choose`, `dialog.redraw` | [Core.lua](../ForeverGuildHub/Core.lua) → `F.kind`, `F.slot`, `F.capacity`, `F.occupants`, `F.conflicts`, `F.assign` |
-| My Character, модель, екіпіровка, ПКМ | `buildCharacter`, `change`, `F.showCharacter` | `F.slots` задає номери слотів. `viewed` визначає, чий запис показано |
+| My Character, модель, екіпіровка, ПКМ | `buildCharacter`, `change`, `F.showCharacter` | Модель між двома колонками Worn / P1–P3, зброя в нижньому ряду. ПКМ редагує власне побажання, Shift-клік відкриває Demand |
 | View boss demand, Shift-клік, результати пошуку | `buildBrowser` → `demand` → `F.showLoot` | Для луту боса Demand відкривається з вибраними рейдом і босом |
 | Demand, рейд, бос, пошук предметів, список кандидатів | `buildLoot`, `searchItems`, `F.candidates` | Пошук за назвою або ID діє в межах вибраних рейду й боса. Current raid / Current group показує учасників зі збігом у wishlist, відсортованих за P1–P3 та ім’ям |
 | Set Priority, Bank, фільтри токенів і слотів | `buildSets`, `tierLabel`, `page.filters` | [Core.lua](../ForeverGuildHub/Core.lua) → `F.scanTier`, `F.toggleBank`, `F.tierRow`, `F.tierRows` |
-| Share in Chat, коротка чернетка, вибір каналу | `build` → `win.share` лише під час `F.locked()` | [Comms.lua](../ForeverGuildHub/Comms.lua) → `F.share`, `chatType`, `prepareShare`, `cancelShare`. На прийомі → `filter`, `click` |
-| Dev, Test views, Exit test | [Developer.lua](../ForeverGuildHub/Developer.lua) → `F.toggleDeveloper`, `buildDeveloper`, `F.exitPreview` | Окремий фрейм `ForeverGuildHubDeveloper` у UIParent. Лише Test views явно відкриває `F.openTestView` |
-| Kill boss, Random 3, Award loot, Undo award | `panel.start`, `panel.redraw` | [Developer.lua](../ForeverGuildHub/Developer.lua) → `setup`, `selectedItems`, `F.newPreview`, `sampleGear`, `award`. Kill boss викликає `L.simulate` |
+| Share in Chat, коротка чернетка, вибір каналу | `render` → `win.share`: видима в будь-якій групі, неактивна під час chat lockdown | [Comms.lua](../ForeverGuildHub/Comms.lua) → `F.share`, `defaultChannel`, `canSend`, `prepareShare`, `cancelShare`, `F.importCompact` |
+| Dev, Test views, Exit test | [Core.lua](../ForeverGuildHub/Core.lua) → `F.hasDevModule`, `F.toggleDeveloper` (завантажує модуль). [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) → `F.dev.toggle`, `buildDeveloper`, `F.dev.exit` | Кнопка Dev є лише коли модуль встановлений і ввімкнений. Без нього `/fgh dev` повідомляє, що модуля немає. Лише Test views явно відкриває `F.openTestView` |
+| Kill boss, Random 3, + Copy, Award loot, Undo award | `panel.start`, `panel.redraw` | [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) → `setup`, `selectedItems`, `F.dev.newPreview`, `sampleGear`, `award`. Kill boss викликає `L.simulate`. + Copy додає ще одну копію останнього вибраного предмета (до 4) |
+| View as, Re-roll / Simulate votes, Start vote (RL), Roll (RL) | кнопки Dev-панелі | `asLeader`, `answerFor`, `F.dev.onPublish` → `L.recordSimVote`. View as перемикає `F.preview.asRaider`; дві кнопки RL видно лише у вигляді рейдера |
 
 ## Окреме вікно Raid Loot
 
@@ -63,7 +67,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Roll, Give Loot, Confirm give | `win.roll`, `win.give`, `win.rows` | `L.live`, `L.leader`, `L.roll`, `L.candidate`, `L.give`, `L.received` |
 | Start item, Start all, Send answers, Share rolls | `win.start`, `win.startAll`, `sync.send`, `win.shareRoll` | `L.canStart`, `L.start`, `publish`, `L.present`, `L.sendVotes`, `L.sendRoll`, `L.receive`. У Comms.lua шукай `F.lootDraft`, `prepareShare` |
 
-**Спільні елементи UI.** Розміщення задають `place`, `panel`, `text`, `button`. За іконки й підказки відповідають `icon`, `setIcon`, `tipTarget`. Прокрутка всіх таблиць реалізована в `list`. Рядки перевикористовуються, тому в `draw` оновлюй також порожні поля, видимість, ID і підсвічування. `F.refresh` об’єднує виклики в один `render` на наступному кадрі.
+**Спільні елементи UI.** Розміщення задають `place`, `panel`, `text`, `button`. За іконки й підказки відповідають `icon`, `setIcon`, `tipTarget`. Підвкладки рейдів використовують `list`, екрани хаба використовують `Surface:scroll`. Рядки перевикористовуються, тому в `draw` оновлюй також порожні поля, видимість, ID і підсвічування. `F.refresh` об’єднує виклики в один `render` на наступному кадрі.
 
 ## Ігрові події
 
@@ -75,7 +79,10 @@ My Character → Export Wish List відкриває CSV поточного пе
 | `PLAYER_LOGIN`, `PLAYER_ENTERING_WORLD` | `F.unitName`, `F.migrateLocalName`, `roster`, `equipmentChanged`, `F.scanTier`, `F.announceSoon` | Ініціалізація БД, склад групи, перший обмін |
 | `GROUP_ROSTER_UPDATE`, `ZONE_CHANGED_NEW_AREA` | `roster`, `F.queueInspect`, `F.announceSoon` залежно від події | Група, вхід у рейд або зміна зони |
 | `PLAYER_EQUIPMENT_CHANGED`, `BAG_UPDATE_DELAYED` | `equipmentChanged` або `F.scanTier` → `F.changed` | Чи оновились `updatedAt` і `pendingSync` |
-| `CHAT_MSG_ADDON` | `F.receive` → `accept` або `acceptTier` | Версія, порядок пакетів, блокування зв’язку |
+| `CHAT_MSG_ADDON` | `F.receive` → `G.receive` для FGH1 або `L.receive` для луту FWL1 | Канал, склад, порядок частин, ревізія та права |
+| `GUILD_ROSTER_UPDATE`, `PLAYER_GUILD_UPDATE`, `CHAT_MSG_SYSTEM` | `G.events` → `G.scan` або обробник виходу з гільдії | Ранг, зміна гільдії, збереження офлайн-членів при частковому скануванні |
+| `TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, `CRAFT_SHOW`, `SKILL_LINES_CHANGED` | `Collection.lua` → `scan` або `pruneJobs` | Локальні рецепти, явна публікація, вилучення забутої професії |
+| `GUILDBANKFRAME_OPENED`, `GUILDBANKBAGSLOTS_CHANGED`, `GUILDBANKFRAME_CLOSED` | `Collection.lua` → `begin`, `capture`, `finish` | Доступність вкладки, збереження відкритих вкладок і золота |
 | `BOSS_KILL`, успішний `ENCOUNTER_END` | `L.events` → `kill` → `newBoss` | Повторні події одного вбивства зливаються. `UPDATE_INSTANCE_INFO` оновлює ID КД |
 | `LOOT_OPENED`, `START_LOOT_ROLL` | `opened` або `startRoll` → `collect` → `L.offer` | Локальний збір для РЛ. Інші клієнти отримують лише оголошені копії через пакет P. `LOOT_SLOT_CLEARED` і `LOOT_CLOSED` скидають зв’язки зі слотами |
 | `CHAT_MSG_LOOT`, `ENCOUNTER_LOOT_RECEIVED` | `lootChat` або обробник події → `F.recordLoot` | Позначки Acquired і Loot. Ці події фіксують отримувача |

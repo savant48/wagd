@@ -272,8 +272,9 @@ denied=false
 a.share()
 chatFrameUpdate()
 chatBox:OnPreSendText()
-assert(chatBox.chatType=="GUILD" and chatBox.value:sub(1,8)=="!FWL~v4~" and #chatBox.value<=255)
-assert(b.importGuild(chatBox.value,a.name))
+assert(chatBox.chatType=="RAID" and chatBox.value:sub(1,5)=="!FWL:" and #chatBox.value<=255)
+local packed=a.pack(a.me,true)
+assert(b.importCompact("!FWL~v4~"..packed:sub(1,9)..packed:sub(86),a.name))
 knownProfession=nil
 g.events.SKILL_LINES_CHANGED()
 tick(2)

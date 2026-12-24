@@ -364,7 +364,8 @@ local function paintTable(win,state,live)
     win.rows:update(rows,win.previous~=d)
     win.previous=d
     win.empty:SetText(#rows>0 and "" or history and T(d and "No player responses recorded" or "No drops recorded") or (b and T("No drops yet. Open the boss loot.") or
-        (F.preview and T("Select drops and click Kill boss.") or T("No kills recorded yet. Use /fgh dev to simulate a boss."))))
+        (F.preview and T("Select drops and click Kill boss.")
+            or T(F.hasDevModule() and "No kills recorded yet. Use /fgh dev to simulate a boss." or "No kills recorded yet."))))
 end
 -- Event history reuses the loot table but never selects a live run or opens a ballot.
 local function paintEvent()
@@ -651,8 +652,10 @@ function L.refresh()
     local b,d=L.boss,L.drop
     local live=L.live(b)
     local leader=L.leader(b)
-    win.mode:SetText(color(F.preview and T("SIMULATION") or (live and (leader and T("Current loot   /   Raid leader") or T("Live   /   Read only"))
-        or T("History   /   Read only")),gold))
+    local mode=live and (leader and T("Current loot   /   Raid leader") or T("Live   /   Read only"))
+        or T("History   /   Read only")
+    if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
+    win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
     win.finish:SetShown(not not (leader and F.guild.active() and F.guild.key and not b.distributed))
     win.reply:SetShown(not not L.canAnswer(b,d))

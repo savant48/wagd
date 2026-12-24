@@ -2,6 +2,11 @@ local _, F = ...
 local L = {bindings={}, labels={"Need","Upgrade","Offspec","Pass"}}
 F.Loot = L
 local now = GetServerTime
+function F.instanceGroup()
+    return LE_PARTY_CATEGORY_INSTANCE~=nil and not not IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+end
+-- A home raid or a matchmade instance group.
+function F.raiding() return IsInRaid() or F.instanceGroup() end
 local tokens, sources = {}, {}
 for _,ids in pairs(F.tierTokens) do
     for slot,id in ipairs(ids) do tokens[id] = F.tierSlots[slot] end
@@ -91,7 +96,7 @@ local function detach()
 end
 function L.resolve(create)
     local raid,map,diff=instance()
-    if not raid or not IsInRaid() then detach() return end
+    if not raid or not F.raiding() then detach() return end
     local base=raid.."/"..map.."/"..diff.."/"
     local id,expires=lockout(raid,map,diff)
     local run=L.run
@@ -227,17 +232,20 @@ function L.live(b)
     local run=L.run
     if F.preview then run=F.preview.run end
     return b and not b.closed and run and b==run.bosses[#run.bosses] and not run.ended
-        and (F.preview~=nil or (IsInRaid() and not run.simulated and (not run.expires or now()<run.expires)))
+        and (F.preview~=nil or (F.raiding() and not run.simulated and (not run.expires or now()<run.expires)))
 end
 function L.inspectActive()
     local b=L.run and L.run.bosses[#L.run.bosses]
     return not F.preview and L.live(b) and #b.drops>0
 end
 function L.leader(b)
-    return L.live(b) and (F.preview~=nil or UnitIsGroupLeader("player"))
+    if not L.live(b) then return false end
+    if F.preview then return not F.preview.asRaider end
+    return UnitIsGroupLeader("player")
 end
 function L.canConfigure()
-    return F.preview~=nil or (IsInRaid() and UnitIsGroupLeader("player"))
+    if F.preview then return not F.preview.asRaider end
+    return F.raiding() and UnitIsGroupLeader("player")
 end
 function L.enabled(mask,n)
     if n==1 or n==4 then return true end
@@ -322,25 +330,17 @@ local function publish(b,drops,mask,leader)
         if not d.started and not d.winner then
             d.started,d.rules,d.startedBy=now(),mask,leader
             opened[#opened+1]=d
-            if F.preview then
-                for i,r in ipairs(L.rows(d)) do
-                    if r.name~=F.preview.name and not r.auto then
-                        local answer=i%4+1
-                        if answer==1 and not r.p then answer=2 end
-                        if not L.enabled(mask,answer) then answer=r.p and 1 or 4 end
-                        local example=({"Completes my set","Replacing a blue item","For my second spec"})[answer]
-                        record(d,r.name,answer,false,r.p,r.gear,i<=4 and example or nil)
-                    end
-                end
-            end
         end
     end
     if #opened>0 then
+        if F.preview and F.dev and F.dev.onPublish then F.dev.onPublish(b,opened,mask) end
         L.present(b,opened)
         if not F.preview then L.sendVotes(b,false) end
         F.refresh()
     end
 end
+-- Lets the optional Dev module answer for simulated raiders.
+function L.recordSimVote(d,name,answer,p,g,note) record(d,name,answer,false,p,g,note) end
 local function source(slot)
     if not GetLootSourceInfo then return end
     local guid=GetLootSourceInfo(slot)
@@ -490,7 +490,7 @@ end
 
 -- Raid wire protocol. Only the leader can publish a batch or roll results.
 local function send(packet,label,manual,onCommit)
-    if F.preview or not IsInRaid() then return end
+    if F.preview or not F.raiding() then return end
     if #packet>245 then F.say("Loot packet too large.") return end
     if manual then F.lootDraft(packet,label,onCommit)
     elseif not F.locked() then F.raidPacket(packet) end
@@ -619,7 +619,7 @@ end
 
 function L.receive(sender,packet)
     local member=F.roster[sender]
-    if sender==F.name or not IsInRaid() or not member or #packet>245 then return end
+    if sender==F.name or not F.raiding() or not member or #packet>245 then return end
     local kind,stamp,body=packet:match("^([PVRN]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
@@ -711,7 +711,7 @@ L.events={
         update()
         if instance() and RequestRaidInfo then RequestRaidInfo() end
     end,
-    GROUP_ROSTER_UPDATE=function() if not IsInRaid() then detach() end end,
+    GROUP_ROSTER_UPDATE=function() if not F.raiding() then detach() end end,
     UPDATE_INSTANCE_INFO=update, ZONE_CHANGED_NEW_AREA=update,
     BOSS_KILL=kill,
     ENCOUNTER_END=function(id,name,_,_,success)

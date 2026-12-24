@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: ForeverGuild Hub
 ## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /fgh.
-## Version: 0.8.5
+## Version: 0.8.6
 ## SavedVariables: ForeverGuildHubDB
 ## IconTexture: Interface\AddOns\ForeverGuildHub\Media\Icon
 
@@ -12,7 +12,6 @@ Samples.lua
 Loot.lua
 Core.lua
 Comms.lua
-Developer.lua
 UI.lua
 Hub.lua
 Sync.lua

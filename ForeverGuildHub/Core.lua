@@ -1,4 +1,27 @@
 local addon, F = ...
+-- The load-on-demand ForeverGuildHub_Dev module has its own private table.
+_G.ForeverGuildHub = F
+
+local DEV = "ForeverGuildHub_Dev"
+function F.developerWidth() return F.dev and F.dev.width() or 0 end
+function F.refreshDeveloper() if F.dev and F.dev.refresh then F.dev.refresh() end end
+function F.exitPreview() if F.dev and F.dev.exit then F.dev.exit() end end
+function F.hasDevModule()
+    if F.dev then return true end
+    if not (C_AddOns and C_AddOns.DoesAddOnExist) then return false end
+    if not C_AddOns.DoesAddOnExist(DEV) then return false end
+    if C_AddOns.GetAddOnEnableState then
+        return C_AddOns.GetAddOnEnableState(DEV, (UnitName("player"))) > 0
+    end
+    return true
+end
+function F.toggleDeveloper()
+    if not F.dev then
+        local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+        if load then load(DEV) end
+    end
+    if F.dev and F.dev.toggle then F.dev.toggle() else F.say("Dev module is not installed.") end
+end
 
 F.slots = {
     HEAD={1}, NECK={2}, SHOULDER={3}, BACK={15}, CHEST={5}, WRIST={9},

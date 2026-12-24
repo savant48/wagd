@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: ForeverGuild Hub [Dev]
+## Notes: Boss kill, loot table, voting, rolls and award simulator for ForeverGuild Hub.
+## Author: ForeverGuild
+## Version: 0.8.6
+## Dependencies: ForeverGuildHub
+## LoadOnDemand: 1
+
+Developer.lua

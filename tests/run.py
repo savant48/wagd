@@ -12,3 +12,4 @@ LuaRuntime().execute((root / "tests" / "smoke.lua").read_text(encoding="utf-8"))
 
 stubs = (root / "tests" / "smoke.lua").read_text(encoding="utf-8").split("local function testForeverNames()")[0]
 LuaRuntime().execute(stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
+LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))

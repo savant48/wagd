@@ -1,5 +1,8 @@
-local _, F = ...
+local F = _G.ForeverGuildHub
+if not F then return end
 local T=F.T
+local dev={}
+F.dev=dev
 
 -- Synthetic records live only in the preview. Never register fake units with
 -- the client's event system or swap out the SavedVariables tables.
@@ -35,7 +38,7 @@ local function sampleGear(seed,excluded)
     return gear
 end
 
-function F.newPreview(boss,items,killed)
+function dev.newPreview(boss,items,killed)
     local state = {boss=boss,items=items,killed=killed,name=raiders[1][1],bank={},
         db={},roster={},inspected={},acquired={},tierLoot={},awards={}}
     local excluded = {}
@@ -58,7 +61,11 @@ function F.newPreview(boss,items,killed)
     end
     -- Rotate the first candidate per drop, keeping wishes within slot limits
     -- and leaving the tested token's slot open for every eligible recipient.
-    for k,id in ipairs(items) do
+    local unique,seen={},{}
+    for _,id in ipairs(items) do
+        if not seen[id] then seen[id]=true unique[#unique+1]=id end
+    end
+    for k,id in ipairs(unique) do
         local slot, accepted = F.slot(id),0
         for j=1,#raiders do
             local name = raiders[(j+k-2)%#raiders+1][1]
@@ -88,29 +95,55 @@ function F.newPreview(boss,items,killed)
     return state
 end
 
-local function award(state,id,name)
-    local boss=state.run and state.run.bosses[#state.run.bosses]
-    for _,d in ipairs(boss and boss.drops or {}) do
-        if d.id==id then
-            if state.awards[id] then d.winner,d.awarded=nil,nil
-            else d.winner,d.awarded=name,GetServerTime() end
+local function currentBoss()
+    local s=F.preview
+    return s and s.run and s.run.bosses[#s.run.bosses]
+end
+
+-- Toggle one copy, then rebuild receipts from the drops that still have a winner.
+local function award(state,d,name)
+    if d.winner then d.winner,d.awarded=nil,nil
+    else d.winner,d.awarded=name,GetServerTime() end
+    state.awards,state.acquired,state.tierLoot={},{},{}
+    for _,v in ipairs(currentBoss().drops) do
+        if v.winner then
+            state.awards[v.id]=v.winner
+            F.recordLoot(state,v.winner,v.id)
         end
     end
-    if state.awards[id] then
-        state.awards[id] = nil
-        state.acquired,state.tierLoot = {},{}
-        for other,recipient in pairs(state.awards) do F.recordLoot(state,recipient,other) end
-    else
-        state.awards[id] = name
-        F.recordLoot(state,name,id)
+end
+
+local notes={"Completes my set","Replacing a blue item","For my second spec"}
+local function answerFor(d,mask,random)
+    local L=F.Loot
+    for i,r in ipairs(L.rows(d)) do
+        if r.name~=F.preview.name and not r.auto then
+            local answer=random and math.random(1,4) or i%4+1
+            if answer==1 and not r.p then answer=2 end
+            if not L.enabled(mask,answer) then answer=r.p and 1 or 4 end
+            L.recordSimVote(d,r.name,answer,r.p,r.gear,(random or i<=4) and notes[answer] or nil)
+        end
     end
+end
+function dev.onPublish(_,opened,mask)
+    for _,d in ipairs(opened) do answerFor(d,mask) end
+end
+
+-- Lets a raider-view tester trigger what the raid leader would do.
+local function asLeader(fn)
+    local s=F.preview
+    local was=s.asRaider
+    s.asRaider=nil
+    fn()
+    s.asRaider=was
+    F.Loot.refresh()
 end
 
 local developer
 local function buildDeveloper(ui)
     local panel=CreateFrame("Frame","ForeverGuildHubDeveloper",UIParent)
-    panel:SetSize(318,628)
-    panel:SetScale(math.min(1,(UIParent:GetHeight()-20)/628,(UIParent:GetWidth()-20)/318))
+    panel:SetSize(318,730)
+    panel:SetScale(math.min(1,(UIParent:GetHeight()-20)/730,(UIParent:GetWidth()-20)/318))
     panel:SetPoint("LEFT",UIParent,"LEFT",10,0)
     panel:SetFrameStrata("DIALOG")
     panel:SetClampedToScreen(true)
@@ -119,7 +152,7 @@ local function buildDeveloper(ui)
     panel:SetScript("OnDragStart",function(self) self:StartMoving() end)
     panel:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
     panel:Hide()
-    panel:SetScript("OnHide",function() F.exitPreview() end)
+    panel:SetScript("OnHide",function() dev.exit() end)
     table.insert(UISpecialFrames,"ForeverGuildHubDeveloper")
     panel:EnableMouse(true)
     ui.background(panel,0.043,0.059,0.087,0.99)
@@ -132,21 +165,23 @@ local function buildDeveloper(ui)
         return ui.button(panel,x,y,w,28,value,fn)
     end
     label(10,28,"Developer  /  Raid test","GameFontNormalLarge")
-    action(276,10,30,"X",F.exitPreview)
+    action(276,10,30,"X",dev.exit)
     label(40,20,ui.color("Local only. No real items are awarded.",muted))
     local raidIndex,bossIndex,raid,boss,chosen,simulation
-    local recipient,previous,focused,rows
+    local recipient,previous,rows,lastPicked,asRaider
+    local focused=1
     local function setup(r,b)
         if r~=raidIndex then simulation=nil end
         raidIndex,bossIndex = r,b
         raid = F.raids[r]
         boss = raid.bosses[b]
-        chosen,previous,recipient = {},nil,1
-        for i=1,math.min(3,#boss.items) do chosen[boss.items[i]] = true end
+        chosen,previous,recipient,lastPicked = {},nil,1,nil
+        for i=1,math.min(3,#boss.items) do chosen[boss.items[i]] = 1 end
         F.closeTestView()
         F.Loot.resetUI()
-        F.preview = F.newPreview(boss,boss.items,false)
-        panel.redraw(boss.items[1])
+        F.preview = dev.newPreview(boss,boss.items,false)
+        F.preview.asRaider=asRaider
+        panel.redraw(1)
     end
     local function moveBoss(delta)
         local i = bossIndex
@@ -166,68 +201,125 @@ local function buildDeveloper(ui)
         row.title = ui.text(row,36,0,w-40,h,"","GameFontHighlightSmall")
         ui.tipTarget(row)
         row:SetScript("OnClick",function(self)
-            chosen[self.id] = not chosen[self.id] or nil
-            panel.redraw(focused)
+            if chosen[self.id] then chosen[self.id]=nil
+            else chosen[self.id]=1 lastPicked=self.id end
+            panel.redraw()
         end)
     end,function(row,id)
         row.id = id
         row.title:SetText((ui.item(id)))
-        row.check:SetText(chosen[id] and "[x]" or "[ ]")
-        ui.active(row,chosen[id])
+        local n=chosen[id]
+        row.check:SetText(n and (n>1 and "x"..n or "[x]") or "[ ]")
+        ui.active(row,n~=nil)
     end)
     local function selectedItems()
         local ids = {}
-        for _,id in ipairs(boss.items) do if chosen[id] then ids[#ids+1]=id end end
+        for _,id in ipairs(boss.items) do
+            for i=1,chosen[id] or 0 do ids[#ids+1]=id end
+        end
         return ids
     end
-    action(12,386,114,"Random 3",function()
+    action(12,386,72,"Random 3",function()
         local bag = {}
         for i,id in ipairs(boss.items) do bag[i] = id end
         chosen = {}
-        for i=1,math.min(3,#bag) do chosen[table.remove(bag,math.random(#bag))] = true end
-        panel.redraw(focused)
+        for i=1,math.min(3,#bag) do chosen[table.remove(bag,math.random(#bag))] = 1 end
+        lastPicked=nil
+        panel.redraw()
     end)
-    action(132,386,70,"Clear",function() chosen = {} panel.redraw(focused) end)
+    action(88,386,54,"Clear",function() chosen = {} lastPicked=nil panel.redraw() end)
+    -- Another copy of the last picked item, for two identical tokens off one boss.
+    action(146,386,58,"+ Copy",function()
+        local id=lastPicked and chosen[lastPicked] and lastPicked
+        for _,item in ipairs(boss.items) do
+            if not id and chosen[item] then id=item end
+        end
+        if not id then return end
+        chosen[id]=math.min(4,chosen[id]+1)
+        panel.redraw()
+    end)
     local kill = action(208,386,98,"Kill boss",function()
         local ids = selectedItems()
         if #ids == 0 then return end
         F.closeTestView()
         F.Loot.resetUI()
-        F.preview = F.newPreview(boss,ids,true)
+        F.preview = dev.newPreview(boss,ids,true)
+        F.preview.asRaider=asRaider
         previous,recipient = nil,1
-        panel.redraw(ids[1])
         F.Loot.simulate(F.preview,simulation)
         simulation=F.preview.run
+        panel.redraw(1)
     end)
     local phase = label(425,22,"","GameFontNormal")
     local current = picker(450,function(delta)
-        local items=F.preview.items
-        for i,id in ipairs(items) do
-            if id==focused then panel.redraw(items[(i-1+delta)%#items+1]) return end
-        end
+        local n=#F.preview.items
+        if n>0 then panel.redraw((focused-1+delta)%n+1) end
     end)
     local who = picker(481,function(delta)
         if #rows == 0 then return end
         recipient = (recipient-1+delta)%#rows+1
-        panel.redraw(focused)
+        panel.redraw()
     end)
+    local function currentDrop()
+        local b=currentBoss()
+        return b and F.preview.killed and b.drops[focused],b
+    end
     local give = action(12,517,294,"Award loot",function()
-        local s = F.preview
-        if not s.killed or not rows[recipient] then return end
-        award(s,focused,rows[recipient].name)
-        panel.redraw(focused)
+        local d=currentDrop()
+        if not d or not rows[recipient] then return end
+        award(F.preview,d,rows[recipient].name)
+        panel.redraw()
         F.refresh()
     end)
     action(12,556,144,"Loot Table",function() F.Loot.open() end)
     action(162,556,144,"Reset test",function() simulation=nil setup(raidIndex,bossIndex) end)
-    action(12,590,144,"Test views",function() F.openTestView(F.preview,focused) end)
-    action(162,590,144,"Exit test",F.exitPreview)
+    action(12,590,144,"Test views",function() F.openTestView(F.preview,F.preview.items[focused]) end)
+    action(162,590,144,"Exit test",dev.exit)
+    local view=action(12,624,294,"View as: Raid Leader",function()
+        asRaider=not asRaider or nil
+        F.preview.asRaider=asRaider
+        local L=F.Loot
+        L.resetUI()
+        local b=currentBoss()
+        if b then
+            L.select(F.preview.run,b,b.drops[1])
+            if asRaider then
+                local started={}
+                for _,d in ipairs(b.drops) do if d.started then started[#started+1]=d end end
+                L.present(b,started)
+            else L.offer(b) end
+        end
+        panel.redraw()
+    end)
+    local votes=action(12,658,294,"Re-roll / Simulate votes",function()
+        local d,b=currentDrop()
+        if not d or d.winner then return end
+        if not d.started then asLeader(function() F.Loot.start(b,d) end) end
+        answerFor(d,d.rules,true)
+        for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
+        d.rolled,d.roller=GetServerTime(),raiders[2][1]
+        F.Loot.refresh()
+        panel.redraw()
+    end)
+    local leaderStart=action(12,692,144,"Start vote (RL)",function()
+        local b=currentBoss()
+        if not b or not F.preview.killed then return end
+        asLeader(function() F.Loot.start(b) end)
+        panel.redraw()
+    end)
+    local leaderRoll=action(162,692,144,"Roll (RL)",function()
+        local d,b=currentDrop()
+        if not d then return end
+        asLeader(function() F.Loot.roll(b,d) end)
+        if d.rolled then d.roller=raiders[2][1] end
+        panel.redraw()
+    end)
     local lastBoss
-    function panel.redraw(id)
+    function panel.redraw(index)
         local s = F.preview
-        id=id or focused
-        focused=id
-        if previous ~= id then previous,recipient = id,1 end
+        focused=math.max(1,math.min(index or focused,#s.items))
+        local id=s.items[focused]
+        if previous ~= focused then previous,recipient = focused,1 end
         raidName:SetText(raid.name)
         bossName:SetText(boss.name)
         local count = #selectedItems()
@@ -237,41 +329,45 @@ local function buildDeveloper(ui)
         kill:SetEnabled(count > 0)
         ui.active(kill,count > 0)
         phase:SetText(s.killed and T("Boss defeated").."  /  "..#s.items.." "..T("drops") or T("Preview  /  Choose drops and kill boss"))
-        local isDrop = false
-        for _,drop in ipairs(s.items) do if drop == id then isDrop = true end end
-        local ready = s.killed and isDrop and not s.empty
-        rows = ready and F.candidates(id,false,s) or {}
+        local d=currentDrop()
+        rows = d and not s.empty and F.candidates(id,false,s) or {}
         local player = rows[recipient]
-        local winner = s.awards[id]
-        current:SetText(isDrop and ui.item(id) or T("Select a drop."))
+        local winner = d and d.winner
+        local copy=d and d.copy and d.copy>1 and "  #"..d.copy or ""
+        current:SetText(id and ui.item(id)..copy or T("Select a drop."))
         who:SetText(winner or (player and ui.priority(player.p).."   "..player.name) or T("Select a candidate"))
         give:SetEnabled(player ~= nil)
         give.label:SetText(winner and T("Undo award") or T("Award loot"))
         ui.active(give,player ~= nil)
+        view.label:SetText(T(asRaider and "View as: Raider" or "View as: Raid Leader"))
+        votes:SetEnabled(d and not d.winner or false)
+        ui.active(votes,d and not d.winner)
+        leaderStart:SetShown(not not asRaider)
+        leaderRoll:SetShown(not not asRaider)
     end
     function panel.start()
-        simulation=nil
+        simulation,asRaider=nil,nil
         setup(raidIndex or 1,bossIndex or 1)
     end
     return panel
 end
 
-function F.refreshDeveloper()
+function dev.refresh()
     if F.preview and developer and developer:IsShown() then developer.redraw() end
 end
 
-function F.exitPreview()
+function dev.exit()
     if not F.preview then return end
     F.preview=nil
     if F.guild.live and F.mainVisible() then F.hub.go(F.hub.section) end
     F.closeTestView()
-    developer:Hide()
+    if developer then developer:Hide() end
     F.Loot.resetUI()
     F.fitMain()
 end
 
-function F.toggleDeveloper()
-    if F.preview then F.exitPreview() return end
+function dev.toggle()
+    if F.preview then dev.exit() return end
     if not developer then developer=buildDeveloper(F.ui) end
     developer:Show()
     developer.start()
@@ -279,6 +375,6 @@ function F.toggleDeveloper()
     if F.mainVisible() then F.fitMain() end
 end
 
-function F.developerWidth()
+function dev.width()
     return F.preview and developer and developer:IsShown() and 338*developer:GetScale() or 0
 end

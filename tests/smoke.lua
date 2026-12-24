@@ -39,7 +39,8 @@ function methods:SetMultiLine(value) self.multiline=value end
 function methods:SetCursorPosition(value) self.cursor=value end
 function methods:HighlightText() self.highlighted=self:GetText() end
 methods.SetAutoFocus,methods.SetFontObject,methods.SetMaxLetters=noop,noop,noop
-methods.ClearFocus,methods.SetEnabled=noop,noop
+methods.ClearFocus=noop
+function methods:SetEnabled(value) self.enabled=not not value end
 function methods:SetHeight(value) self.height=value end
 methods.SetHighlightTexture,methods.AddLine,methods.ClearAllPoints=noop,noop,noop
 function methods:GetParent() return self.parent end
@@ -98,8 +99,27 @@ function UnitName(u)
 end
 function UnitGUID(u) return "guid"..u end
 function UnitClass() return "Mage","MAGE",8 end
+LE_PARTY_CATEGORY_HOME,LE_PARTY_CATEGORY_INSTANCE=1,2
 function IsInRaid() return true end
-IsInGroup,IsInGuild,UnitIsGroupLeader=IsInRaid,IsInRaid,IsInRaid
+-- No matchmade instance group unless a scenario replaces this.
+function IsInGroup(category) return category~=LE_PARTY_CATEGORY_INSTANCE end
+IsInGuild,UnitIsGroupLeader=IsInRaid,IsInRaid
+-- The Dev module is a separate load-on-demand addon; tests/nodev.lua runs without it.
+local devLoaded
+C_AddOns={
+    DoesAddOnExist=function(name) return name=="ForeverGuildHub_Dev" end,
+    LoadAddOn=function(name)
+        assert(name=="ForeverGuildHub_Dev")
+        if not devLoaded then
+            devLoaded=true
+            for file in io.lines(name.."/"..name..".toc") do
+                file=file:gsub("\r","")
+                if file:match("%.lua$") then assert(loadfile(name.."/"..file))(name,{}) end
+            end
+        end
+        return true
+    end,
+}
 function IsInInstance() return locked end
 function InCombatLockdown() return false end
 function GetNumGroupMembers() return 3 end
@@ -261,7 +281,7 @@ assert(bosses==23 and #F.catalog<683)
 print("catalog",bosses,#F.catalog)
 SlashCmdList.FOREVERGUILDHUB()
 click("Raid Browser")
-assert(not ForeverGuildHubWindow.share:visible())
+assert(ForeverGuildHubWindow.share:visible() and ForeverGuildHubWindow.share.enabled)
 assert(ForeverGuildHubWindow:GetScale()<.92)
 for _,w in ipairs(frames) do
     if w:visible() and w.label then assert(not w.label:GetText():match("^P[123]$")) end
@@ -411,7 +431,7 @@ local function draftShare(channel)
 end
 for _,channel in ipairs({"PARTY","RAID","SAY","GUILD","WHISPER"}) do
     draftShare(channel)
-    assert(chatBox.chatType==(channel=="PARTY" and "PARTY" or "RAID"))
+    assert(chatBox.chatType=="RAID")
     ChatFrame1EditBox:OnPreSendText()
     chatBox:OnPreSendText()
     assert(chatBox.value=="!FWL:"..payload.."100200")
@@ -420,10 +440,29 @@ draftShare("PARTY")
 chatBox:SetText("Custom text")
 chatBox:OnPreSendText()
 assert(chatBox.value=="Custom text")
+for _,channel in ipairs({"GUILD","SAY","YELL","INSTANCE_CHAT"}) do
+    draftShare("RAID")
+    chatBox:SetChatType(channel)
+    chatBox:OnPreSendText()
+    assert(chatBox.value=="",channel)
+end
 draftShare("RAID")
-chatBox:SetChatType("GUILD")
+chatBox:SetChatType("PARTY")
 chatBox:OnPreSendText()
-assert(chatBox.value=="")
+assert(chatBox.value=="!FWL:"..payload.."100200")
+local groupCheck=IsInGroup
+IsInGroup=function() return true end
+draftShare("RAID")
+assert(chatBox.chatType=="INSTANCE_CHAT")
+chatBox:OnPreSendText()
+assert(chatBox.value=="!FWL:"..payload.."100200")
+IsInGroup=function() return false end
+IsInRaid=function() return false end
+chatBox:SetText("")
+F.share()
+chatFrameUpdate()
+assert(chatBox:GetText()=="")
+IsInGroup,IsInRaid=groupCheck,raidCheck
 for _,evt in ipairs({"ChatFrame.OnEditBoxHide","ChatFrame.OnEditBoxFocusLost"}) do
     draftShare("PARTY")
     EventRegistry:TriggerEvent(evt,chatBox)
@@ -434,7 +473,7 @@ chatBox.OnPreSendText=false
 chatBox:SetText("")
 click("Share in Chat")
 chatFrameUpdate()
-assert(chatBox.value==ChatFrame1EditBox.value and chatBox.chatType=="PARTY")
+assert(chatBox.value==ChatFrame1EditBox.value and chatBox.chatType=="RAID")
 activeChat=nil
 chatBox=ChatFrame1EditBox
 assert(#sent==0)
@@ -460,13 +499,55 @@ nextCode=11
 advance(1)
 assert(F.me.pendingSync and #sent==1 and ForeverGuildHubWindow.share:visible())
 advance(5)
-assert(not F.me.pendingSync and not ForeverGuildHubWindow.share:visible())
+assert(not F.me.pendingSync and ForeverGuildHubWindow.share.enabled)
 denied=true
 advance(1)
-assert(ForeverGuildHubWindow.share:visible())
+assert(ForeverGuildHubWindow.share:visible() and not ForeverGuildHubWindow.share.enabled)
 denied=false
 advance(1)
-assert(not ForeverGuildHubWindow.share:visible())
+assert(ForeverGuildHubWindow.share.enabled)
+
+-- All six group events accept both formats and strip the realm suffix.
+local packed=F.pack(F.me,true)
+local compact="!FWL~v4~"..packed:sub(1,9)..packed:sub(86)
+for n,evt in ipairs({"INSTANCE_CHAT","INSTANCE_CHAT_LEADER","RAID","RAID_LEADER","PARTY","PARTY_LEADER"}) do
+    for k,msg in ipairs({"!FWL:"..packed,compact}) do
+        local who="Peer"..n.."x"..k.." Far"
+        local skip,shown,original=filter(nil,"CHAT_MSG_"..evt,msg,who.."-OtherRealm")
+        assert(not skip and shown:find(who,1,true) and original==who.."-OtherRealm")
+        assert(F.db[who] and F.db[who].tier=="100200")
+        F.db[who]=nil
+    end
+end
+
+-- A long wishlist no longer fits with equipment and falls back to the compact form.
+do
+    local mine,full=F.me.wishlist,{}
+    local count=0
+    for _,id in ipairs(F.catalog) do
+        local slot=F.slot(id)
+        for p=1,3 do
+            if count<90 and #F.conflicts(full,id,slot,p)==0 then
+                full[id]={slot=slot,p=p}
+                count=count+1
+                break
+            end
+        end
+    end
+    assert(count>=80,count)
+    F.me.wishlist=full
+    chatBox:SetText("")
+    F.share()
+    chatFrameUpdate()
+    assert(chatBox:GetText()=="[FWL: Wishlist + Tier 1]")
+    chatBox:OnPreSendText()
+    local msg=chatBox:GetText()
+    assert(msg:sub(1,8)=="!FWL~v4~" and #msg<=255)
+    assert(filter(nil,"CHAT_MSG_PARTY",msg,"Long List")==false and F.db["Long List"])
+    F.db["Long List"]=nil
+    F.me.wishlist=mine
+    chatBox:SetText("")
+end
 sent={}
 F.receive("FWL1","VER:"..GetServerTime(),"RAID",names.raid3)
 advance(2)
@@ -785,12 +866,15 @@ assert(#sent==1 and sent[1][1]=="GET" and sent[1][3]==old)
 print("complete set, bag removals, bank persistence and missing set sync recovery OK")
 
 local function testDeveloper()
+    assert(not F.dev)
+    C_AddOns.LoadAddOn("ForeverGuildHub_Dev")
+    assert(F.dev)
     local bossesTested,itemsTested=0,0
     for _,raid in ipairs(F.raids) do
         for _,boss in ipairs(raid.bosses) do
             if not boss.group then
                 bossesTested=bossesTested+1
-                local sim=F.newPreview(boss,boss.items,true)
+                local sim=F.dev.newPreview(boss,boss.items,true)
                 assert(#F.tierRows(false,nil,nil,false,sim)==12)
                 for _,id in ipairs(boss.items) do
                     local choices=F.candidates(id,false,sim)
@@ -831,7 +915,7 @@ local function testDeveloper()
     local dev=ForeverGuildHubDeveloper
     assert(F.preview and dev:visible() and dev.parent==UIParent and not F.mainVisible())
     SlashCmdList.FOREVERGUILDHUB("")
-    assert(dev:visible() and F.mainVisible() and not visible("Share in Chat"))
+    assert(dev:visible() and F.mainVisible())
     SlashCmdList.FOREVERGUILDHUB("")
     assert(dev:visible() and not F.mainVisible() and not F.preview.killed)
     click("Kill boss")
@@ -945,7 +1029,7 @@ local function testDeveloper()
     click("Exit test")
     assert(not F.preview and not dev:visible() and not F.mainVisible())
     SlashCmdList.FOREVERGUILDHUB("")
-    assert(not visible("Share in Chat") and not visible("SIMULATION"))
+    assert(not visible("SIMULATION"))
     assert(visible("Most pieces first"))
     assert(F.db==saved and F.me==me and F.pack(F.me,true)==snapshot)
     assert(ForeverGuildHubWindow:GetScale()==normalScale)
@@ -956,7 +1040,49 @@ local function testDeveloper()
     SlashCmdList.FOREVERGUILDHUB("dev")
     event("LOOT_OPENED")
     assert(not F.preview and not F.Loot.visible() and not F.mainVisible())
-    print("developer controls, kill, awards, tier updates, isolation, close and live loot handoff OK")
+    -- Two copies of one token are separate drops with separate awards.
+    SlashCmdList.FOREVERGUILDHUB("dev")
+    dev=ForeverGuildHubDeveloper
+    click("Clear")
+    click("+ Copy")
+    assert(F.preview and not F.preview.killed)
+    click("Random 3")
+    click("+ Copy")
+    click("Kill boss")
+    local drops=F.preview.run.bosses[1].drops
+    assert(#F.preview.items==4 and #drops==4)
+    local twin
+    for i,d in ipairs(drops) do if d.copy==2 then twin=i end end
+    assert(twin and drops[twin-1].id==drops[twin].id and drops[twin-1].copy==1)
+    for i=2,twin do control(276,450) end
+    click("Award loot")
+    assert(drops[twin].winner and not drops[twin-1].winner)
+    click("Undo award")
+    assert(not drops[twin].winner and not next(F.preview.awards))
+
+    -- Raider view: no leader controls until the Dev panel acts as the leader.
+    click("View as: Raid Leader")
+    assert(F.preview.asRaider and not F.Loot.leader(F.Loot.boss) and not F.Loot.canConfigure())
+    assert(not F.Loot.start(F.Loot.boss))
+    click("Start vote (RL)")
+    assert(F.preview.asRaider and drops[1].started and drops[4].started)
+    assert(ForeverGuildHubLootVote:visible())
+    SlashCmdList.FOREVERGUILDHUB("loot")
+    assert(visible("Live   /   Read only") and not ForeverGuildHubLootWindow.give:IsShown())
+    click("Roll (RL)")
+    assert(drops[twin].rolled and drops[twin].roller~=F.preview.name)
+    click("Re-roll / Simulate votes")
+    local others=0
+    for name,r in pairs(drops[twin].rows) do
+        assert(r.roll>=1 and r.roll<=100)
+        if name~=F.preview.name and r.answer then others=others+1 end
+    end
+    assert(others>0 and not drops[twin].rows[F.preview.name].answer and F.preview.asRaider)
+    click("View as: Raider")
+    assert(not F.preview.asRaider and F.Loot.leader(F.Loot.boss))
+    click("Exit test")
+    assert(not F.preview and not dev:visible())
+    print("developer controls, kill, awards, duplicate drops, raider view, isolation, close and live loot handoff OK")
 end
 testDeveloper()
 
@@ -1246,7 +1372,7 @@ local function testVoteGrid()
     local L=F.Loot
     SlashCmdList.FOREVERGUILDHUB("dev")
     local boss=F.raids[1].bosses[1]
-    F.preview=F.newPreview(boss,boss.items,true)
+    F.preview=F.dev.newPreview(boss,boss.items,true)
     L.simulate(F.preview)
     assert(L.start(L.boss))
     assert(#boss.items==11 and not L.visible() and not F.mainVisible())
@@ -1300,13 +1426,18 @@ local function testGuildHub()
     for _,id in ipairs(F.catalog) do assert(F.englishItems[id],id) end
     SlashCmdList.FOREVERGUILDHUB("settings")
     assert(H.section==6 and H.body.frame:visible() and not H.overlay.frame:visible())
+    assert(not H.dock.frame:visible() and not H.handles.split:visible())
+    for _,button in ipairs(H.shell.pool.button) do
+        if button:visible() and button.relativeTo==H.w-80 then button.scripts.OnClick(button,"LeftButton") break end
+    end
+    assert(H.dock.frame:visible() and H.handles.split:visible())
     click("Українська")
     advance(.5)
     assert(ForeverGuildHubDB.language=="uk" and visible("Мова інтерфейсу") and not visible("Каталог рейдів"))
     click("Рейди & Вішліст")
     click("Каталог рейдів")
     assert(visible("Пріоритет сетів") and not visible("Сети"))
-    assert(not visible("Finger P1") and not visible("Trinket P1") and not visible("Поділитися в чат"))
+    assert(not visible("Finger P1") and not visible("Trinket P1") and visible("Поділитися в чат"))
     local before=F.pack(F.me,true)
     local packets=#sent
     click("Ростери & Склад")

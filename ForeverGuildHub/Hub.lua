@@ -1,7 +1,7 @@
 local _, F = ...
 local U,T,S = F.ui,F.T,F.samples
 local M=U.M
-local H = {section=1, chat=true, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
+local H = {section=1, chat=false, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
 F.hub=H
 local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
 local roles={"TANK","RDD","MDD","HEAL"}

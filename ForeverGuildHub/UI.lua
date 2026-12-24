@@ -1105,7 +1105,10 @@ render = function()
     win.sync:SetShown(not F.guild.live or test~=nil)
     win.sync:SetText(locked and color(F.me.pendingSync and T("Paused  /  pending") or T("Chat only"),gold)
         or color(F.me.pendingSync and T("Sync pending") or T("Sync enabled"),"77e2cf"))
-    win.share:SetShown(not test and (F.guild.live and IsInGuild() and not locked or not F.guild.live and locked))
+    win.share:SetShown(not not (not test and (IsInGroup() or F.instanceGroup())))
+    local muteShare=F.chatLockdown()
+    win.share:SetEnabled(not muteShare)
+    win.share:SetAlpha(muteShare and .45 or 1)
     win.export:SetShown(tab==2 and (test or F).db[viewed]~=nil)
     win.closeTest:SetShown(test~=nil)
     tabs[2].label:SetText(T(test and "Test Character" or "My Character"))
@@ -1155,9 +1158,7 @@ local function build()
         x=x+widths[index]+6
     end
     win.closeTest=button(area,804,0,180,M.btnH,"Close preview",function() F.closeTestView() end)
-    win.share=button(area,780,0,204,M.btnH,"Share in Chat",function()
-        if F.guild.live ~= F.locked() then F.share() else render() end
-    end)
+    win.share=button(area,780,0,204,M.btnH,"Share in Chat",function() F.share() end)
     style(win.share,"1a2133","806831")
     local shareIconSize=18
     F.hub.symbol(win.share,10,12,(M.btnH-shareIconSize)/2,shareIconSize,gold)
@@ -1174,7 +1175,9 @@ local function build()
     win.export=button(area,242,564,195,M.btnH,"Export Wish List",exportWishlist)
     button(area,448,564,172,M.btnH,"Loot settings",function() F.Loot.settings() end)
     button(area,631,564,198,M.btnH,"Raid Loot",function() F.Loot.open() end)
-    win.devButton=button(area,840,564,144,M.btnH,"Dev",function() F.toggleDeveloper() end)
+    if F.hasDevModule() then
+        win.devButton=button(area,840,564,144,M.btnH,"Dev",function() F.toggleDeveloper() end)
+    end
     buildBrowser(pages[1])
     buildCharacter(pages[2])
     buildLoot(pages[3])

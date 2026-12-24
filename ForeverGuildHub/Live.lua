@@ -129,9 +129,8 @@ function G.events.CHAT_MSG_GUILD(msg,sender)
     if not F.readable(msg) or not F.readable(sender) then return end
     local n=G.name(sender)
     if not n or not G.key then return end
-    local link=F.importGuild(msg,n)
     local log=G.chat
-    log[#log+1]={time=date("%H:%M"),n=n,text=link and "["..T("Updated Wishlist").."]" or msg,link=link}
+    log[#log+1]={time=date("%H:%M"),n=n,text=msg}
     if #log>100 then table.remove(log,1) end
     if H.win and H.win:IsShown() and G.active() and H.chat then G.chatLines(H.dock) end
 end
@@ -140,12 +139,11 @@ function G.chatLines(s)
     local y=0
     for _,a in ipairs(G.chat) do
         local prefix=F.ui.color("["..a.time.."] ",H.muted)..H.name({name=a.n,classID=(G.members[a.n] or {}).class})..": "
-        local line=l:label(0,y,l.w,1,prefix..a.text,a.link and H.gold or "40ff40",12)
+        local line=l:label(0,y,l.w,1,prefix..a.text,"40ff40",12)
         line:SetWordWrap(true)
         line:SetHeight(0)
         local h=math.max(15,line:GetStringHeight()+3)
         line:SetHeight(h)
-        if a.link then l:button(0,y,l.w,h,"",function() F.showCharacter(a.n) end):SetAlpha(0) end
         y=y+h
     end
     l:finish(y,y)
