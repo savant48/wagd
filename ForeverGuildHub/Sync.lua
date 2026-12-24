@@ -1,0 +1,765 @@
+local _,F=...
+local G={members={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
+F.guild=G
+local H=F.hub
+local domains={"ROSTERS","EVENTS","WISHLIST","PROFS","BANK"}
+local queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
+local ticker,paused,session
+local serial,tokens,last,wait,backoff=0,9,0,0,0
+local function copy(x)
+    if type(x)~="table" then return x end
+    local r={}
+    for k,v in pairs(x) do r[k]=copy(v) end
+    return r
+end
+G.copy=copy
+function G.name(n)
+    if F.readable(n) and type(n)=="string" then return (n:gsub("%-.*$","")) end
+end
+function G.active() return G.live and not F.preview end
+function G.role(n)
+    local m=G.members[n]
+    if not m then return "Raider" end
+    if m.rank==0 then return "Guild Master" end
+    local a=G.db.ROSTERS["@"..n]
+    return a and a.role or (m.rank==1 and "Officer" or "Raider")
+end
+function G.admin(n)
+    local role=G.role(n)
+    return role=="Guild Master" or role=="Officer"
+end
+function G.edit(owner,n)
+    n=n or F.name
+    return G.admin(n) or G.role(n)=="Raid Leader" and (not owner or owner==n)
+end
+function G.refresh()
+    if G.redrawing then return end
+    G.redrawing=true
+    C_Timer.After(.08,function()
+        G.redrawing=nil
+        if G.active() and H.win and H.win:IsShown() and not H.overlay.frame:IsShown() then
+            H.redraw()
+            F.refresh()
+        end
+    end)
+end
+function G.status()
+    return paused and next(queue) and "Queue" or (next(queue) or session) and "Syncing"
+end
+local function status()
+    if H.syncStatus then H.syncStatus() end
+end
+local function stop()
+    if ticker then ticker:Cancel() ticker=nil end
+    status()
+end
+local function cancel(key)
+    for i=#queue,1,-1 do if queue[i].key==key then table.remove(queue,i) end end
+    if not next(queue) then stop() end
+end
+local function pump()
+    if not next(queue) then stop() return end
+    if F.locked() then paused=true stop() return end
+    local t=GetTime()
+    if t<wait then return end
+    local i=1
+    for j,q in ipairs(queue) do if not q.bulk then i=j break end end
+    local q=queue[i]
+    tokens=math.min(9,tokens+(t-last)*(q.bulk and 3 or 5)/(1+backoff))
+    last=t
+    if tokens<1 then return end
+    local result=C_ChatInfo.SendAddonMessage(q.prefix,q.text,q.channel,q.target)
+    if result==11 then
+        G.pausedUntil=t+2
+        C_Timer.After(2.1,function() G.wake() F.refresh() end)
+        F.refresh()
+        paused=true
+        stop()
+        return
+    end
+    if result==3 then
+        backoff=math.min(4,backoff+1)
+        tokens,wait,last=0,t+1.6*2^(backoff-1),t+1.6*2^(backoff-1)
+        return
+    end
+    tokens=tokens-1
+    table.remove(queue,i)
+    if result~=0 then
+        q.batch.failed=true
+    else
+        backoff=math.max(0,backoff-.25)
+        if q.done and not q.batch.failed then q.done() end
+    end
+    if #queue==0 then stop() end
+end
+function G.wake()
+    if F.locked() then paused=true stop() return end
+    paused=false
+    if #queue>0 and not ticker then ticker=C_Timer.NewTicker(.04,pump) end
+    status()
+end
+function G.raid(text)
+    if #text>255 then return end
+    queue[#queue+1]={prefix="FWL1",channel="RAID",text=text,batch={}}
+    G.wake()
+end
+local E=C_EncodingUtil
+local function encode(packet)
+    return E.EncodeBase64(E.CompressString(E.SerializeCBOR(packet)))
+end
+local function decode(data)
+    return E.DeserializeCBOR(E.DecompressString(E.DecodeBase64(data)))
+end
+local function send(packet,target,bulk,done,key,cacheKey,version)
+    if not G.key or not G.ready or not E then return end
+    local hit=cacheKey and cached[cacheKey]
+    local data=hit and hit.rev==version and hit.data
+    if not data then
+        data=encode(packet)
+        if cacheKey then cached[cacheKey]={rev=version,data=data} end
+    end
+    if key then cancel(key) end
+    serial=(serial+1)%1000000
+    local n=math.ceil(#data/230)
+    local batch={}
+    for i=1,n do
+        local text=("1~%d~%d~%d~"):format(serial,i,n)..data:sub((i-1)*230+1,i*230)
+        queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,
+            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil}
+    end
+    G.wake()
+end
+local function version(d,k)
+    local v=G.db[d][k]
+    return v and v.rev or 0
+end
+local function seq()
+    G.db.clock=math.max((G.db.clock or 0)+1,GetServerTime()*1000)
+    return G.db.clock
+end
+function G.id() return F.name..":"..seq() end
+local function allowed(d,k,v,n,old)
+    if not G.members[n] or old and old.deleted and not v.deleted then return false end
+    if d=="BANK" then
+        if k~="snapshot" or type(v.tabs)~="table" or type(v.at)~="number" or v.gold and type(v.gold)~="number" then return false end
+        for index,tab in pairs(v.tabs) do
+            if type(index)~="number" or index<1 or index>12 or not tab.touched and type(tab.rev)~="number" then return false end
+            for slot,item in pairs(tab.slots) do
+                if type(slot)~="number" or slot<1 or slot>98 or type(item.id)~="number" or type(item.n)~="number" then return false end
+            end
+        end
+        return true
+    end
+    if d=="PROFS" then
+        if k~=n or type(v.jobs)~="table" then return false end
+        for _,job in pairs(v.jobs) do
+            if type(job.skill)~="number" or type(job.recipes)~="table" then return false end
+            for id in pairs(job.recipes) do if type(id)~="number" then return false end end
+        end
+        return true
+    end
+    if d=="WISHLIST" then
+        if k~=n or type(v.wishlist)~="table" or type(v.equip)~="table" or type(v.updatedAt)~="number" or type(v.class)~="string" then return false end
+        if v.main and (not H.roleStyle(v.main) or v.main=="off") or v.off and (not H.roleStyle(v.off) or v.off=="off") then return false end
+        if v.tier and (type(v.tier)~="string" or #v.tier~=6 or v.tier:find("[^0-6]")) then return false end
+        for id,w in pairs(v.wishlist) do
+            if type(id)~="number" or not F.slots[w.slot] or not (w.p==1 or w.p==2 or w.p==3) then return false end
+        end
+        return true
+    end
+    if d=="ROSTERS" then
+        if k:sub(1,1)=="@" then
+            local who=k:sub(2)
+            return G.members[who] and G.members[who].rank~=0 and
+                (v.role=="Raider" or v.role=="Officer" or v.role=="Raid Leader") and
+                (G.members[n].rank==0 or G.admin(n) and v.role~="Officer" and not G.admin(who))
+        end
+        if not v.deleted then
+            for _,list in ipairs({v.core,v.bench}) do
+                for _,member in ipairs(list) do if type(member)~="string" then return false end end
+            end
+        end
+        return G.edit(old and old.owner or v.owner,n) and (v.deleted or
+            (v.size==10 or v.size==20 or v.size==40) and type(v.core)=="table" and type(v.bench)=="table" and type(v.owner)=="string" and type(v.name)=="string")
+    end
+    if d~="EVENTS" or v.event and G.db.EVENTS[v.event] and G.db.EVENTS[v.event].deleted then return false end
+    if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
+    if v.run then
+        if k~="l:"..v.event or not G.edit(nil,n) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
+        for _,boss in ipairs(v.run.bosses) do
+            if type(boss.name)~="string" or type(boss.players)~="table" then return false end
+            for _,drop in ipairs(boss.drops) do
+                if type(drop.id)~="number" or type(drop.rows)~="table" or type(drop.at)~="number" then return false end
+            end
+        end
+        return true
+    end
+    if k:match("^[rl]:") then return false end
+    if not v.deleted then
+        if not (v.size==10 or v.size==20 or v.size==40) or type(v.invites)~="table" then return false end
+        for name,role in pairs(v.invites) do
+            if type(name)~="string" or not H.roleStyle(role) then return false end
+        end
+    end
+    local roster=G.db.ROSTERS[v.roster or ""]
+    return G.edit(old and old.owner or roster and roster.owner or v.owner,n) and (v.deleted or
+        type(v.startTs)=="number" and type(v.endTs)=="number" and v.endTs>v.startTs and
+        type(v.invites)=="table" and type(v.raid)=="string" and type(v.title)=="string" and type(v.owner)=="string")
+end
+local function diff(old,new)
+    local ops={}
+    for k,v in pairs(new) do
+        if type(v)=="table" and type(old[k])=="table" then
+            local sub=diff(old[k],v)
+            if next(sub) then ops[k]={sub=sub} end
+        elseif old[k]~=v then ops[k]={set=v} end
+    end
+    for k in pairs(old) do if new[k]==nil then ops[k]={del=true} end end
+    return ops
+end
+local function patch(t,ops)
+    for k,op in pairs(ops) do
+        if op.sub then patch(t[k],op.sub) else t[k]=op.set end
+    end
+end
+local function commit(d,k,v,base)
+    local db=G.db
+    local old=db[d][k]
+    local key=d..":"..k
+    if d=="BANK" and old then
+        for tab,data in pairs(old.tabs) do
+            if not v.tabs[tab] or v.tabs[tab].rev<data.rev then v.tabs[tab]=data end
+        end
+        if (old.goldRev or 0)>(v.goldRev or 0) then v.gold,v.goldRev=old.gold,old.goldRev end
+    end
+    if d=="BANK" or d=="PROFS" or d=="WISHLIST" then
+        local log=db.log[key] or {}
+        if base and old then
+            log[#log+1]={baseRev=old.rev,rev=v.rev,ops=diff(old,v)}
+            if #log>(d=="WISHLIST" and 1 or 20) then table.remove(log,1) end
+        else log={} end
+        db.log[key]=log
+    end
+    db[d][k]=v
+    db.clock=math.max(db.clock or 0,v.rev)
+    if d=="WISHLIST" and k~=F.name then F.db[k]=v end
+    if d=="EVENTS" and v.deleted then
+        for sub,record in pairs(db.EVENTS) do
+            if record.event==k then
+                db.EVENTS[sub],db.dirty["EVENTS:"..sub]=nil,nil
+                cancel("EVENTS:"..sub)
+            end
+        end
+    end
+    if d=="ROSTERS" and k:sub(1,1)=="@" then
+        H.officer=G.admin(F.name)
+        if k=="@"..F.name and G.active() and F.mainVisible() then H.close() H.draw() end
+    end
+    G.refresh()
+end
+local function transmit(d,k,target,base,cmd,dirty)
+    local key=d..":"..k
+    local v=G.db[d][k]
+    if not v then return end
+    local packet={c=cmd or "SYNC_DATA",d=d,k=k,v=v}
+    local cacheKey=packet.c..key
+    local function packed(tag,body)
+        local hit=cached[tag]
+        if not hit or hit.rev~=v.rev then
+            hit={rev=v.rev,data=encode(body)}
+            cached[tag]=hit
+        end
+        return hit.data
+    end
+    local done=dirty and function()
+        if G.db.dirty[key]==dirty then
+            G.db.dirty[key]=nil
+            if d=="WISHLIST" then F.me.pendingSync=false end
+        end
+    end
+    if base and base>0 and base<v.rev then
+        local chain,at={},base
+        for _,op in ipairs(G.db.log[key] or {}) do
+            if op.baseRev==at then chain[#chain+1]=op at=op.rev end
+        end
+        if at==v.rev then
+            local delta={c=packet.c,d=d,k=k,chain=chain,rev=v.rev}
+            if #packed(cacheKey..":"..base,delta)<#packed(cacheKey,packet) then packet=delta end
+        end
+    end
+    send(packet,target,d=="BANK" or d=="PROFS" or not dirty,done,dirty and key,
+        cacheKey..(packet.chain and ":"..base or ""),v.rev)
+end
+local function publish(row)
+    if row.by~=F.name or not G.online or G.db.dirty[row.d..":"..row.k]~=row then return end
+    row.queued=true
+    transmit(row.d,row.k,nil,row.base,row.cmd,row)
+end
+function G.put(d,k,value,cmd,delay)
+    if not G.key or (F.preview and d~="WISHLIST" and d~="BANK") then return end
+    local db=G.db
+    local v=copy(value)
+    local old=db[d][k]
+    v.rev,v.by=seq(),F.name
+    if not allowed(d,k,v,F.name,old) then return end
+    if d=="BANK" then
+        for _,tab in pairs(v.tabs) do if tab.touched then tab.rev,tab.touched=v.rev,nil end end
+        if v.gold~=nil and (not old or v.gold~=old.gold) then v.goldRev=v.rev end
+    end
+    local key=d..":"..k
+    local prev=db.dirty[key]
+    if prev then cancel(key) end
+    local row={d=d,k=k,cmd=cmd,by=F.name,dirtyLocal=true,base=prev and prev.base or old and old.rev or 0}
+    -- Keep the original revision through a burst, including across /reload.
+    if d=="WISHLIST" and old then
+        local origin=prev and prev.origin or not prev and old
+        if origin and (not prev or not prev.queued) then
+            local changes=diff(origin,v)
+            changes.rev,changes.updatedAt=nil,nil
+            if not next(changes) then
+                db.dirty[key],db[d][k]=nil,origin
+                F.me.updatedAt,F.me.pendingSync=origin.updatedAt,false
+                return origin
+            end
+            row.origin=origin
+            db[d][k]=origin
+        end
+        if prev and prev.due and not prev.queued then
+            delay=math.max(0,prev.due-GetServerTime())
+        end
+    end
+    db.dirty[key]=row
+    commit(d,k,v,true)
+    if delay then
+        row.due=GetServerTime()+delay
+        C_Timer.After(delay,function() if db==G.db then publish(row) end end)
+    else publish(row) end
+    return v
+end
+function G.profile(cmd)
+    if not G.key then return end
+    local m=F.me
+    G.put("WISHLIST",F.name,{class=m.class,wishlist=m.wishlist,tier=m.tier,equip=m.equip,
+        updatedAt=m.updatedAt,main=m.main,off=m.off},cmd or "WL_OPS",cmd and 3 or 10)
+end
+function G.delete(d,k)
+    local old=G.db[d][k]
+    if old then return G.put(d,k,{deleted=true,id=k,owner=old.owner,deletedAt=GetServerTime(),deletedBy=F.name},
+        d=="EVENTS" and "EVENT_DELETE" or "ROSTER_DELETE") end
+end
+local function manifest(d)
+    local m={}
+    for k,v in pairs(G.db[d]) do m[k]=v.rev end
+    return m
+end
+local function bankVersion(v)
+    if not v then return "" end
+    local revisions={"gold:"..(v.goldRev or 0)}
+    for tab,info in pairs(v.tabs) do revisions[#revisions+1]=tab..":"..info.rev end
+    table.sort(revisions)
+    return table.concat(revisions,";")
+end
+local function digest(d)
+    local keys={}
+    for k,v in pairs(G.db[d]) do keys[#keys+1]=k..":"..v.rev end
+    table.sort(keys)
+    local str,h=table.concat(keys,";"),5381
+    if d=="BANK" then str=str..";"..bankVersion(G.db.BANK.snapshot) end
+    for i=1,#str do h=(h*33+str:byte(i))%4294967296 end
+    return h
+end
+local function watchdog(s)
+    if session~=s then return end
+    if paused or GetTime()-s.last<(s.bank and 4 or 9) then
+        C_Timer.After(1,function() watchdog(s) end)
+        return
+    end
+    if s.bank and not s.peer then F.say("No players online with current data") end
+    if s.peer then parts[s.peer]=nil end
+    session=nil
+    status()
+    G.refresh()
+    if s.peer and s.attempt<3 then
+        C_Timer.After(3*2^s.attempt,function()
+            if G.db==s.db and not session then G.sync(s.bank,s.attempt+1,s.peer) end
+        end)
+    end
+end
+function G.sync(bank,attempt,exclude)
+    if not G.key or F.preview or session or not G.ready or not G.members[F.name] then return end
+    local key=bank and "bankDue" or "syncDue"
+    if not attempt and GetTime()<(G[key] or 0) then return end
+    G[key]=GetTime()+15
+    local s={id=G.id(),bank=bank,db=G.db,last=GetTime(),attempt=attempt or 0}
+    session=s
+    local hashes={}
+    for _,d in ipairs(domains) do if not bank or d=="BANK" then hashes[d]=digest(d) end end
+    send({c=bank and "BANK_REQ" or "SYNC_CHECK",id=s.id,h=hashes,b=version("BANK","snapshot"),
+        w=version("WISHLIST",F.name),p=version("PROFS",F.name),exclude=exclude})
+    C_Timer.After(bank and 4 or 9,function() watchdog(s) end)
+    return true
+end
+local function request(p,n)
+    if p.exclude==F.name or serving[n] or paused then return end
+    local ds={}
+    for _,d in ipairs(domains) do
+        if p.h[d] and digest(d)~=p.h[d] then ds[#ds+1]=d end
+    end
+    if p.c=="BANK_REQ" and not G.db.BANK.snapshot then return end
+    if #ds==0 and p.c=="BANK_REQ" and G.db.BANK.snapshot then ds[1]="BANK" end
+    if #ds==0 then return end
+    local db=G.db
+    claims[p.id]=n
+    C_Timer.After(.5+math.random()*1.5,function()
+        if db~=G.db or claims[p.id]~=n then return end
+        claims[p.id]=nil
+        local count=0
+        for _ in pairs(serving) do count=count+1 end
+        if count>=2 or paused then return end
+        serving[n]=p
+        send({c="SYNC_CLAIM",id=p.id,target=n,ds=ds})
+        C_Timer.After(45,function() if serving[n]==p then serving[n]=nil end end)
+    end)
+end
+local function receive(p,n,ch)
+    local c,d,k=p.c,p.d,p.k
+    local s=session
+    if c=="SYNC_CHECK" or c=="BANK_REQ" then
+        local id=n..c
+        if ch~="GUILD" or (cool[id] or 0)>GetTime() then return end
+        cool[id]=GetTime()+15
+        request(p,n)
+    elseif c=="SYNC_CLAIM" then
+        if ch~="GUILD" then return end
+        if claims[p.id]==p.target then claims[p.id]=nil end
+        if not s or s.id~=p.id or p.target~=F.name or s.peer then return end
+        s.peer,s.last=n,GetTime()
+        local m={}
+        for _,domain in ipairs(domains) do
+            for _,diffDomain in ipairs(p.ds) do
+                if diffDomain==domain and (not s.bank or domain=="BANK") then m[domain]=domain=="BANK" and {} or manifest(domain) end
+            end
+        end
+        send({c="SYNC_MANIFEST",id=p.id,m=m},n)
+    elseif c=="SYNC_MANIFEST" then
+        local check=serving[n]
+        if not check or check.id~=p.id or check.started then return end
+        check.started=true
+        local need={}
+        for _,domain in ipairs(domains) do
+            local m=p.m[domain]
+            if m then
+                if domain=="BANK" then
+                    if G.db.BANK.snapshot and check.h.BANK~=digest("BANK") then
+                        transmit(domain,"snapshot",n)
+                    end
+                    m.snapshot=check.b
+                end
+                local ordered=G.sorted(G.db[domain])
+                if domain=="ROSTERS" then
+                    for pass=1,3 do
+                        for _,key in ipairs(ordered) do
+                            local v=G.db.ROSTERS[key]
+                            local group=key:sub(1,1)~="@" and 3 or v.role=="Officer" and 1 or 2
+                            if group==pass and v.rev>(m[key] or 0) then transmit(domain,key,n,m[key]) end
+                        end
+                    end
+                elseif domain~="BANK" then
+                    for _,key in ipairs(ordered) do
+                        if version(domain,key)>(m[key] or 0) then transmit(domain,key,n,m[key]) end
+                    end
+                end
+                for key,rev in pairs(m) do
+                    local current=version(domain,key)
+                    if rev>current then need[#need+1]={domain,key,current} end
+                end
+            end
+        end
+        if #need>0 then send({c="SYNC_NEED",id=p.id,keys=need},n) end
+        send({c="SYNC_DONE",id=p.id},n,true,function() serving[n]=nil end)
+    elseif c=="SYNC_NEED" then
+        if not s or n~=s.peer or p.id~=s.id then return end
+        for _,r in ipairs(p.keys) do
+            local v=G.db[r[1]][r[2]]
+            if v and v.by==F.name then transmit(r[1],r[2],nil,r[3],"SYNC_PUSH") end
+        end
+    elseif c=="SYNC_DONE" then
+        if s and s.peer==n and p.id==s.id then
+            local function done()
+                if session==s then session=nil status() G.refresh() end
+            end
+            if s.grants and next(s.grants) then
+                if not s.finished then
+                    s.finished=true
+                    s.last=GetTime()
+                    C_Timer.After(8,done)
+                end
+            else done() end
+        end
+    elseif c=="GET" then
+        local key=n..d..k
+        if (cool[key] or 0)>GetTime() then return end
+        cool[key]=GetTime()+15
+        local v=G.db[d][k]
+        if v and v.by==F.name then transmit(d,k,n,nil,"SNAPSHOT") end
+    elseif c=="LOOT_FINAL" then
+        if G.delegate then G.delegate(n,p.run) end
+    else
+        if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS") then return end
+        local old=G.db[d][k]
+        local v=p.v
+        if p.chain then
+            if version(d,k)>=p.rev then return end
+            if not old or old.rev~=p.chain[1].baseRev then send({c="GET",d=d,k=k},n) return end
+            v=copy(old)
+            for _,op in ipairs(p.chain) do
+                if v.rev~=op.baseRev then return end
+                patch(v,op.ops)
+                if v.rev~=op.rev then return end
+            end
+        end
+        if not v or type(v.rev)~="number" or v.rev>(GetServerTime()+300)*1000 then return end
+        local relay=c=="SYNC_DATA" and ch=="WHISPER" and s and s.peer==n
+        if not relay and v.by~=n then return end
+        if d=="EVENTS" and (v.startTs or v.ts or v.deletedAt or 0)<GetServerTime()-2592000 then return end
+        if d=="ROSTERS" and k:sub(1,1)=="@" and v.by~=n then
+            if old and old.rev>=v.rev then return end
+            -- A cache does not authenticate the author of a grant. Ask the author directly.
+            if not G.admin(n) or not allowed(d,k,v,n,old) then
+                if G.members[v.by] and G.members[v.by].online then
+                    local key="grant:"..k..":"..v.by
+                    if (cool[key] or 0)<=GetTime() then
+                        cool[key]=GetTime()+15
+                        s.grants=s.grants or {}
+                        s.grants[k]=v.by
+                        send({c="GET",d=d,k=k},v.by)
+                    end
+                end
+                return
+            end
+        end
+        if not allowed(d,k,v,v.by,old) then
+            if relay and s.grants and (d=="ROSTERS" or d=="EVENTS") then
+                s.deferred=s.deferred or {}
+                if #s.deferred<200 then s.deferred[#s.deferred+1]=p end
+            end
+            return
+        end
+        if d=="BANK" then
+            for _,tab in pairs(v.tabs) do if tab.touched then return end end
+        end
+        if d=="WISHLIST" and k==F.name then return end
+        if old and (v.rev<old.rev or v.rev==old.rev and v.by<=old.by) then
+            if d~="BANK" then return end
+            local merged=copy(old)
+            local changed=false
+            for tab,info in pairs(v.tabs) do
+                if not merged.tabs[tab] or info.rev>merged.tabs[tab].rev then merged.tabs[tab]=info changed=true end
+            end
+            if (v.goldRev or 0)>(merged.goldRev or 0) then
+                merged.gold,merged.goldRev=v.gold,v.goldRev
+                changed=true
+            end
+            if not changed then return end
+            v=merged
+        end
+        local key=d..":"..k
+        if G.db.dirty[key] and (d~="BANK" or not old or old.rev~=v.rev) then
+            cancel(key) G.db.dirty[key]=nil
+        end
+        if old and old.rev==v.rev then cached={} end
+        commit(d,k,v,p.chain)
+        if s and s.grants and s.grants[k]==n and d=="ROSTERS" and v.by==n then
+            s.grants[k]=nil
+            local deferred=s.deferred
+            s.deferred=nil
+            for _,record in ipairs(deferred or {}) do receive(record,s.peer,"WHISPER") end
+            if s.finished and not next(s.grants) then session=nil status() G.refresh() end
+        end
+    end
+end
+function G.receive(msg,ch,sender)
+    if not G.key or not F.readable(msg) or not F.readable(ch) or (ch~="GUILD" and ch~="WHISPER") then return end
+    local n=G.name(sender)
+    if not n or n==F.name or not G.members[n] then return end
+    local id,i,total,data=msg:match("^1~(%d+)~(%d+)~(%d+)~([%w+/=]+)$")
+    if not id then return end
+    i,total=tonumber(i),tonumber(total)
+    if total>1024 or i<1 or i>total or #data>230 then return end
+    if session and session.peer==n then session.last=GetTime() end
+    local buffers=parts[n] or {}
+    parts[n]=buffers
+    local b=buffers[id]
+    if not b then
+        local count=0
+        for _ in pairs(buffers) do count=count+1 end
+        if count>=8 then return end
+        b={n=total,count=0,ch=ch}
+        buffers[id]=b
+        if total>1 then C_Timer.After(120,function() if buffers[id]==b then buffers[id]=nil end end) end
+    end
+    if b.n~=total or b.ch~=ch or b[i] then return end
+    b[i],b.count=data,b.count+1
+    if b.count==total then
+        buffers[id]=nil
+        local ok,p=pcall(decode,table.concat(b))
+        if ok and type(p)=="table" then pcall(receive,p,n,ch) end
+    end
+end
+function G.forward(run) send({c="LOOT_FINAL",run=run}) end
+local function switch(key)
+    stop()
+    queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
+    session,paused,G.online,G.syncDue,G.bankDue=nil,false,false,nil,nil
+    G.key,G.members,G.chat=key,{},{}
+    G.started=nil
+    G.pausedUntil=nil
+    H.officer=false
+    local root=ForeverGuildHubDB
+    root.guilds=root.guilds or {}
+    local db=key and root.guilds[key] or nil
+    db=db or {log={},dirty={},favorites={},crafters={}}
+    if key then root.guilds[key]=db end
+    for _,d in ipairs(domains) do db[d]=db[d] or {} end
+    G.db=db
+    F.db={[F.name]=F.me}
+    for n,v in pairs(db.WISHLIST) do if n~=F.name then F.db[n]=v end end
+    if H.win then H.close() end
+    H.draft=nil
+    if G.reset then G.reset() end
+end
+local function removeMember(n)
+    local db=G.db
+    G.members[n],F.db[n],db.crafters[n]=nil,nil,nil
+    for d,k in pairs({ROSTERS="@"..n,PROFS=n,WISHLIST=n}) do
+        local key=d..":"..k
+        db[d][k],db.log[key],db.dirty[key]=nil,nil,nil
+        cancel(key)
+    end
+end
+
+local function guildMessageName(msg,format)
+    if not format then return end
+    local position
+    local pattern=format:gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])","%%%1")
+    pattern=pattern:gsub("%%%%(%d+%%%$)s",function(index)
+        position=position or tonumber(index:match("%d+"))
+        return "(.+)"
+    end):gsub("%%%%s","(.+)")
+    local first,second=msg:match("^"..pattern.."$")
+    return G.name(position==2 and second or first)
+end
+function G.events.CHAT_MSG_SYSTEM(msg)
+    if not F.readable(msg) then return end
+    if not G.key or type(msg)~="string" then return end
+    local n=guildMessageName(msg,ERR_GUILD_LEAVE_S) or guildMessageName(msg,ERR_GUILD_REMOVE_SS)
+    if n and n~=F.name and (G.members[n] or G.db.WISHLIST[n] or G.db.PROFS[n] or G.db.ROSTERS["@"..n]) then
+        removeMember(n)
+        G.refresh()
+    end
+end
+function G.scan()
+    local name=GetGuildInfo("player")
+    if not F.readable(name) or not name and IsInGuild() then return end
+    local key=name and (UnitFactionGroup("player")..":"..name)
+    if key~=G.key or not G.db then switch(key) end
+    if not key then H.officer=false G.refresh() return end
+    local total,_,numOnline=GetNumGuildMembers()
+    local showOffline=not GetGuildRosterShowOffline or GetGuildRosterShowOffline()
+    local members,online,readCount={},false,0
+    for i=1,(not showOffline and numOnline or total) do
+        local raw,_,rank,_,_,_,_,_,on,_,class=GetGuildRosterInfo(i)
+        local n=G.name(raw)
+        if n and F.readable(rank) and F.readable(on) and F.readable(class) and type(rank)=="number" then
+            if not members[n] then readCount=readCount+1 end
+            members[n]={rank=rank,class=class,online=on}
+            if n~=F.name and on then online=true end
+        end
+    end
+    if not members[F.name] then return end
+    local db=G.db
+    local complete=showOffline and total>0 and readCount==total
+    if complete then
+        for n in pairs(G.members) do if not members[n] then removeMember(n) end end
+        for _,d in ipairs({"PROFS","WISHLIST","ROSTERS"}) do
+            for k in pairs(db[d]) do
+                local n=d~="ROSTERS" and k or k:match("^@(.+)$")
+                if n and not members[n] then removeMember(n) end
+            end
+        end
+        for n in pairs(db.crafters) do if not members[n] then removeMember(n) end end
+    else
+        for n,member in pairs(G.members) do
+            if not members[n] then members[n]={rank=member.rank,class=member.class,online=false} end
+        end
+    end
+    local was=G.online
+    G.members,G.online=members,online
+    H.officer=G.admin(F.name)
+    if not IsInInstance() and not InCombatLockdown() then
+        local cutoff=GetServerTime()-2592000
+        for _,d in ipairs({"ROSTERS","EVENTS"}) do
+            for k,v in pairs(db[d]) do
+                if (v.deletedAt or v.startTs or v.ts or math.huge)<cutoff then
+                    db[d][k],db.dirty[d..":"..k]=nil,nil
+                end
+            end
+        end
+    end
+    if session and session.peer and not (members[session.peer] and members[session.peer].online) then
+        session.last=-100
+        watchdog(session)
+    end
+    if online and not was then
+        for _,row in pairs(db.dirty) do
+            if (row.due or 0)<=GetServerTime() then publish(row)
+            else C_Timer.After(row.due-GetServerTime(),function() if db==G.db then publish(row) end end) end
+        end
+    end
+    local mine=db.WISHLIST[F.name]
+    if not mine or mine.updatedAt~=F.me.updatedAt then G.profile() end
+    if G.entered and not G.started then
+        G.started=true
+        C_Timer.After(5+math.random()*3,function()
+            if G.db==db and G.settings.autoUpdate~=false then G.sync() end
+        end)
+    end
+    G.refresh()
+end
+function G.init()
+    local root=ForeverGuildHubDB
+    root.settings=root.settings or {autoUpdate=true,uiTheme="modern"}
+    G.settings=root.settings
+    local scale=tonumber(G.settings.uiScale) or 85
+    G.settings.uiScale=math.max(65,math.min(115,math.floor(scale/5+.5)*5))
+    local theme=G.settings.uiTheme
+    F.ThemeManager.theme=F.ThemeManager.allowSwitch and (theme=="hybrid" or theme=="classic") and theme or "modern"
+    if not G.live then return end
+    local result=C_ChatInfo.RegisterAddonMessagePrefix(G.prefix)
+    G.ready=result==0 or result==3
+    H.main,H.off=F.me.main or "RDD",F.me.off
+    switch(nil)
+    G.scan()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+end
+function G.events.PLAYER_ENTERING_WORLD()
+    G.entered=true
+    G.scan()
+end
+G.events.GUILD_ROSTER_UPDATE=G.scan
+G.events.PLAYER_GUILD_UPDATE=G.scan
+local function wake()
+    G.pausedUntil=nil
+    G.wake()
+    F.refresh()
+end
+G.events.ADDON_RESTRICTION_STATE_CHANGED=wake
+G.events.PLAYER_REGEN_ENABLED=wake
+G.events.ZONE_CHANGED_NEW_AREA=wake
+local frame=CreateFrame("Frame")
+function G.bind()
+    for e in pairs(G.events) do pcall(frame.RegisterEvent,frame,e) end
+    frame:SetScript("OnEvent",function(_,e,...)
+        if F.me and G.live then G.events[e](...) end
+    end)
+end

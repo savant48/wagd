@@ -25,7 +25,7 @@ end
 F.encode,F.decode=encode,decode
 
 -- 1 revision, 6 timestamp, 1 class, 1 count, 19 x 4 inventory, 2 per wish.
--- Chat adds six tier digits. Max 60 wishes => 216 bytes including !FWL:.
+-- Chat adds six tier digits. Hub chat omits inventory and infers the high count bit from length..
 function F.pack(record, chat)
     local class, wishes, gear = 0, {}, {}
     for i, token in ipairs(classes) do if token == record.class then class = i end end
@@ -52,10 +52,11 @@ local function validTier(data,className)
 end
 
 local function unpackRecord(data)
-    if #data < 85 or #data > 211 or data:sub(1,1) ~= F.catalogRevision
+    if #data < 85 or #data > 283 or data:sub(1,1) ~= F.catalogRevision
         or data:find("[^%w_%-]") then return end
     local n = decode(data,9,1)
-    if n > 60 then return end
+    if #data==219+2*n or #data==213+2*n then n=n+64 end
+    if n>96 then return end
     local record = {updatedAt=decode(data,2,6), class=classes[decode(data,8,1)], equip={}, wishlist={}}
     if #data == 91 + 2*n then
         record.tier = data:sub(-6)
@@ -116,11 +117,17 @@ end
 local outgoing, partial, asked, replied, greeted = {}, {}, {}, {}, {}
 local due, blockedUntil, serial = nil, 0, 0
 function F.locked()
-    return IsInInstance() or (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown())
+    local kind=Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+    if kind and C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState and Enum.AddOnRestrictionState then
+        local state=C_RestrictedActions.GetAddOnRestrictionState(kind)
+        if state and state~=Enum.AddOnRestrictionState.Inactive then return true end
+    end
+    return (not F.guild.live and IsInInstance()) or GetTime() < (F.guild.pausedUntil or 0) or (C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown())
         or GetTime() < blockedUntil
 end
 
 function F.announceSoon(delay)
+    if F.guild.live then return end
     due = GetTime() + (delay or 0.6)
 end
 
@@ -131,6 +138,10 @@ local function enqueue(channel, target, text)
 end
 
 function F.raidPacket(packet)
+    if F.guild.live then
+        if F.guild.raidReady then F.guild.raid("L:"..packet) end
+        return
+    end
     enqueue("RAID",nil,"L:"..packet)
 end
 
@@ -204,6 +215,12 @@ local function allow(times, sender, seconds)
 end
 
 function F.receive(tag, msg, channel, sender)
+    if F.guild.live then
+        if not F.readable(tag) or not F.readable(channel) then return end
+        if tag==F.guild.prefix then return F.guild.receive(msg,channel,sender) end
+        if channel~="RAID" or not F.readable(msg) or msg:sub(1,2)~="L:" then return end
+        sender=F.guild.name(sender)
+    end
     if not F.readable(tag) or not F.readable(msg) or not F.readable(sender)
         or tag ~= prefix or not sender or sender == F.name or F.locked() then return end
     if channel ~= "GUILD" and channel ~= "RAID" and channel ~= "WHISPER" then return end
@@ -274,7 +291,8 @@ local function prepareShare(_,box)
     local text = box:GetText()
     if not F.readable(text) or text ~= share.preview then return end
     local channel = chatType(box)
-    if (not share.raid and channel == "PARTY" and IsInGroup()) or (channel == "RAID" and IsInRaid()) then
+    if F.guild.live and not share.raid and F.locked() then box:SetText("") return end
+    if (F.guild.live and not share.raid and channel=="GUILD" and IsInGuild()) or (not share.raid and channel == "PARTY" and IsInGroup()) or (channel == "RAID" and IsInRaid()) then
         if share.onCommit and share.onCommit()==false then
             box:SetText("")
             F.say("Voting cancelled. Check loot and raid leader status.")
@@ -288,7 +306,7 @@ local function prepareShare(_,box)
 end
 
 local function draftMessage(message,label,raid,onCommit)
-    if not IsInGroup() then F.say("Join a raid or party to share in chat.") return end
+    if not (F.guild.live and not raid and IsInGuild()) and not IsInGroup() then F.say("Join a raid or party to share in chat.") return end
     local util = ChatFrameUtil
     local active = util and util.GetActiveWindow and util.GetActiveWindow()
     local frame = active and active.chatFrame or ChatFrame1
@@ -303,7 +321,7 @@ local function draftMessage(message,label,raid,onCommit)
         end
     end
     local current = chatType(active or box)
-    local channel = raid and "RAID" or current == "PARTY" and "PARTY" or (IsInRaid() and "RAID" or "PARTY")
+    local channel = raid and "RAID" or F.guild.live and "GUILD" or current == "PARTY" and "PARTY" or (IsInRaid() and "RAID" or "PARTY")
     local compact = EventRegistry and box.OnPreSendText
     local draft = compact and label or message
     if util and util.OpenChat then
@@ -323,6 +341,11 @@ local function draftMessage(message,label,raid,onCommit)
 end
 
 function F.share()
+    if F.guild.live then
+        if F.locked() or not IsInGuild() then return end
+        local data=F.pack(F.me,true)
+        return draftMessage("!FWL~v4~"..data:sub(1,9)..data:sub(86),F.T("[FWL: Wishlist + Tier 1]"),false)
+    end
     draftMessage("!FWL:"..F.pack(F.me,true),F.T(preview),false)
 end
 function F.lootDraft(packet,label,onCommit)
@@ -331,15 +354,36 @@ end
 
 local linkType = (LinkTypes and LinkTypes.AddOn) or "addon"
 local linkPrefix = linkType..":"..addon..":"
+function F.importGuild(msg,sender)
+    if msg:sub(1,8)~="!FWL~v4~" then return end
+    local data=msg:sub(9)
+    local record=unpackRecord(data:sub(1,9)..string.rep("0",76)..data:sub(10))
+    if not record then return end
+    if sender~=F.name then
+        local old=F.db[sender]
+        if not old or record.updatedAt>=old.updatedAt then
+            record.equip=old and old.equip or {}
+            F.db[sender]=record
+            F.refresh()
+        end
+    end
+    return true
+end
 local function filter(_, event, msg, sender, ...)
+    if event=="CHAT_MSG_GUILD" then
+        local name=F.guild.name(sender)
+        if not name or not F.readable(msg) or not F.importGuild(msg,name) then return false end
+        return false,"|cff77e2cf|H"..linkPrefix..name.."|h["..F.T("Updated Wishlist").."]|h|r",sender,...
+    end
     if F.readable(msg) and F.readable(sender) and sender and
         (event=="CHAT_MSG_RAID" or event=="CHAT_MSG_RAID_LEADER") and msg:sub(1,6)=="!FWL2:" then
-        F.Loot.receive(sender,msg:sub(7))
+        F.Loot.receive(F.guild.name(sender),msg:sub(7))
         return false,"|cff77e2cf[FWL "..F.T("Raid Loot").."]|r "..sender,sender,...
     end
     if not F.readable(msg) or not F.readable(sender) or not sender or msg:sub(1,5) ~= "!FWL:" then return false end
-    if not accept(sender,msg:sub(6)) then return false end
-    local link = "|cffffcf65|H"..linkPrefix..sender.."|h["..F.T("Updated Wishlist")..": "..sender.."]|h|r"
+    local name=F.guild.name(sender)
+    if not name or not accept(name,msg:sub(6)) then return false end
+    local link = "|cffffcf65|H"..linkPrefix..name.."|h["..F.T("Updated Wishlist")..": "..name.."]|h|r"
     return false, link, sender, ...
 end
 
@@ -350,7 +394,8 @@ local function click(link)
 end
 
 function F.startComms()
-    C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+    local registered=C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+    F.guild.raidReady=registered==0 or registered==3
     if EventRegistry then
         EventRegistry:RegisterCallback("ChatFrame.OnEditBoxPreSendText",prepareShare,F)
         EventRegistry:RegisterCallback("ChatFrame.OnEditBoxHide",cancelShare,F)
@@ -360,10 +405,11 @@ function F.startComms()
     for _, event in ipairs({"CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER"}) do
         add(event,filter)
     end
+    if F.guild.live then add("CHAT_MSG_GUILD",filter) end
     if EventRegistry and LinkTypes and LinkTypes.AddOn then
         EventRegistry:RegisterCallback("SetItemRef", function(_,link) click(link) end, F)
     else
         hooksecurefunc("SetItemRef",click)
     end
-    C_Timer.NewTicker(0.25,pump)
+    if not F.guild.live then C_Timer.NewTicker(0.25,pump) end
 end

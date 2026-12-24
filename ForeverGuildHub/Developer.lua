@@ -263,6 +263,7 @@ end
 function F.exitPreview()
     if not F.preview then return end
     F.preview=nil
+    if F.guild.live and F.mainVisible() then F.hub.go(F.hub.section) end
     F.closeTestView()
     developer:Hide()
     F.Loot.resetUI()
@@ -274,6 +275,7 @@ function F.toggleDeveloper()
     if not developer then developer=buildDeveloper(F.ui) end
     developer:Show()
     developer.start()
+    if F.guild.live and F.mainVisible() then F.hub.go(F.hub.section) end
     if F.mainVisible() then F.fitMain() end
 end
 

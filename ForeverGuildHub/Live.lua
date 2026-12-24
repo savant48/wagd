@@ -1,0 +1,237 @@
+local _,F=...
+local G,H,T=F.guild,F.hub,F.T
+local function sorted(t)
+    local a={}
+    for k in pairs(t) do a[#a+1]=k end
+    table.sort(a)
+    return a
+end
+G.sorted=sorted
+function G.view()
+    local db=G.db
+    local s={people={},groups={},events={},lockouts={},mine={},index={}}
+    local function person(n)
+        if s.index[n] then return s.index[n] end
+        local m=G.members[n] or {}
+        local v=F.db[n] or {}
+        local p={name=n,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
+            classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
+        s.people[#s.people+1]=p
+        s.index[n]=#s.people
+        return #s.people
+    end
+    person(F.name)
+    for _,n in ipairs(sorted(G.members)) do person(n) end
+    local idx={}
+    for _,id in ipairs(sorted(db.ROSTERS)) do
+        local a=db.ROSTERS[id]
+        if not a.deleted and a.core then
+            local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,schedule=a.schedule}
+            for _,key in ipairs({"core","bench"}) do
+                for _,n in ipairs(a[key]) do if G.members[n] then table.insert(g[key],person(n)) end end
+            end
+            s.groups[#s.groups+1]=g
+            idx[id]=#s.groups
+        end
+    end
+    for id,v in pairs(db.EVENTS) do
+        if not v.deleted and v.startTs and idx[v.roster] then
+            local t=date("*t",v.startTs)
+            local e={id=id,group=idx[v.roster],title=v.title,day=t.day,month=t.month,year=t.year,raid=v.raid,
+                time=date("%H:%M",v.startTs).."–"..date("%H:%M",v.endTs),size=v.size,sign={},comment=v.comment}
+            local loot=db.EVENTS["l:"..id]
+            if loot then
+                e.loot=loot.run
+                e.lockID=e.loot.lockID
+                e.lock="Raid ID #"..e.lockID
+                local present,rows={},{}
+                for _,boss in ipairs(e.loot.bosses) do
+                    for n in pairs(boss.players or {}) do
+                        present[n]=present[n] or {}
+                        table.insert(present[n],boss.name)
+                    end
+                end
+                for _,n in ipairs(sorted(present)) do
+                    local p=person(n)
+                    rows[#rows+1]={p,s.people[p].main,table.concat(present[n],", ")}
+                end
+                if #rows>0 then s.lockouts[e.lock]=rows end
+            end
+            local function add(n,r,out)
+                local a=db.EVENTS["r:"..id..":"..n]
+                local p=s.people[person(n)]
+                local status=a and a.status or (n==v.owner and "Confirmed" or "Pending")
+                e.sign[#e.sign+1]={name=n,classID=p.classID,player=s.index[n],role=r or a and a.role or p.main,
+                    status=status,origin=out and "OUTSIDE" or "CORE"}
+            end
+            for _,n in ipairs(sorted(v.invites)) do add(n,v.invites[n]) end
+            local roster=db.ROSTERS[v.roster or ""]
+            local members={}
+            if roster then
+                for _,list in ipairs({roster.core or {},roster.bench or {}}) do
+                    for _,name in ipairs(list) do members[name]=true end
+                end
+            end
+            for _,a in pairs(db.EVENTS) do
+                if a.event==id and a.player and not v.invites[a.player] and a.status=="Confirmed" then
+                    add(a.player,nil,not members[a.player])
+                end
+            end
+            s.events[#s.events+1]=e
+        end
+    end
+    table.sort(s.events,function(a,b) return db.EVENTS[a.id].startTs<db.EVENTS[b.id].startTs end)
+    return s
+end
+function G.move(id,name,dest)
+    local r=G.copy(G.db.ROSTERS[id])
+    if not r or r.deleted or dest=="core" and #r.core>=r.size then return end
+    for _,key in ipairs({"core","bench"}) do
+        for i,n in ipairs(r[key]) do if n==name then table.remove(r[key],i) break end end
+    end
+    if dest then table.insert(r[dest],name) end
+    G.put("ROSTERS",id,r,"ROSTER_UPD",3)
+end
+function G.rsvp(e,status)
+    local v=G.db.EVENTS[e.id]
+    G.put("EVENTS","r:"..e.id..":"..F.name,{event=e.id,ts=v.startTs,player=F.name,role=v.invites[F.name] or H.main,status=status},"EVENT_RSVP",1.5)
+end
+function G.confirm(text,fn)
+    local s=H.modal(420,136,text)
+    s:button(28,76,170,32,T("Cancel"),H.close)
+    s:button(222,76,170,32,T("Confirm"),function() H.close() fn() end,"bad")
+end
+function G.manage(s)
+    if not G.admin(F.name) then return end
+    local list=s:scroll("rights",0,53,s.w,s.h-58)
+    local y=0
+    for _,n in ipairs(sorted(G.members)) do
+        local role=G.role(n)
+        list:box(0,y,list.w,35)
+        list:label(10,y,300,35,n,H.white,12,true)
+        list:label(319,y,140,35,T(role),H.gold)
+        if role~="Guild Master" and (G.role(F.name)=="Guild Master" or role~="Officer") then
+            for i,r in ipairs({"Raider","Raid Leader","Officer"}) do
+                if i<3 or G.role(F.name)=="Guild Master" then
+                    list:button(470+(i-1)*145,y+4,139,27,T(r),function()
+                        G.put("ROSTERS","@"..n,{role=r},"ROSTER_UPD")
+                    end,r==role and "on" or "plain")
+                end
+            end
+        end
+        y=y+39
+    end
+    list:finish(y)
+end
+function G.events.CHAT_MSG_GUILD(msg,sender)
+    if not F.readable(msg) or not F.readable(sender) then return end
+    local n=G.name(sender)
+    if not n or not G.key then return end
+    local link=F.importGuild(msg,n)
+    local log=G.chat
+    log[#log+1]={time=date("%H:%M"),n=n,text=link and "["..T("Updated Wishlist").."]" or msg,link=link}
+    if #log>100 then table.remove(log,1) end
+    if H.win and H.win:IsShown() and G.active() and H.chat then G.chatLines(H.dock) end
+end
+function G.chatLines(s)
+    local l=s:scroll("messages",9,49,s.w-14,s.h-108)
+    local y=0
+    for _,a in ipairs(G.chat) do
+        local prefix=F.ui.color("["..a.time.."] ",H.muted)..H.name({name=a.n,classID=(G.members[a.n] or {}).class})..": "
+        local line=l:label(0,y,l.w,1,prefix..a.text,a.link and H.gold or "40ff40",12)
+        line:SetWordWrap(true)
+        line:SetHeight(0)
+        local h=math.max(15,line:GetStringHeight()+3)
+        line:SetHeight(h)
+        if a.link then l:button(0,y,l.w,h,"",function() F.showCharacter(a.n) end):SetAlpha(0) end
+        y=y+h
+    end
+    l:finish(y,y)
+end
+function G.sendChat()
+    local text=H.input:GetText()
+    if not G.key or not F.readable(text) or not text:find("%S") or #text>255 then return end
+    (C_ChatInfo.SendChatMessage or SendChatMessage)(text,"GUILD")
+    H.input:SetText("")
+end
+-- Only publish bosses whose distribution was explicitly or automatically finished.
+local function attach(n,run,fallback)
+    local event,id
+    local boss=run.bosses[#run.bosses]
+    if not boss then return end
+    for key,v in pairs(G.db.EVENTS) do
+        if v.startTs and v.raid==run.raid and boss.at>=v.startTs-900 and boss.at<=v.endTs+1800 then
+            local roster=G.db.ROSTERS[v.roster]
+            local leader=v.owner==n or roster and roster.owner==n
+            if leader or not G.edit(nil,n) and boss.players[v.owner] then
+                if event then return end
+                event,id=v,key
+            end
+        end
+    end
+    if not id then return end
+    local old=G.db.EVENTS["l:"..id]
+    if old and old.run.lockID~=run.lockID then return end
+    -- An officer can take over midway through a lockout with a shorter local log.
+    if old then
+        if fallback then
+            for _,record in ipairs(old.run.bosses) do
+                if record.name==boss.name then return end
+            end
+        end
+        local seen={}
+        for _,b in ipairs(run.bosses) do seen[b.name]=true end
+        for _,b in ipairs(old.run.bosses) do
+            if not seen[b.name] then table.insert(run.bosses,b) end
+        end
+        table.sort(run.bosses,function(a,b) return a.at<b.at end)
+    end
+    return G.put("EVENTS","l:"..id,{event=id,ts=event.startTs,run=run},"EVENT_RAID_ID_UPD")
+end
+function G.delegate(n,run)
+    local unit=F.roster[n] and F.roster[n].unit
+    if not unit or not UnitIsGroupLeader(unit) or G.edit(nil,n) then return end
+    local rank=0
+    for _,name in ipairs(sorted(F.roster)) do
+        local member=F.roster[name]
+        if member.unit and UnitIsConnected(member.unit) and G.edit(nil,name) then
+            rank=rank+1
+            if name==F.name then
+                if rank==1 then return attach(n,run,true) end
+                local db=G.db
+                local snapshot=G.copy(run)
+                C_Timer.After(2.5*(rank-1),function()
+                    local leader=F.roster[n] and F.roster[n].unit
+                    if G.active() and G.db==db and leader and UnitIsGroupLeader(leader) and G.edit() then
+                        attach(n,snapshot,true)
+                    end
+                end)
+                return
+            end
+        end
+    end
+end
+function G.finish(b,manual)
+    local L=F.Loot
+    if not G.active() or not G.key or not L.leader(b) or L.pending then return end
+    if not manual then
+        for _,d in ipairs(b.drops) do if not d.winner then return end end
+    end
+    b.distributed,b.guildKey=true,G.key
+    if manual then b.closed=GetServerTime() end
+    G.recordRun(L.run)
+end
+function G.recordRun(run)
+    if not run or not G.key or F.preview then return end
+    if not run.lockID then
+        if not run.awaitingID then run.awaitingID=true if RequestRaidInfo then RequestRaidInfo() end end
+        return
+    end
+    run.awaitingID=nil
+    local out={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
+    for _,boss in ipairs(run.bosses) do
+        if boss.distributed and boss.guildKey==G.key then out.bosses[#out.bosses+1]=G.copy(boss) end
+    end
+    if #out.bosses==0 then return end
+    if G.edit() then attach(F.name,out) else G.forward(out) end
+end

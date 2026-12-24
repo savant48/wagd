@@ -1,0 +1,64 @@
+"""Build the ForeverGuild Hub release ZIP from the TOC and bundled assets."""
+
+import io
+import re
+import sys
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+def build_archive(repo: Path) -> Path:
+    addon = repo / "ForeverGuildHub"
+    toc = addon / "ForeverGuildHub.toc"
+    lines = toc.read_text(encoding="utf-8-sig").splitlines()
+    version = next(
+        (line.partition(":")[2].strip() for line in lines if line.startswith("## Version:")),
+        "",
+    )
+    if not re.fullmatch(r"[0-9][A-Za-z0-9._+-]*", version):
+        raise ValueError(f"Invalid or missing Version in {toc.name}")
+
+    paths = [toc.name]
+    paths.extend(
+        line.strip().replace("\\", "/")
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+    paths.extend((
+        "Media/Icon.tga",
+        "Media/NotoSans-Bold.ttf",
+        "Media/NotoSans-Regular.ttf",
+        "Media/OFL.txt",
+        "Media/Symbols.tga",
+    ))
+
+    bundle = io.BytesIO()
+    with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
+        for entry in dict.fromkeys(paths):
+            relative = Path(entry)
+            source = addon / relative
+            if relative.anchor or ".." in relative.parts or not source.resolve().is_relative_to(addon):
+                raise ValueError(f"File must be inside {addon.name}: {entry}")
+            archive.write(source, f"{addon.name}/{relative.as_posix()}")
+
+    with ZipFile(bundle) as archive:
+        invalid = archive.testzip()
+        if invalid:
+            raise ValueError(f"Invalid ZIP entry: {invalid}")
+
+    destination = repo / f"{addon.name}-{version}.zip"
+    output = destination.open("xb")
+    try:
+        with output:
+            output.write(bundle.getbuffer())
+    except OSError:
+        destination.unlink()
+        raise
+    return destination
+
+
+if __name__ == "__main__":
+    try:
+        print(build_archive(Path(__file__).resolve().parent))
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

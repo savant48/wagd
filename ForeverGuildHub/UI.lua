@@ -10,9 +10,17 @@ local tier = {"fbbf24","38bdf8","cbd5e1"}
 local function color(value,hex) return "|cff"..hex..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
 
+local M={headerH=38,classicHeaderH=54,sidebarW=160,btnH=24,btnSmH=20,btnLgH=28,
+    inputH=24,subTabH=24,bottomTabH=28,roleW=36,roleH=15,iconMd=30,iconSm=22,
+    fontXs=9,fontSm=10,fontMd=11,fontLg=13}
+local round=function(n) return math.floor(n+.5) end
+local placements,raidLists
 local function place(frame,x,y,w,h)
-    frame:SetSize(w,h)
-    frame:SetPoint("TOPLEFT",x,-y)
+    frame:SetSize(round(w),round(h))
+    frame:SetPoint("TOPLEFT",round(x),-round(y))
+    if placements then
+        placements[#placements+1]={frame=frame,x=x,y=y,w=w,h=h}
+    end
     return frame
 end
 local function background(frame,r,g,b,a)
@@ -42,28 +50,54 @@ local function border(frame)
     end
     frame.edges=edges
 end
-local function style(frame,bg,edge)
+local function style(frame,bg,edge,role)
+    local native,transparent
+    if F.ThemeManager then bg,edge,native,transparent=F.ThemeManager.paint(frame,bg,edge,role) end
     if not frame.bg then frame.bg=background(frame,0,0,0) end
     fill(frame.bg,bg)
     if not frame.edges then border(frame) end
-    for _,t in ipairs(frame.edges) do fill(t,edge or bg) end
+    frame.bg:SetShown(not native and not transparent)
+    for _,t in ipairs(frame.edges) do
+        fill(t,edge or bg)
+        t:SetShown(not native and not transparent)
+    end
 end
 local function font(line,size,bold)
-    if size>10 then size=size-1 end
-    line:SetFont("Interface\\AddOns\\ForeverGuildHub\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    local manager=F.ThemeManager
+    local theme=manager and manager.theme or "modern"
+    if manager then manager.fonts[line]={size,bold} end
+    local path=theme=="classic" and (STANDARD_TEXT_FONT or GameFontNormal and GameFontNormal:GetFont())
+    line:SetFont(path or "Interface\\AddOns\\ForeverGuildHub\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    local shadow=theme=="modern" and 0 or 1
+    line:SetShadowColor(0,0,0,1)
+    line:SetShadowOffset(shadow,-shadow)
 end
 local function text(parent,x,y,w,h,label,fontName,align)
     local line = place(parent:CreateFontString(nil,"OVERLAY",fontName or "GameFontHighlight"),x,y,w,h)
     line:SetJustifyH(align or "LEFT")
     line:SetWordWrap(false)
-    font(line,fontName=="GameFontNormalLarge" and 15 or fontName=="GameFontHighlightSmall" and 11 or 12,fontName=="GameFontNormalLarge" or fontName=="GameFontNormal")
+    font(line,fontName=="GameFontNormalLarge" and M.fontLg or fontName=="GameFontHighlightSmall" and M.fontSm or M.fontMd,fontName=="GameFontNormalLarge" or fontName=="GameFontNormal")
     if fontName=="GameFontNormal" or fontName=="GameFontNormalLarge" then line:SetTextColor(rgb(gold)) end
     F.caption(line,label or "")
     return line
 end
-local function button(parent,x,y,w,h,label,action)
-    local b = place(CreateFrame("Button",nil,parent),x,y,w,h)
-    style(b,"161c2b","29324a")
+local function button(parent,x,y,w,h,label,action,noTemplate)
+    local b
+    if not noTemplate then
+        local ok,native=pcall(CreateFrame,"Button",nil,parent,"UIPanelButtonTemplate")
+        if ok and native.GetRegions then
+            b=native
+            b.skinTemplate={}
+            for _,r in ipairs({b:GetRegions()}) do
+                if r:IsObjectType("Texture") then table.insert(b.skinTemplate,r) end
+            end
+            if b.NineSlice then table.insert(b.skinTemplate,b.NineSlice) end
+            if #b.skinTemplate==0 then b.skinTemplate=nil end
+        elseif ok then b=native end
+    end
+    b=place(b or CreateFrame("Button",nil,parent),x,y,w,h)
+    b.skinButton=true
+    style(b,"161c2b","29324a",noTemplate and "item" or "btn_secondary")
     local hover = b:CreateTexture(nil,"HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(0.6,0.75,1,0.09)
@@ -80,7 +114,7 @@ local function button(parent,x,y,w,h,label,action)
     return b
 end
 local function active(b,on)
-    style(b,on and "262013" or "121722",on and "987632" or "252d42")
+    style(b,on and "262013" or "121722",on and "987632" or "252d42",b.skinRole=="item" and "item" or on and "btn_primary" or "btn_secondary")
     b.label:SetTextColor(rgb(on and gold or "cbd5e1"))
 end
 local function tooltip(b)
@@ -123,7 +157,7 @@ local function item(id)
     return link or name or color("Item #"..id,muted), texture or C_Item.GetItemIconByID(id) or 134400
 end
 local function icon(parent,x,y,size,action)
-    local b = button(parent,x,y,size,size,"",action)
+    local b = button(parent,x,y,size,size,"",action,true)
     b.tex = place(b:CreateTexture(nil,"ARTWORK"),1,1,size-2,size-2)
     b.tex:SetTexCoord(0.07,0.93,0.07,0.93)
     tipTarget(b)
@@ -146,20 +180,21 @@ end
 local function list(parent,x,y,w,h,count,setup,draw)
     local area = panel(parent,x,y,w,h)
     local step = math.floor((h-30)/count)
+    local visible=count
     local rows, data, offset = {}, {}, 0
     local footer = text(area,35,h-26,w-70,24,"","GameFontHighlightSmall","CENTER")
     local function paint()
-        offset = math.min(math.max(offset,0),math.max(0,#data-count))
+        offset = math.min(math.max(offset,0),math.max(0,#data-visible))
         for i,row in ipairs(rows) do
-            local entry = data[offset+i]
-            row:SetShown(entry ~= nil)
+            local entry = i<=visible and data[offset+i]
+            row:SetShown(entry and true or false)
             if entry then
                 row.entry = entry
                 draw(row,entry)
                 if row:IsMouseOver() and row.id then tooltip(row) end
             end
         end
-        footer:SetText(#data == 0 and "" or color(("%d - %d  /  %d"):format(offset+1,math.min(offset+count,#data),#data),muted))
+        footer:SetText(#data == 0 and "" or color(("%d - %d  /  %d"):format(offset+1,math.min(offset+visible,#data),#data),muted))
     end
     local function move(delta)
         GameTooltip:Hide()
@@ -173,24 +208,39 @@ local function list(parent,x,y,w,h,count,setup,draw)
         rows[i] = row
         setup(row,w,step-2)
     end
-    button(area,0,h-26,30,24,"<",function() move(-count) end)
-    button(area,w-30,h-26,30,24,">",function() move(count) end)
+    local prev=button(area,0,h-26,30,M.btnH,"<",function() move(-visible) end)
+    local nextPage=button(area,w-30,h-26,30,M.btnH,">",function() move(visible) end)
+    if raidLists then
+        raidLists[#raidLists+1]=function(ratio,delta)
+            local width=w*ratio
+            local height=h+delta
+            visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
+            area:SetHeight(height)
+            prev:ClearAllPoints()
+            place(prev,0,height-24,30,M.btnH)
+            nextPage:ClearAllPoints()
+            place(nextPage,width-30,height-24,30,M.btnH)
+            footer:ClearAllPoints()
+            place(footer,35,height-24,width-70,M.btnH)
+            paint()
+        end
+    end
     function area:update(entries,reset)
         data = entries
         if reset then offset = 0 end
         paint()
     end
     function area:reveal(i)
-        if i <= offset or i > offset+count then offset = i-1 end
+        if i <= offset or i > offset+visible then offset = i-1 end
     end
     return area
 end
 
-F.ui={style=style,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,style=style,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     item=item,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority}
 
 local function buildEditor()
-    dialog = panel(win,0,0,1198,666)
+    dialog = panel(win,0,0,F.hub.w,F.hub.h)
     dialog:SetFrameLevel(win:GetFrameLevel()+40)
     dialog:EnableMouse(true)
     dialog:EnableMouseWheel(true)
@@ -219,8 +269,8 @@ local function buildEditor()
         tiers[p] = button(box,18+(p-1)*148,108,142,36,"",function() choose(level) end)
     end
     local prompt = text(box,18,150,438,24,"","GameFontHighlightSmall")
-    for i=1,3 do
-        local b = button(box,18,176+(i-1)*32,438,29,"",function(self)
+    for i=1,6 do
+        local b = button(box,18+((i-1)%2)*222,176+math.floor((i-1)/2)*32,216,29,"",function(self)
             if replaceP then choose(replaceP,self.id) end
         end)
         tipTarget(b)
@@ -243,12 +293,12 @@ local function buildEditor()
         hand.label:SetText(F.labels[slot].."    /    "..T("Switch hand"))
         for p=1,3 do
             local used = #F.occupants(list,slot,p)
-            tiers[p].label:SetText(priority(p).."     "..used.."/"..F.capacity(slot))
+            tiers[p].label:SetText(priority(p).."     "..used.."/"..F.capacity(slot,p))
             active(tiers[p],p == replaceP or (not replaceP and w and w.p == p))
         end
         local ids = replaceP and F.conflicts(list,id,slot,replaceP) or {}
         if replaceP then
-            prompt:SetText(color(#ids > 1 and F.capacity(slot)==1 and
+            prompt:SetText(color(#ids==2 and replaceP==1 and F.kind(id)=="TWO" and
                 T("Both items will be removed. Click either to confirm.") or T("Click an item below to replace it."),gold))
         else
             prompt:SetText(color(T("Select a priority to add or move this item."),muted))
@@ -265,7 +315,7 @@ local function buildEditor()
     edit = function(itemID)
         id, replaceP = itemID, nil
         slot = F.me.wishlist[id] and F.me.wishlist[id].slot or F.slot(id)
-        dialog:SetSize(F.hub.width(),666)
+        dialog:SetSize(F.hub.w,F.hub.h)
         dialog.redraw()
         dialog:Show()
     end
@@ -294,45 +344,57 @@ local function indexNames()
     end
 end
 
-local function buildBrowser(page)
-    local previous, query, results = nil, "", {}
-    local sources, order = {}, {}
-    for _,raid in ipairs(F.raids) do
-        for _,boss in ipairs(raid.bosses) do
-            for _,id in ipairs(boss.items) do
-                if sources[id] then
-                    sources[id] = sources[id]..", "..boss.name
-                else
-                    sources[id] = raid.name.."  /  "..boss.name
-                    order[#order+1] = id
-                end
+-- Shared by the browser and CSV export. Keep bosses grouped by raid in catalog order.
+local sources,order={},{}
+for _,raid in ipairs(F.raids) do
+    for _,boss in ipairs(raid.bosses) do
+        for _,id in ipairs(boss.items) do
+            local source=sources[id]
+            if not source then
+                source={raids={},bosses={},labels={}}
+                sources[id]=source
+                order[#order+1]=id
             end
+            local i=#source.raids
+            if source.raids[i]~=raid.name then
+                i=i+1
+                source.raids[i]=raid.name
+                source.bosses[i]=boss.name
+            else
+                source.bosses[i]=source.bosses[i]..", "..boss.name
+            end
+            source.labels[i]=raid.name.."  /  "..source.bosses[i]
         end
     end
+end
+
+local function buildBrowser(page)
+    local previous, query, results = nil, "", {}
     local frame=panel(page,270,0,714,488)
     frame:SetFrameLevel(page:GetFrameLevel())
     style(frame,"121621","262e42")
     style(panel(page,0,44,258,444),"111520","232b3f")
-    local heading = text(page,284,24,233,24,"","GameFontNormal")
+    local heading = text(page,284,25,233,24,"","GameFontNormal")
     font(heading,13,true)
-    local count = text(page,284,5,233,18,"","GameFontHighlightSmall")
+    local count = text(page,520,27,450,20,"","GameFontHighlightSmall")
     local picker
-    local dropdown=button(page,0,0,258,34,"",function() picker:SetShown(not picker:IsShown()) end)
+    local dropdown=button(page,0,0,258,M.inputH,"",function() picker:SetShown(not picker:IsShown()) end)
     active(dropdown,true)
-    F.hub.symbol(dropdown,11,226,8,17,gold)
-    local field = panel(page,520,10,258,32)
+    F.hub.symbol(dropdown,11,226,4,16,gold)
+    local field = panel(page,520,0,258,M.inputH)
     style(field,"0d111a","2b354f")
-    F.hub.symbol(field,9,8,8,16,muted)
-    local search = place(CreateFrame("EditBox",nil,field),30,0,190,30)
+    F.hub.symbol(field,9,8,4,16,muted)
+    local search = place(CreateFrame("EditBox",nil,field),30,0,190,M.inputH)
     search:SetAutoFocus(false)
     font(search,12)
     search:SetMaxLetters(100)
-    local placeholder = text(field,30,0,190,30,color("Search all raids by name or ID",muted),"GameFontHighlightSmall")
+    local placeholder = text(field,30,0,190,M.inputH,color("Search all raids by name or ID",muted),"GameFontHighlightSmall")
     local function clear()
         search:SetText("")
         search:ClearFocus()
     end
-    local reset = button(field,218,2,28,26,"X",clear)
+    local reset = button(field,218,0,28,M.inputH,"X",clear,true)
+    style(reset,"0d111a",nil,"chromeless")
     search:SetScript("OnEscapePressed",clear)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
     search:SetScript("OnHide",function(self) self:ClearFocus() end)
@@ -350,7 +412,7 @@ local function buildBrowser(page)
         if query == "" then F.showLoot(selected.name,selected.items,id)
         elseif #results > 0 then F.showLoot("Search results",results,id) end
     end
-    local view = button(page,788,10,184,32,"View boss demand",function() demand() end)
+    local view = button(page,788,0,184,M.btnH,"View boss demand",function() demand() end)
     local empty = text(page,276,180,708,34,"","GameFontHighlight","CENTER")
     local nav = list(page,8,52,242,430,12,function(row,w,h)
         row.title=text(row,10,0,w-20,h)
@@ -366,28 +428,39 @@ local function buildBrowser(page)
         if not on then style(row,"111520") end
         row.title:SetText(color("•   "..boss.name,on and gold or muted))
     end)
-    picker=panel(page,0,36,258,8+34*#F.raids)
+    picker=panel(page,0,26,258,8+26*#F.raids)
     picker:SetFrameLevel(page:GetFrameLevel()+15)
     style(picker,"141926","796332")
+    local function choose(r)
+        raid,selected=r,r.bosses[1]
+        picker:Hide()
+        nav:update(r.bosses,true)
+        clear()
+        render()
+    end
     for i,r in ipairs(F.raids) do
-        button(picker,4,4+34*(i-1),250,32,r.name.." ("..r.size..")",function()
-            raid,selected=r,r.bosses[1]
-            picker:Hide()
-            nav:update(r.bosses,true)
-            clear()
-            render()
+        button(picker,4,4+26*(i-1),250,M.btnH,r.name.." ("..r.size..")",function() choose(r) end)
+    end
+    local native
+    if MenuUtil then
+        native=place(CreateFrame("DropdownButton",nil,page,"WowStyle1DropdownTemplate"),0,0,258,M.inputH)
+        native:SetupMenu(function(_,root)
+            for _,r in ipairs(F.raids) do
+                root:CreateRadio(r.name.." ("..r.size..")",function() return raid==r end,function() choose(r) end)
+            end
         end)
+        native:Hide()
     end
     picker:Hide()
     page:SetScript("OnHide",function() picker:Hide() end)
     local items = list(page,282,56,690,426,8,function(row,w,h)
-        row.pic = place(row:CreateTexture(nil,"ARTWORK"),7,6,35,35)
+        row.pic = place(row:CreateTexture(nil,"ARTWORK"),7,7,M.iconMd,M.iconMd)
         row.pic:SetTexCoord(.07,.93,.07,.93)
-        row.title = text(row,53,2,455,21)
+        row.title = text(row,48,2,420,21)
         font(row.title,12,true)
-        row.source = text(row,53,22,586,20,"","GameFontHighlightSmall")
-        row.slot = text(row,513,3,138,20,"","GameFontHighlightSmall","RIGHT")
-        F.hub.symbol(row,11,662,15,16,muted)
+        row.source = text(row,48,22,586,20,"","GameFontHighlightSmall")
+        row.slot = text(row,477,3,111,20,"","GameFontHighlightSmall","RIGHT")
+        row.priority=text(row,597,2,85,21,"","GameFontNormal","CENTER")
         tipTarget(row)
         row:SetScript("OnClick",function(self)
             search:ClearFocus()
@@ -400,15 +473,25 @@ local function buildBrowser(page)
         row.pic:SetTexture(texture)
         row.title:SetText(link)
         local stats=info and info[3] or ""
-        row.source:SetText(query~="" and color(sources[id],muted) or color(stats~="" and stats or "#"..id,"52dbaa"))
+        row.source:SetText(query~="" and color(table.concat(sources[id].labels,"; "),muted) or color(stats~="" and stats or "#"..id,"52dbaa"))
         local slot = F.labels[wish and wish.slot or F.slot(id)]
         if F.kind(id)=="TWO" then slot="Two-hand" end
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
         row.slot:SetText(color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted))
+        row.priority:SetText(wish and priority(wish.p)..(wish.slot=="WEAPON_OFF" and " OH" or "") or "")
         style(row,wish and "1c1a16" or "0e121b",wish and "776135" or "20283b")
     end)
     page.render = function()
+        local classic=native and F.ThemeManager.theme=="classic"
+        dropdown:SetShown(not classic)
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
+        if native then
+            native:SetShown(classic and true or false)
+            if classic then
+                picker:Hide()
+                if native.OverrideText then native:OverrideText(dropdown.label:GetText()) end
+            end
+        end
         local searching = query ~= ""
         local pending = false
         results = selected.items
@@ -435,68 +518,156 @@ local function buildBrowser(page)
 end
 
 
+local function csvField(value)
+    if value:find('[,"\r\n]') then return '"'..value:gsub('"','""')..'"' end
+    return value
+end
+
+function F.wishlistCSV(name,wishlist)
+    -- Iterate actual wishes once; two-handers also appear in the off-hand column.
+    local ids={}
+    for id in pairs(wishlist) do ids[#ids+1]=id end
+    table.sort(ids,function(a,b)
+        local x,y=wishlist[a],wishlist[b]
+        if x.p~=y.p then return x.p<y.p end
+        if x.slot~=y.slot then return x.slot<y.slot end
+        return a<b
+    end)
+    local rows={"Character,Priority,Slot,ItemID,ItemName,Raid,Boss"}
+    for _,id in ipairs(ids) do
+        local w=wishlist[id]
+        local entry=F.englishItems[id]
+        local title=entry and entry[1] or english(id,C_Item.GetItemInfo(id)) or "Item #"..id
+        local source=sources[id]
+        local raids=source and table.concat(source.raids,"; ") or ""
+        local bosses=source and table.concat(source.bosses,"; ") or ""
+        rows[#rows+1]=table.concat({csvField(name),"P"..w.p,csvField(F.labels[w.slot] or w.slot),
+            id,csvField(title),csvField(raids),csvField(bosses)},",")
+    end
+    return table.concat(rows,"\n"),#ids
+end
+
+local function exportWishlist()
+    local record=(test or F).db[viewed]
+    if not record then return end
+    local csv,count=F.wishlistCSV(viewed,record.wishlist)
+    local H=F.hub
+    local s=H.modal(740,450,T("Export Wish List").."   •   "..viewed)
+    s:label(18,43,700,24,"CSV    /    "..count.." "..T("wishes"),muted)
+    s:box(18,74,704,306,"0d111a","2b354f")
+    local list=s:scroll("wishlistCSV",29,84,685,286)
+    local box=list.editor
+    if not box then
+        box=CreateFrame("EditBox",nil,list.frame)
+        list.editor=box
+        box:SetPoint("TOPLEFT",0,0)
+        box:SetWidth(list.w)
+        box:SetMultiLine(true)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(0)
+        font(box,13)
+        box:SetTextColor(rgb("e2e8f0"))
+        box:SetScript("OnEscapePressed",H.close)
+        box:SetScript("OnHide",function(self) self:ClearFocus() end)
+        box:SetScript("OnSizeChanged",function(_,_,height) list:finish(height+6) end)
+        box:SetScript("OnTextChanged",function(self,user)
+            if user then self:SetText(self.csv) self:HighlightText() end
+        end)
+    end
+    local function selectAll()
+        box:SetFocus()
+        box:SetCursorPosition(0)
+        box:HighlightText()
+        list:scrollTo(0)
+    end
+    box.csv=csv
+    box:SetText(csv)
+    list:finish(box:GetHeight()+6,0)
+    s:label(18,394,384,36,T("Press Ctrl+C to copy"),muted)
+    s:button(418,394,148,36,T("Select all"),selectAll,"soft")
+    s:button(574,394,148,36,T("Done"),H.close,"primary")
+    selectAll()
+end
+
 local function buildCharacter(page)
-    local columns = {
-        {"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST"},
-        {"HANDS","WAIST","LEGS","FEET","FINGER","TRINKET"},
+    local slots={
+        "HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","WEAPON_MAIN","WEAPON_OFF",
+        "HANDS","WAIST","LEGS","FEET","FINGER","TRINKET","RANGED","OTHER",
     }
-    local cards = {}
-    local center = panel(page,391,0,202,398)
-    style(center,"10141f","273047")
-    local title = text(center,3,8,196,24,"","GameFontNormal","CENTER")
-    local stats = text(center,3,33,196,22,"","GameFontHighlightSmall","CENTER")
-    local model = place(CreateFrame("PlayerModel",nil,center),0,60,202,264)
-    local back = button(center,10,360,182,30,"My character",function()
+    local cards={}
+    local center=panel(page,0,0,1,1)
+    style(center,"10141f","273047","panel")
+    local model=place(CreateFrame("PlayerModel",nil,center),0,24,124,250)
+    local rotate={}
+    for i,delta in ipairs({-1,1}) do
+        rotate[i]=button(center,i==1 and 4 or 96,275,24,M.btnH,i==1 and "<" or ">",function()
+            if model.SetFacing then model:SetFacing(model:GetFacing()+delta*.4) end
+        end,true)
+    end
+    local title=text(page,0,0,310,M.btnH,"","GameFontNormal")
+    local stats=text(page,315,0,210,M.btnH,"","GameFontHighlightSmall")
+    local totals=text(page,540,0,160,M.btnH,"",nil,"CENTER")
+    local back=button(page,744,0,240,M.btnH,"My character",function()
         if test then selectTab(3) else F.showCharacter(F.name) end
     end)
     local function change(b,mouse)
         if not b.id then return end
-        if mouse == "RightButton" and not test and viewed == F.name then edit(b.id)
+        if mouse=="RightButton" and not test and viewed==F.name then edit(b.id)
         elseif IsShiftKeyDown() then F.showLoot("Selected item",{b.id},b.id) end
     end
-    for col, slots in ipairs(columns) do
-        local x = col == 1 and 0 or 602
-        text(page,x+8,0,84,26,color("SLOT",muted),"GameFontHighlightSmall")
-        text(page,x+89,0,64,26,color("WORN",muted),"GameFontHighlightSmall")
-        for p=1,3 do text(page,x+155+(p-1)*75,0,74,26,priority(p),nil,"CENTER") end
-        for i, slot in ipairs(slots) do
-            local card = panel(page,x,29+(i-1)*62,382,59)
-            cards[slot] = card
-            style(card,"121621","262e42")
-            text(card,8,0,78,59,F.labels[slot],"GameFontHighlightSmall")
-            card.gear, card.wishes = {}, {}
-            for j=1,#F.slots[slot] do
-                card.gear[j] = icon(card,85+(j-1)*32,14,30)
-            end
-            for p=1,3 do
-                local base = 155+(p-1)*75
-                local multi = F.capacity(slot) == 3
-                card.wishes[p] = {}
-                for j=1,F.capacity(slot) do
-                    local px = multi and base+1+(j-1)*24 or base+21
-                    card.wishes[p][j] = icon(card,px,multi and 17 or 13,multi and 24 or 32,change)
-                end
-            end
-        end
-    end
-    for i,slot in ipairs({"WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}) do
-        local card=panel(page,(i-1)*248,409,240,77)
+    local geometry=placements
+    placements=nil
+    local viewport=CreateFrame("ScrollFrame",nil,page)
+    local grid=panel(viewport,0,0,1,360)
+    viewport:SetScrollChild(grid)
+    viewport:EnableMouseWheel(true)
+    local limit,offset=0,0
+    viewport:SetScript("OnMouseWheel",function(_,delta)
+        offset=math.max(0,math.min(limit,offset-delta*45))
+        viewport:SetVerticalScroll(offset)
+    end)
+    for _,slot in ipairs(slots) do
+        local card=panel(grid,0,0,1,1)
         cards[slot]=card
-        style(card,"121621","262e42")
-        text(card,10,3,117,24,F.labels[slot],"GameFontNormal")
+        style(card,"121621","262e42","card")
+        text(card,5,0,125,13,F.labels[slot],"GameFontHighlightSmall")
         card.gear,card.wishes={},{}
-        if #F.slots[slot]>0 then card.gear[1]=icon(card,12,33,34) end
-        for p=1,3 do
-            local x=86+(p-1)*49
-            text(card,x,4,34,23,priority(p),"GameFontHighlightSmall","CENTER")
-            card.wishes[p]={icon(card,x,33,34,change)}
+        for j=1,#F.slots[slot] do
+            card.gear[j]=icon(card,5+(j-1)*32,13,M.iconMd)
+        end
+        local x=math.max(41,9+#card.gear*32)
+        card.empty=text(card,x,14,25,24,"")
+        for j=1,6 do
+            local chip=icon(card,x+(j-1)*32,13,M.iconMd,change)
+            chip.mark=text(chip,0,0,M.iconMd,13,"",nil,"RIGHT")
+            card.wishes[j]=chip
         end
     end
-    local totals=text(center,5,328,192,28,"",nil,"CENTER")
+    placements=geometry
+    function page.resize(w,h)
+        local height=h-130
+        viewport:ClearAllPoints()
+        place(viewport,0,28,w,height)
+        grid:SetWidth(w)
+        limit=math.max(0,360-height)
+        offset=math.min(offset,limit)
+        viewport:SetVerticalScroll(offset)
+        local showModel=w>=840
+        local gap=showModel and 140 or 8
+        local width=math.floor((w-gap)/2)
+        center:ClearAllPoints()
+        place(center,width+8,31,124,352)
+        center:SetShown(showModel)
+        for i,slot in ipairs(slots) do
+            local card=cards[slot]
+            card:ClearAllPoints()
+            place(card,i<=8 and 0 or width+gap,((i-1)%8)*45,width,44)
+        end
+    end
     local currentUnit
     page.render = function()
         local state = test or F
-        local record = state.db[viewed]
+        local record = state.db[viewed] or F.me
         local count = 0
         local sums={0,0,0}
         for _,wish in pairs(record.wishlist) do count=count+1 sums[wish.p]=sums[wish.p]+1 end
@@ -507,14 +678,33 @@ local function buildCharacter(page)
         back.label:SetText(test and T("Back to loot") or T("My character"))
         local unit = state.roster[viewed] and state.roster[viewed].unit
         model:SetShown(unit ~= nil)
+        for _,arrow in ipairs(rotate) do arrow:SetShown(unit and F.ThemeManager.theme~="modern") end
         if unit and unit ~= currentUnit then model:SetUnit(unit) end
         currentUnit = unit
         for slot,card in pairs(cards) do
-            for j,b in ipairs(card.gear) do setIcon(b,record.equip[F.slots[slot][j]]) end
-            for p=1,3 do
-                local ids = F.occupants(record.wishlist,slot,p)
-                for j,b in ipairs(card.wishes[p]) do setIcon(b,ids[j]) end
+            for j,b in ipairs(card.gear) do
+                local index=F.slots[slot][j]
+                setIcon(b,record.equip[index])
+                if not test and viewed==F.name and GetInventoryItemTexture then
+                    local tex=GetInventoryItemTexture("player",index)
+                    if not tex and GetInventorySlotInfo then
+                        local keys={"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands","Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged","Tabard"}
+                        tex=select(2,GetInventorySlotInfo(keys[index].."Slot"))
+                    end
+                    if tex then b.tex:SetTexture(tex) b.tex:Show() b.label:SetText("") end
+                end
             end
+            local count=0
+            for p=1,3 do
+                for _,id in ipairs(F.occupants(record.wishlist,slot,p)) do
+                    count=count+1
+                    local chip=card.wishes[count]
+                    setIcon(chip,id)
+                    chip.mark:SetText(priority(p))
+                end
+            end
+            for j,chip in ipairs(card.wishes) do chip:SetShown(j<=count) end
+            card.empty:SetText(count==0 and "—" or "")
         end
     end
     page:SetScript("OnShow",function() currentUnit = nil end)
@@ -556,7 +746,7 @@ local function buildLoot(page)
     local candidates = list(page,304,66,680,422,9,function(row,w,h)
         row.name = text(row,12,0,190,h)
         row.p = text(row,220,0,68,h)
-        row.gear = {icon(row,296,4,33),icon(row,334,4,33)}
+        row.gear = {icon(row,296,7,M.iconSm),icon(row,334,7,M.iconSm)}
         row.stamp = text(row,442,0,231,h,"","GameFontHighlightSmall")
         row:SetScript("OnClick",function(self) F.showCharacter(self.entry.name) end)
     end,function(row,entry)
@@ -617,7 +807,8 @@ local function buildSets(page)
         local key, index = slot, i
         local x = 196+(i-1)*131
         local b = button(mine,x,34,124,26,"",function() if not test then F.toggleBank(key) end end)
-        b.state = text(mine,x,3,124,29,"","GameFontHighlightSmall","CENTER")
+        b.item=icon(mine,x,6,M.iconSm)
+        b.state = text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER")
         bank[i] = b
         headers[i] = button(page,358+(i-1)*84,119,81,27,F.labels[slot],function()
             if filterSlot == index then filterSlot = nil else filterSlot = index end
@@ -651,6 +842,9 @@ local function buildSets(page)
             local cell = button(row,358+(i-1)*84,1,81,h-2,"",function(self)
                 if self.token then F.showLoot("Tier 1 token",{self.token},self.token) end
             end)
+            cell.tex=place(cell:CreateTexture(nil,"ARTWORK"),3,7,M.iconSm,M.iconSm)
+            cell.label:ClearAllPoints()
+            place(cell.label,24,0,55,h-2)
             tipTarget(cell)
             row.cells[i] = cell
         end
@@ -667,6 +861,11 @@ local function buildSets(page)
             local b = row.cells[i]
             b.token = cell.token
             b.id = cell.id or (not cell.source and cell.token)
+            if b.id then
+                local _,texture=item(b.id)
+                b.tex:SetTexture(texture)
+            end
+            b.tex:SetShown(b.id~=nil)
             b.label:SetText(tierLabel(cell,entry.known))
             active(b,i == filterSlot)
         end
@@ -680,6 +879,7 @@ local function buildSets(page)
             local marked = state.bank[slot]
             local b = bank[i]
             b:SetEnabled(not test)
+            setIcon(b.item,own.cells[i].id or own.cells[i].token)
             b.state:SetText(F.labels[slot].."   "..tierLabel(own.cells[i],own.known))
             b.label:SetText(marked and color(T("[x] Bank"),"d5aaff") or T("[ ] Bank"))
             active(b,marked)
@@ -719,9 +919,11 @@ render = function()
     local hint = tab == 2 and viewed ~= F.name and T("Viewing a shared wishlist. Shift-click an item to see demand.") or hints[tab]
     status:SetText(color(T(hint),muted))
     local locked=F.locked()
+    win.sync:SetShown(not F.guild.live or test~=nil)
     win.sync:SetText(locked and color(F.me.pendingSync and T("Paused  /  pending") or T("Chat only"),gold)
         or color(F.me.pendingSync and T("Sync pending") or T("Sync enabled"),"77e2cf"))
-    win.share:SetShown(not test and locked)
+    win.share:SetShown(not test and (F.guild.live and IsInGuild() and not locked or not F.guild.live and locked))
+    win.export:SetShown(tab==2 and (test or F).db[viewed]~=nil)
     win.closeTest:SetShown(test~=nil)
     tabs[2].label:SetText(T(test and "Test Character" or "My Character"))
     if test then
@@ -743,7 +945,7 @@ end
 
 local function build()
     win = CreateFrame("Frame","ForeverGuildHubWindow",UIParent)
-    win:SetSize(F.hub.width(),666)
+    win:SetSize(F.hub.width(),580)
     win:SetPoint("CENTER")
     win:SetFrameStrata("DIALOG")
     win:SetClampedToScreen(true)
@@ -755,41 +957,63 @@ local function build()
     win:Hide()
     table.insert(UISpecialFrames,"ForeverGuildHubWindow")
     local area=F.hub.build(win)
+    local geometry,lists={},{}
+    placements,raidLists=geometry,lists
     tabs,pages={},{}
     local labels={"Raid Browser","My Character","Demand","Set Priority"}
     local widths={128,120,96,136}
     local x=0
     for _,index in ipairs({1,2,4,3}) do
-        tabs[index]=button(area,x,0,widths[index],30,labels[index],function()
+        tabs[index]=button(area,x,0,widths[index],M.subTabH,labels[index],function()
             if test and index==1 then return end
             if index==2 then viewed=(test or F).name end
             selectTab(index)
         end)
         x=x+widths[index]+6
     end
-    win.closeTest=button(area,804,0,180,30,"Close preview",function() F.closeTestView() end)
-    win.share=button(area,780,0,204,30,"Share in Chat",function()
-        if F.locked() then F.share() else render() end
+    win.closeTest=button(area,804,0,180,M.btnH,"Close preview",function() F.closeTestView() end)
+    win.share=button(area,780,0,204,M.btnH,"Share in Chat",function()
+        if F.guild.live ~= F.locked() then F.share() else render() end
     end)
     style(win.share,"1a2133","806831")
     F.hub.symbol(win.share,10,12,7,18,gold)
     win.share.label:SetTextColor(rgb(gold))
     win.share.label:ClearAllPoints()
-    place(win.share.label,27,0,166,30)
-    style(panel(area,0,41,984,1),"252d42")
+    place(win.share.label,27,0,166,M.btnH)
+    style(panel(area,0,29,984,1),"252d42")
     for i=1,4 do
-        pages[i]=panel(area,0,54,984,488)
+        pages[i]=panel(area,0,37,984,488)
         pages[i]:Hide()
     end
-    status=text(area,0,542,984,23,"","GameFontHighlightSmall")
-    win.sync=text(area,0,564,350,27,"","GameFontHighlightSmall")
-    button(area,492,565,150,26,"Loot settings",function() F.Loot.settings() end)
-    button(area,650,565,184,26,"Raid Loot",function() F.Loot.open() end)
-    win.devButton=button(area,842,565,142,26,"Dev",function() F.toggleDeveloper() end)
+    status=text(area,0,542,984,20,"","GameFontHighlightSmall")
+    win.sync=text(area,0,564,230,M.btnH,"","GameFontHighlightSmall")
+    win.export=button(area,242,564,195,M.btnH,"Export Wish List",exportWishlist)
+    button(area,448,564,172,M.btnH,"Loot settings",function() F.Loot.settings() end)
+    button(area,631,564,198,M.btnH,"Raid Loot",function() F.Loot.open() end)
+    win.devButton=button(area,840,564,144,M.btnH,"Dev",function() F.toggleDeveloper() end)
     buildBrowser(pages[1])
     buildCharacter(pages[2])
     buildLoot(pages[3])
     buildSets(pages[4])
+    placements,raidLists=nil,nil
+    function F.resizeRaids(w,h)
+        local ratio=w/984
+        for _,g in ipairs(geometry) do
+            local f=g.frame
+            local parent=f:GetParent()
+            local childRatio=parent.raidFixedWidth and 1 or ratio
+            f.raidFixedWidth=g.w==g.h and g.w<=44 or parent.raidFixedWidth
+            local width=f.raidFixedWidth and g.w or g.w*childRatio
+            local y=g.y>=542 and parent==area and g.y+h-590 or g.y
+            local height=parent==area and g.h==488 and h-102 or g.h
+            f:ClearAllPoints()
+            place(f,g.x*childRatio,y,width,height)
+
+        end
+        for _,layout in ipairs(lists) do layout(ratio,h-590) end
+        if pages[2].resize then pages[2].resize(w,h) end
+        if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
+    end
     buildEditor()
     win:SetScript("OnHide",function()
         F.hub.close()
@@ -822,8 +1046,11 @@ function F.fitMain()
     if not win then return end
     local left=F.developerWidth()
     if left>0 and not original then original={win:GetPoint(1)} end
-    local fit=math.min((UIParent:GetWidth()-left-20)/F.hub.width(),(UIParent:GetHeight()-20)/666)
-    local scale=math.max(.25,math.min(.91,fit*.96))
+    local h=F.hub
+    local extraBottom=F.ThemeManager.theme~="modern" and 32 or 0
+    local userScale=(F.guild.settings.uiScale or 85)/100
+    local fit=math.min((UIParent:GetWidth()-left-20)/h.w,(UIParent:GetHeight()-20)/(h.h+extraBottom))
+    local scale=math.max(.5,math.min(userScale,fit))
     win:SetScale(scale)
     if left>0 then
         win:ClearAllPoints()
@@ -900,7 +1127,7 @@ function F.createMinimapButton()
     base:SetSize(25,25)
     base:SetPoint("CENTER")
     b.icon = b:CreateTexture(nil,"ARTWORK")
-    b.icon:SetTexture("Interface\\Icons\\INV_Crown_01")
+    b.icon:SetTexture("Interface\\AddOns\\ForeverGuildHub\\Media\\Icon")
     b.icon:SetSize(20,20)
     b.icon:SetPoint("CENTER")
     local rim = b:CreateTexture(nil,"OVERLAY")

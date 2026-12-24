@@ -35,6 +35,9 @@ function methods:SetText(t)
     self.value=t
     if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
 end
+function methods:SetMultiLine(value) self.multiline=value end
+function methods:SetCursorPosition(value) self.cursor=value end
+function methods:HighlightText() self.highlighted=self:GetText() end
 methods.SetAutoFocus,methods.SetFontObject,methods.SetMaxLetters=noop,noop,noop
 methods.ClearFocus,methods.SetHeight,methods.SetEnabled=noop,noop,noop
 methods.SetHighlightTexture,methods.AddLine,methods.ClearAllPoints=noop,noop,noop
@@ -271,10 +274,34 @@ itemClick(279493,"LeftButton")
 assert(not F.me.wishlist[279493])
 click("P1|r     ")
 assert(F.me.wishlist[279493].p==1)
+assert(not ForeverGuildHubWindow.export:visible())
 click("My Character")
+do
+    local before=F.pack(F.me)
+    click("Export Wish List")
+    local editor=F.hub.dialog.scrolls.wishlistCSV.editor
+    local header="Character,Priority,Slot,ItemID,ItemName,Raid,Boss"
+    assert(editor:visible() and editor.multiline and editor.highlighted==editor:GetText())
+    assert(editor.highlighted==header.."\n"..F.name..",P1,Hands,279493,Chillhowl's Dominion,Barrow Deeps,Chillhowl")
+    editor.highlighted=nil
+    click("Select all")
+    assert(editor.highlighted==editor:GetText() and F.pack(F.me)==before)
+    editor.scripts.OnEscapePressed(editor)
+    assert(not editor:visible())
+    local old=F.englishItems[279493]
+    F.englishItems[279493]={'A, "B"'}
+    local text,count=F.wishlistCSV("Summer Rain",{[279493]={p=3,slot="HANDS"},[21108]={p=1,slot="OTHER"}})
+    F.englishItems[279493]=old
+    local multi,n=F.wishlistCSV(F.name,{[266436]={slot="OTHER",p=2}})
+    assert(n==1 and multi:find(',Hyjal Summit,"Sylvestris Dusksong, Elder Minderel, Anara Chillwind"',1,true))
+    assert(count==2 and text==header..'\nSummer Rain,P1,Other,21108,Draconic for Dummies,Onyxia\'s Lair,Onyxia\nSummer Rain,P3,Hands,279493,"A, ""B""",Barrow Deeps,Chillhowl')
+end
 itemClick(279493,"RightButton")
 click("Clear")
 assert(not F.me.wishlist[279493])
+click("Export Wish List")
+assert(F.hub.dialog.scrolls.wishlistCSV.editor.highlighted=="Character,Priority,Slot,ItemID,ItemName,Raid,Boss")
+click("Done")
 local a,b=unpack(F.hints.HEAD)
 assert(F.assign(a,"HEAD",1))
 assert(not F.assign(b,"HEAD",1) and F.me.wishlist[a])
@@ -290,11 +317,12 @@ assert(not F.me.wishlist[one] and not F.me.wishlist[other])
 assert(not F.assign(other,"WEAPON_OFF",1))
 for _,slot in ipairs({"FINGER","TRINKET"}) do
     local ii=F.hints[slot]
-    for i=1,3 do assert(F.assign(ii[i],slot,1)) end
+    for i=1,2 do assert(F.assign(ii[i],slot,1)) end
+    assert(not F.assign(ii[3],slot,1))
     assert(not F.assign(ii[4],slot,1))
     assert(F.assign(ii[4],slot,1,ii[2]) and not F.me.wishlist[ii[2]])
     assert(F.assign(ii[4],slot,3))
-    assert(#F.occupants(F.me.wishlist,slot,1)==2)
+    assert(#F.occupants(F.me.wishlist,slot,1)==1)
 end
 print("UI selection, capacities and conflicts OK")
 F.me.wishlist={}
@@ -307,7 +335,15 @@ for slot in pairs(F.slots) do
     end
 end
 local payload=F.pack(F.me)
-assert(#payload==205)
+assert(#payload==193)
+click("Export Wish List")
+do
+    local csv=F.hub.dialog.scrolls.wishlistCSV.editor.highlighted
+    local _,n=csv:gsub("\n","")
+    assert(n==54 and #csv>1024)
+    assert(F.pack(F.me)==payload)
+end
+click("Done")
 locked=true
 sent={}
 advance(4)
@@ -318,7 +354,7 @@ local preview="[FWL: Wishlist + gear + Tier 1]"
 assert(ChatFrame1EditBox.chatType=="RAID" and ChatFrame1EditBox.value==preview)
 ChatFrame1EditBox:OnPreSendText()
 assert(ChatFrame1EditBox.chatType=="RAID" and ChatFrame1EditBox.value=="!FWL:"..payload.."100200")
-assert(#ChatFrame1EditBox.value==216)
+assert(#ChatFrame1EditBox.value==204)
 local raidCheck=IsInRaid
 IsInRaid=function() return false end
 chatBox=widget()
@@ -382,6 +418,9 @@ assert(F.pack(F.db[names.raid2])==payload)
 assert(F.db[names.raid2].tier=="100200")
 linkHandler(nil,link:match("|H(.-)|h"))
 assert(ForeverGuildHubWindow:IsShown())
+click("Export Wish List")
+assert(F.hub.dialog.scrolls.wishlistCSV.editor.highlighted:find("\nSummer Rain,P1,",1,true))
+click("Done")
 filter(nil,nil,"!FWL:"..payload:sub(1,-2),names.raid3)
 assert(not F.db[names.raid3])
 locked=false
@@ -411,7 +450,7 @@ assert(#sent==3 and sent[3][1]:match("^S:"))
 for i=3,1,-1 do F.receive("FWL1",sent[i][1],"WHISPER",names.raid3) end
 assert(F.pack(F.db[names.raid3])==payload)
 assert(F.db[names.raid3].tier=="100200")
-print("60 wishes + 19 slots, chat, lockdown, retry, GET and reordered chunks OK")
+print("54 wishes + 19 slots, chat, lockdown, retry, GET and reordered chunks OK")
 local ring=F.hints.FINGER[1]
 F.db[names.raid3].wishlist[ring].p=2
 F.me.wishlist[ring].p=3
@@ -1207,7 +1246,7 @@ local function testGuildHub()
     assert(panes.roster.limit>0 and panes.guild.limit>0)
     local badges=0
     for _,l in ipairs(panes.roster.pool.label) do
-        if l:visible() and l.width==37 and l.height==16 then badges=badges+1 end
+        if l:visible() and l.width==36 and l.height==15 then badges=badges+1 end
     end
     assert(badges>12)
     for _,i in ipairs({2,3,4,5,1}) do
@@ -1407,19 +1446,19 @@ local function testGuildHub()
     assert(day.offset>day.h)
     local offset=day.offset
     drag(H.handles.split,-70,0)
-    assert(H.chatW==338 and H.win.width==1466 and day.offset==offset)
+    assert(H.chatW==306 and H.win.width==1180 and day.offset==offset)
     drag(H.handles.split,70,0)
     drag(H.handles.right,-80,0)
-    assert(H.win.width==1386 and H.win.height==666)
+    assert(H.win.width==1100 and H.win.height==580)
     drag(H.handles.bottom,0,-50)
-    assert(H.win.height==616)
+    assert(H.win.height==530)
     drag(H.handles.corner,-500,-500)
-    assert(H.win.width==1160 and H.win.height==510 and H.chatW==200)
-    assert(H.body.w>=984 and H.body.h>=434 and day.offset<=day.limit)
-    assert(ForeverGuildHubDB.layout.width==1160 and ForeverGuildHubDB.layout.chat==200)
-    drag(H.handles.corner,306,156)
-    drag(H.handles.split,-68,0)
-    assert(H.w==1466 and H.h==666 and H.chatW==268)
+    assert(H.win.width==980 and H.win.height==500 and H.chatW==220)
+    assert(H.body.w==580 and H.body.h==446 and day.offset<=day.limit)
+    assert(ForeverGuildHubDB.layout.width==980 and ForeverGuildHubDB.layout.chat==220)
+    drag(H.handles.corner,200,80)
+    drag(H.handles.split,-16,0)
+    assert(H.w==1180 and H.h==580 and H.chatW==236)
     click("›")
     assert(visible("Січень 2027") and visible("2026-12-24"))
     for i,b in ipairs(H.body.pool.box) do
@@ -1431,7 +1470,7 @@ local function testGuildHub()
     advance(1)
     assert(visible("Актуально") and visible("Enchant Weapon - Spell Power") and panes.players.limit>0)
     local function testWhisper()
-        assert(H.dock.frame:GetScale()==.8 and not visible("Шепіт"))
+        assert(H.dock.frame:GetScale()==1 and not visible("Шепіт"))
         local function plain(s) return (s:gsub("|cff%x%x%x%x%x%x",""):gsub("|r","")) end
         assert(plain(H.dock.pool.label[3].value):find("[19:42] Persetron Ironward: О 20:30",1,true))
         assert(plain(H.dock.pool.button[1].label.value):find("[19:45] Vaelen Sunstrider: [Оновлено вішліст]",1,true))
@@ -1512,8 +1551,8 @@ local function testGuildHub()
     click("Банк")
     assert(visible("Хімія & Рейд") and visible("15/98"))
     local slots=0
-    for _,w in ipairs(H.body.pool.button) do
-        if w:visible() and w.width==w.height and w.width>30 then
+    for _,w in ipairs(H.body.pool.item) do
+        if w:visible() and w.width==w.height and w.width==F.ui.M.iconMd then
             slots=slots+1
             if slots==1 then w.scripts.OnEnter(w) end
         end
@@ -1548,7 +1587,7 @@ local function testGuildHub()
     assert(F.ui.item(279493):find("Chillhowl's Dominion",1,true))
     GetLocale=nil
     H.chat=false H.draw()
-    assert(not H.dock.frame:visible() and H.win.width==H.w and H.body.w==1252 and not H.handles.split:visible())
+    assert(not H.dock.frame:visible() and H.win.width==H.w and H.body.w==1000 and not H.handles.split:visible())
     print("Guild Hub: raid date picker, event loot, late sync, attendance, scrolling, native whisper, guild chat, professions, bank, resize and isolation OK")
 end
 testGuildHub()

@@ -485,6 +485,7 @@ function L.received(name,id)
         if v.id==id and v.winner==name and now()-v.awarded<=2 and not (L.pending and L.pending.drop==d) then return end
     end
     award(d,name)
+    F.guild.finish(b,false)
 end
 
 -- Raid wire protocol. Only the leader can publish a batch or roll results.
@@ -689,6 +690,7 @@ function L.simulate(s,simulation)
 end
 local function update()
     L.resolve(false)
+    if L.run and L.run.awaitingID and L.run.lockID then F.guild.recordRun(L.run) end
     F.refresh()
 end
 local rolls={}

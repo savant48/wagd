@@ -4,6 +4,15 @@
 
 Назви функцій у таблицях можна шукати через `rg -n -F 'назва' ForeverGuildHub`. Стовпець UI веде до [UI.lua](../ForeverGuildHub/UI.lua). У кожної вкладки своя `page.render` усередині відповідного конструктора.
 
+## Гільдійні модулі 0.8.0
+
+| Функція | Точка входу |
+| --- | --- |
+| Синхронізація, черги, права | [Sync.lua](../ForeverGuildHub/Sync.lua) → `G.sync`, `G.receive`, `G.put`, `G.scan`, `allowed` |
+| Склад, ролі, RSVP, архів рейду | [Live.lua](../ForeverGuildHub/Live.lua) → `G.view`, `G.manage`, `G.rsvp`, `G.finish`, `G.recordRun` |
+| Теми | [Theme.lua](../ForeverGuildHub/Theme.lua) → `F.ThemeManager:ApplyTheme` |
+| Рецепти та вкладки банку | [Collection.lua](../ForeverGuildHub/Collection.lua) → `G.trades`, `G.shareJobs`, `G.bankView` |
+
 ## Головне вікно
 
 | Екран | Точка входу |
@@ -21,6 +30,8 @@
 [Samples.lua](../ForeverGuildHub/Samples.lua) містить приклади для перегляду макета. Перевірки ізоляції демонстраційних даних і локалізації є в `testGuildHub` у [smoke.lua](../tests/smoke.lua).
 
 ## Рейди та вішліст
+
+My Character → Export Wish List відкриває CSV поточного переглянутого персонажа. У [UI.lua](../ForeverGuildHub/UI.lua) функція F.wishlistCSV формує рядки за пріоритетом, слотом та ID. Функція exportWishlist виділяє текст для Ctrl+C. Кожен предмет потрапляє в експорт один раз. Колонки Raid і Boss містять джерела з каталогу. У межах рейду боси розділені комами, між рейдами використовується крапка з комою.
 
 | Що бачить гравець | UI | Логіка та дані |
 | --- | --- | --- |

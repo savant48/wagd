@@ -1,5 +1,6 @@
 local _, F = ...
 local U,T,S = F.ui,F.T,F.samples
+local M=U.M
 local H = {section=1, chat=true, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
 F.hub=H
 local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
@@ -39,6 +40,9 @@ function H.surface(parent,x,y,w,h,level)
     return setmetatable({frame=frame,pool={},used={},offsets={}},Surface)
 end
 function Surface:begin()
+    if self.uiScale then self.uiScale:Hide() end
+    if self.nativePicker then self.nativePicker:Hide() end
+    if self.autoBox then self.autoBox:Hide() end
     if self.content then self.content:Hide() self.content=nil end
     if self.scrolls then
         for _,list in pairs(self.scrolls) do list.viewport:Hide() list.rail:Hide() end
@@ -46,7 +50,7 @@ function Surface:begin()
     for k,pool in pairs(self.pool) do
         for i=1,self.used[k] do
             local w=pool[i]
-            if not (self.filtering and k=="field") then w:Hide() end
+            if not (self.filtering and (k=="field" or k=="nativeSearch")) then w:Hide() end
             w.action,w.enter,w.change=nil,nil,nil
         end
         self.used[k]=0
@@ -63,7 +67,14 @@ function Surface:get(kind,x,y,w,h)
     self.used[kind]=n
     local obj=pool[n]
     if not obj then
-        if kind=="label" then
+        if kind=="nativeSearch" then
+            obj=CreateFrame("EditBox",nil,self.frame,"SearchBoxTemplate")
+            obj:SetAutoFocus(false)
+            obj:SetMaxLetters(120)
+            obj:SetScript("OnEscapePressed",blur)
+            obj:SetScript("OnEnterPressed",blur)
+            obj:HookScript("OnTextChanged",input)
+        elseif kind=="label" then
             obj=U.text(self.frame,0,0,1,1)
         elseif kind=="image" then
             obj=self.frame:CreateTexture(nil,"ARTWORK")
@@ -71,7 +82,7 @@ function Surface:get(kind,x,y,w,h)
             obj=CreateFrame("EditBox",nil,self.frame)
             obj:SetAutoFocus(false)
             obj:SetMaxLetters(120)
-            U.font(obj,12)
+            U.font(obj,M.fontMd)
             obj:SetScript("OnEscapePressed",blur)
             obj:SetScript("OnEnterPressed",blur)
             obj:SetScript("OnHide",blur)
@@ -80,7 +91,7 @@ function Surface:get(kind,x,y,w,h)
             obj=U.panel(self.frame,0,0,1,1)
             obj:SetFrameLevel(self.frame:GetFrameLevel())
         else
-            obj=U.button(self.frame,0,0,1,1,"",action)
+            obj=U.button(self.frame,0,0,1,1,"",action,kind=="item")
             obj:SetScript("OnEnter",enter)
             obj:SetFrameLevel(self.frame:GetFrameLevel()+(kind=="top" and 4 or 2))
         end
@@ -91,20 +102,20 @@ function Surface:get(kind,x,y,w,h)
     obj:Show()
     return obj
 end
-function Surface:box(x,y,w,h,bg,edge)
+function Surface:box(x,y,w,h,bg,edge,role)
     local b=self:get("box",x,y,w,h)
     if b.glyph then b.glyph:Hide() end
     if b.highlight then b.highlight:Hide() end
     b:EnableMouse(false)
     b:SetScript("OnMouseUp",nil)
-    U.style(b,bg or "121621",edge or "262e42")
+    U.style(b,bg or "121621",edge or "262e42",role or "panel")
     return b
 end
 function Surface:label(x,y,w,h,value,tint,size,bold,align)
     local l=self:get("label",x,y,w,h)
     l:SetJustifyH(align or "LEFT")
     l:SetWordWrap(false)
-    U.font(l,size or 12,bold)
+    U.font(l,size or M.fontMd,bold)
     l:SetTextColor(U.rgb(tint or white))
     l:SetText(value)
     return l
@@ -127,13 +138,15 @@ local palettes={
     primary={"d4af37","f8df8c","100f09"}, good={"0c3029","166452",green}, bad={"351822","763544","fda4af"},
     soft={"1a2133","665329",gold}, dark={"0e121b","222a3e",white}, link={"0d111a","0d111a",gold},
 }
-function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top)
-    local b=self:get(top and "top" or "button",x,y,w,h)
-    local colors=type(theme)=="table" and theme or palettes[theme or "plain"]
-    U.style(b,colors[1],colors[2])
+local buttonRole={on="btn_primary",primary="btn_primary",plain="btn_secondary",soft="btn_secondary",
+    dark="btn_secondary",nav="chromeless",link="chromeless",good="btn_good",bad="btn_bad"}
+function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
+    local key=type(theme)=="string" and theme or "plain"
+    local b=self:get(top and "top" or noTemplate and "item" or "button",x,y,w,h)
+    local colors=type(theme)=="table" and theme or palettes[key]
+    U.style(b,colors[1],colors[2],noTemplate and "item" or type(theme)=="table" and "custom" or buttonRole[key] or key)
     b:SetAlpha(1)
     b:SetEnabled(true)
-    b.label:SetShadowOffset(0,0)
     b.action=fn
     b:EnableMouse(fn~=nil)
     if b.glyph then b.glyph:Hide() end
@@ -146,14 +159,15 @@ function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top)
     U.place(l,pad,0,w-pad-2,h)
     l:SetJustifyV("MIDDLE")
     l:SetJustifyH(left and "LEFT" or "CENTER")
-    l:SetTextColor(U.rgb(colors[3]))
+    l:SetTextColor(U.rgb(F.ThemeManager.theme~="modern" and theme=="primary" and gold or colors[3]))
     l:SetWordWrap(false)
-    U.font(l,size or 12,theme=="primary" or theme=="on")
+    U.font(l,size or M.fontMd,theme=="primary" or theme=="on")
     l:SetText(value)
     return b
 end
 function Surface:field(x,y,w,h,placeholder,value,change)
-    self:box(x,y,w,h,"0d111a","2b354f")
+    h=M.inputH
+    self:box(x,y,w,h,"0d111a","2b354f","inset")
     local e=self:get("field",x+10,y,w-20,h)
     if e:GetText()~=(value or "") then e:SetText(value or "") end
     local hint=self:label(x+10,y,w-20,h,placeholder,muted,11)
@@ -171,8 +185,8 @@ end
 function Surface:role(x,y,r,off)
     if not r then return end
     local t=roleStyles[off and "off" or r]
-    self:box(x,y,37,16,t[1],t[2])
-    return self:label(x,y,37,16,r,t[3],9,true,"CENTER")
+    self:box(x,y,M.roleW,M.roleH,t[1],t[2])
+    return self:label(x,y,M.roleW,M.roleH,r,t[3],M.fontXs,true,"CENTER")
 end
 -- Scroll contents live under a single clipped child. Rerendering preserves the
 -- offset unless navigation or a new filter supplies a target.
@@ -270,7 +284,7 @@ function Surface:scroll(key,x,y,w,h)
     return list
 end
 function Surface:card(x,y,w,h,on,fn)
-    local b=self:box(x,y,w,h,on and "221d12" or "0e121b",on and "d4af37" or "242d42")
+    local b=self:box(x,y,w,h,on and "221d12" or "0e121b",on and "d4af37" or "242d42",on and "selected" or "card")
     if not b.highlight then
         b.highlight=b:CreateTexture(nil,"HIGHLIGHT")
         b.highlight:SetAllPoints()
@@ -284,17 +298,24 @@ function Surface:card(x,y,w,h,on,fn)
     return b
 end
 function Surface:search(x,y,w,placeholder,value,change)
-    self:box(x,y,w,31,"0d111a","283148")
-    local mark=self:get("image",x+9,y+8,15,15)
+    if F.ThemeManager.theme=="classic" and SearchBoxTemplate_OnTextChanged and self.frame.HookScript then
+        local box=self:get("nativeSearch",x+5,y,w-10,M.inputH)
+        if box:GetText()~=value then box:SetText(value) end
+        if box.Instructions then box.Instructions:SetText(placeholder) end
+        box.change=change
+        return box
+    end
+    self:box(x,y,w,M.inputH,"0d111a","283148","inset")
+    local mark=self:get("image",x+9,y+5,15,15)
     mark:SetTexture("Interface\\AddOns\\ForeverGuildHub\\Media\\Symbols.tga")
     mark:SetTexCoord(.266,.484,.516,.734)
     mark:SetVertexColor(U.rgb(muted))
-    local e=self:get("field",x+30,y,w-58,31)
+    local e=self:get("field",x+30,y,w-58,M.inputH)
     if e:GetText()~=value then e:SetText(value) end
-    local hint=self:label(x+30,y,w-36,31,placeholder,muted,12)
+    local hint=self:label(x+30,y,w-36,M.inputH,placeholder,muted,12)
     hint:SetShown(value=="")
     e.change=function(v) hint:SetShown(v=="") change(v) end
-    if value~="" then self:button(x+w-26,y+4,22,22,"×",function() e:SetText("") end,"nav") end
+    if value~="" then self:button(x+w-26,y,22,M.btnH,"×",function() e:SetText("") end,"nav") end
     return e
 end
 
@@ -317,39 +338,96 @@ function H.modal(w,h,title,anchorX,anchorY)
     local s=H.overlay
     s:begin()
     s.frame:Show()
-    s:button(0,0,H.width(),H.h,"",H.close,"nav"):SetAlpha(.74)
+    s:button(0,0,H.width(),H.h,"",H.close,{"0b0e16","0b0e16",white}):SetAlpha(.74)
     local m=H.dialog
     m:begin()
-    local scale=math.min(1,(H.h-14)/h)
-    m.frame:SetScale(scale)
     m.frame:ClearAllPoints()
-    U.place(m.frame,anchorX or math.floor((H.width()/scale-w)/2),anchorY or math.floor((H.h/scale-h)/2),w,h)
+    U.place(m.frame,anchorX or (H.w-w)/2,anchorY or (H.h-h)/2,w,h)
     m.frame:EnableMouse(true)
     U.style(m.frame,"141926","876e33")
     m:label(18,8,w-65,32,title,gold,15,true)
     m:button(w-40,8,30,30,"",H.close,"plain",13)
     return m
 end
+local managing=false
+H.onOpen[6]=function() managing=false end
 H.builders[6]=function(s)
-    s:label(0,0,520,33,T("Settings"),gold,17,true)
-    s:box(0,42,s.w,1,"252d42","252d42")
-    s:box(0,60,s.w,186,"121621","262e42")
-    s:label(20,74,600,28,T("Interface language"),white,14,true)
-    s:label(20,100,950,22,T("Changes apply immediately to all characters."),muted)
+    local G=F.guild
+    if G.active() and G.admin(F.name) then
+        s:button(s.w-235,0,235,33,T(managing and "Settings" or "Manage permissions"),function()
+            managing=not managing H.redraw()
+        end,"soft")
+        if managing then
+            s:label(0,0,510,33,T("Manage permissions"),gold,17,true)
+            return G.manage(s)
+        end
+    end
+    s:label(0,0,s.w-245,32,T("Settings"),gold,M.fontLg,true)
+    s:box(0,38,s.w,1,"252d42","252d42")
+    s:label(0,48,s.w,M.btnH,T("Interface language"),white,M.fontLg,true)
     for i,lang in ipairs({"uk","en"}) do
-        local active=F.language==lang
-        local b=s:button(20+(i-1)*232,134,222,42,i==1 and "Українська" or "English",function()
+        local selected=F.language==lang
+        s:button((i-1)*172,78,164,M.btnH,i==1 and "Українська" or "English",function()
             if F.language==lang then return end
             F.language,ForeverGuildHubDB.language=lang,lang
             F.relabel()
             H.draw()
             F.refresh()
-        end,active and "on" or "plain",nil,true,13)
-        if active then symbol(b,15,189,12,18,gold) end
+        end,selected and "on" or "plain")
     end
-    s:box(20,193,s.w-40,1,"252d42","252d42")
-    s:label(20,201,624,32,T("Items, recipes, raids and bosses"),muted)
-    s:label(s.w-220,201,200,32,"English",white,12,true,"RIGHT")
+    s:label(0,117,s.w,M.btnH,T("Appearance"),gold,M.fontLg,true)
+    local width=math.floor((s.w-12)/3)
+    for i,k in ipairs({"modern","hybrid","classic"}) do
+        s:button((i-1)*(width+6),148,width,M.btnH,({"Modern UI","Classic Stylized (Hybrid)","Blizzard Classic UI"})[i],
+            function() F.ThemeManager:ApplyTheme(k) end,F.ThemeManager.theme==k and "on" or "plain")
+    end
+    local slider=s.uiScale or CreateFrame("Slider",nil,s.frame)
+    if not s.uiScale then
+        s.uiScale=slider
+        slider:SetOrientation("HORIZONTAL")
+        slider:SetMinMaxValues(65,115)
+        slider:SetValueStep(5)
+        slider:SetObeyStepOnDrag(true)
+        slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    end
+    s:label(0,194,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
+    s:box(0,234,235,6,"454154",nil,"custom")
+    position(slider,0,219,235,34)
+    local value=s:label(249,223,54,M.btnH,(G.settings.uiScale or 85).."%",gold)
+    slider:SetScript("OnValueChanged",nil)
+    slider:SetValue(G.settings.uiScale or 85)
+    slider:SetScript("OnValueChanged",function(_,n)
+        G.settings.uiScale=math.floor(n+.5)
+        value:SetText(G.settings.uiScale.."%")
+        F.fitMain()
+    end)
+    slider:Show()
+    s:button(315,223,172,M.btnH,T("Reset to 85%"),function() slider:SetValue(85) end,"plain")
+    local autoY=272
+    local auto=G.settings.autoUpdate~=false
+    if F.ThemeManager.theme=="classic" and s.frame.HookScript then
+        local b=s.autoBox or CreateFrame("CheckButton",nil,s.frame,"UICheckButtonTemplate")
+        s.autoBox=b
+        b:ClearAllPoints()
+        U.place(b,0,autoY,M.btnH,M.btnH)
+        b:SetChecked(auto)
+        b:SetScript("OnClick",function() G.settings.autoUpdate=not auto H.draw() end)
+        b:Show()
+        s:label(34,autoY,240,30,T("Auto Update"),gold,13,true)
+        return
+    end
+    s:button(0,autoY,241,M.btnH,T("Auto Update"),function()
+        G.settings.autoUpdate=not auto H.draw()
+    end,auto and "on" or "plain",auto and 15 or nil,true)
+end
+local function setRoles()
+    if F.guild.active() then
+        F.me.main,F.me.off=H.main,H.off
+        F.guild.profile("PROFILE_UPD")
+    else
+        S.people[1].main,S.people[1].off=H.main,H.off
+    end
+    H.draw()
 end
 local function rolePicker()
     local s=H.modal(325,205,T("My role and offspec"),188,45)
@@ -358,8 +436,7 @@ local function rolePicker()
         s:button(16+(i-1)*74,70,69,30,r,function()
             H.main=r
             if H.off==r then H.off=nil end
-            S.people[1].main,S.people[1].off=H.main,H.off
-            H.draw() rolePicker()
+            setRoles() rolePicker()
         end,H.main==r and "primary" or "plain")
     end
     s:label(16,113,290,20,T("Offspec"),muted)
@@ -367,8 +444,7 @@ local function rolePicker()
         s:button(16+(i-1)*59,138,54,30,r,function()
             if H.main==r then return end
             H.off=i>1 and r or nil
-            S.people[1].main,S.people[1].off=H.main,H.off
-            H.draw() rolePicker()
+            setRoles() rolePicker()
         end,((not H.off and i==1) or H.off==r) and "good" or "plain"):SetEnabled(H.main~=r)
     end
 end
@@ -403,7 +479,6 @@ function H.whisper(p)
     box:SetChatType("WHISPER")
     box:UpdateHeader()
 end
-local chatScale=.8
 local function drawChat()
     local s=H.dock
     s:begin()
@@ -413,6 +488,13 @@ local function drawChat()
     s:box(0,0,w,h,"0d111a","21283b")
     symbol(s.frame,7,14,13,17,"40ff40")
     s:label(38,0,w-114,42,T("Guild chat"),"40ff40",12,true)
+    if F.guild.active() then
+        F.guild.chatLines(s)
+        H.input=s:field(12,h-36,w-55,M.inputH,T("Write to /g..."),H.draft,function(v) H.draft=v end)
+        s:button(w-37,h-36,M.btnH,M.btnH,"",F.guild.sendChat,"good",14)
+        H.input:SetScript("OnEnterPressed",F.guild.sendChat)
+        return
+    end
     s:label(w-89,0,79,42,"!FWL  /  "..T("Demo"),muted,10,false,"RIGHT")
     s:box(0,42,w,1,"21283b","21283b")
     local y=52
@@ -442,8 +524,8 @@ local function drawChat()
         if link then link:SetHeight(height) end
         y=y+height+3
     end
-    H.input=s:field(12,h-50,w-64,34,T("Write to /g..."),H.draft,function(v) H.draft=v end)
-    s:button(w-46,h-50,34,34,"",H.demo,"good",14)
+    H.input=s:field(12,h-36,w-55,M.inputH,T("Write to /g..."),H.draft,function(v) H.draft=v end)
+    s:button(w-37,h-36,M.btnH,M.btnH,"",H.demo,"good",14)
     H.input:SetScript("OnEnterPressed",function(self) self:ClearFocus() H.demo() end)
 end
 function H.demo()
@@ -453,11 +535,13 @@ function H.demo()
 end
 -- The outer window and chat splitter use independent, unscaled dimensions.
 local function layout(w,h,c)
-    local maxW=math.max(1466,math.floor((UIParent:GetWidth()-20)*.96/.91))
-    local maxH=math.max(666,math.floor((UIParent:GetHeight()-20)*.96/.91))
-    H.w=clamp(math.floor(w+.5),1160,maxW)
-    H.h=clamp(math.floor(h+.5),510,maxH)
-    H.chatW=clamp(math.floor(c+.5),198,math.min(540,H.w-960))
+    local scale=(F.guild.settings.uiScale or 85)/100
+    local extra=F.ThemeManager.theme~="modern" and 32 or 0
+    local maxW=math.max(980,math.floor((UIParent:GetWidth()-F.developerWidth()-20)/scale))
+    local maxH=math.max(500,math.floor((UIParent:GetHeight()-20)/scale-extra))
+    H.w=clamp(math.floor(w+.5),980,maxW)
+    H.h=clamp(math.floor(h+.5),500,maxH)
+    H.chatW=clamp(math.floor(c+.5),190,math.min(380,H.w-760))
 end
 local function saveSize()
     ForeverGuildHubDB.layout={width=H.w,height=H.h,chat=H.chatW}
@@ -500,7 +584,7 @@ local function grip(kind)
     end,saveSize)
     return handle
 end
-function H.width() return H.w or 1466 end
+function H.width() return H.w or 1180 end
 
 function H.go(i)
     H.close()
@@ -508,57 +592,122 @@ function H.go(i)
     if H.onOpen[i] then H.onOpen[i]() end
     H.draw()
 end
+function H.syncStatus()
+    local b=H.indicator
+    if not b then return end
+    local state=F.guild.status()
+    b:SetShown(state~=nil)
+    b:EnableMouse(state=="Queue")
+    b.label:SetText(state and T(state) or "")
+    if state=="Syncing" then
+        b.elapsed=0
+        b:SetScript("OnUpdate",function(self,delta)
+            self.elapsed=self.elapsed+delta
+            if self.glyph.SetRotation then self.glyph:SetRotation(-self.elapsed*5) end
+        end)
+    else
+        b:SetScript("OnUpdate",nil)
+        if state then b.glyph:Hide() b.label:SetText("II    "..T(state)) end
+    end
+    if state=="Syncing" then
+        local t=symbol(b,0,9,7,16,gold)
+        t:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+        t:SetTexCoord(0,1,0,1)
+    end
+end
 function H.draw()
+    local G=F.guild
+    local theme=F.ThemeManager.theme
+    local classic,themed=theme=="classic",theme~="modern"
     local s,w,h=H.shell,H.w,H.h
+    if H.manualSync then H.manualSync:SetScript("OnUpdate",nil) H.manualSync=nil end
+    if H.indicator then
+        H.indicator:SetScript("OnUpdate",nil)
+        if H.indicator.glyph and H.indicator.glyph.SetRotation then H.indicator.glyph:SetRotation(0) end
+    end
     s:begin()
     H.win:SetSize(w,h)
     s.frame:SetSize(w,h)
     H.overlay.frame:SetSize(w,h)
     F.fitMain()
-    if F.developerWidth()==0 then
-        -- Keep the same UI scale while dragging on smaller displays.
-        local fit=(UIParent:GetWidth()-20)*.96/math.max(1466,w)
-        H.win:SetScale(math.max(.25,math.min(H.win:GetScale(),fit)))
-    end
     local split=w-(H.chat and H.chatW or 0)
-    local cw,ch=split-214,h-76
-    local scale=math.min(1,cw/984)
-    H.body.w,H.body.h=math.floor(cw/scale+.5),math.floor(ch/scale+.5)
-    H.body.frame:SetScale(scale)
-    position(H.body.frame,199/scale,63/scale,H.body.w,H.body.h)
-    -- The existing raid view keeps its own coordinates and controls.
-    local rs=math.min(1,cw/984,ch/590)
-    H.raids:SetScale(rs)
-    position(H.raids,(199+(cw-984*rs)/2)/rs,63/rs,984,590)
-    H.dock.w,H.dock.h=H.chatW/chatScale,(h-48)/chatScale
-    H.dock.frame:SetScale(chatScale)
-    position(H.dock.frame,split/chatScale,48/chatScale,H.dock.w,H.dock.h)
-    position(H.handles.split,split-5,49,10,h-60)
+    local left=classic and 14 or themed and 12 or M.sidebarW+10
+    local top=classic and 62 or 46
+    local cw,ch=split-left-(classic and 14 or 10),h-(classic and 74 or 54)
+    H.body.w,H.body.h=cw,ch
+    position(H.body.frame,left,top,cw,ch)
+    position(H.raids,left,top,cw,ch)
+    if F.resizeRaids then F.resizeRaids(cw,ch) end
+    local chatTop=classic and 56 or M.headerH
+    H.dock.w,H.dock.h=H.chatW,h-chatTop-(classic and 8 or themed and 4 or 0)
+    position(H.dock.frame,split,chatTop,H.dock.w,H.dock.h)
+    position(H.handles.split,split-5,chatTop,10,H.dock.h)
     H.handles.split:SetShown(H.chat)
-    position(H.handles.right,w-7,48,7,h-68)
+    position(H.handles.right,w-7,chatTop,7,h-chatTop-20)
     position(H.handles.bottom,1,h-7,w-21,7)
     position(H.handles.corner,w-20,h-20,20,20)
-    s:box(0,0,w,h,"0b0e16","293148")
-    s:box(0,0,w,48,"10141f","252d42")
-    s:button(12,10,28,28,"",nil,"primary",0)
-    s:label(50,0,143,48,"ForeverGuild Hub",gold,14,true)
+    if not classic then
+        s:box(0,0,w,h,themed and "17120e" or "0b0e16","293148","chrome")
+        s:box(0,0,w,M.headerH,themed and "211a14" or "10141f","252d42","chrome")
+        if not themed then s:button(12,7,24,M.btnH,"",nil,"primary",0) end
+        s:label(47,0,137,M.headerH,"ForeverGuild Hub",gold,M.fontLg,true)
+    end
+    local y=classic and 28 or 7
+    local px=classic and 64 or themed and 186 or 172
     local c=RAID_CLASS_COLORS[F.me.class]
     local name=c and string.format("%02x%02x%02x",c.r*255,c.g*255,c.b*255) or "3fc7eb"
-    local player=s:button(195,9,334,30,U.color(F.name,name),rolePicker,"plain",nil,true,12)
-    player.label:SetWidth(191)
-    U.font(player.label,12,true)
-    symbol(player,11,310,7,15,muted)
-    s:button(399,14,46,20,H.main,rolePicker,roleStyles[H.main],nil,false,10,true)
-    if H.off then s:button(451,14,45,20,H.off,rolePicker,roleStyles.off,nil,false,10,true) end
-    s:button(w-198,9,110,30,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
-    s:button(w-80,9,31,30,"",function() H.chat=not H.chat H.draw() end,H.chat and "soft" or "plain",7)
-    s:button(w-41,9,31,30,"",function() H.win:Hide() end,"plain",13)
-    s:box(0,48,184,h-48,"0d111a","21283b")
-    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do
-        s:button(8,57+(i-1)*44,168,40,T(title),function() H.go(i) end,H.section==i and "on" or "nav",i,true,12)
+    local player=s:button(px,y,290,M.btnH,U.color(F.name,name),rolePicker,"plain",nil,true,M.fontMd)
+    player.label:SetWidth(162)
+    U.font(player.label,M.fontMd,true)
+    symbol(player,11,269,4,15,muted)
+    s:button(px+176,y+4,M.roleW,M.roleH,H.main,rolePicker,roleStyles[H.main],nil,false,M.fontXs,true)
+    if H.off then s:button(px+220,y+4,M.roleW,M.roleH,H.off,rolePicker,roleStyles.off,nil,false,M.fontXs,true) end
+    if G.active() then
+        H.indicator=s:button(w-495,y,131,M.btnH,"",nil,"soft",0,true)
+        H.indicator.enter=function()
+            if G.status()~="Queue" then return end
+            GameTooltip:SetOwner(H.indicator,"ANCHOR_BOTTOM")
+            local fight,inside=InCombatLockdown(),IsInInstance()
+            GameTooltip:SetText(T(fight and not inside and "Paused during combat" or inside and not fight and "Paused in an instance" or "Paused in combat or an instance"))
+            GameTooltip:Show()
+        end
+        H.indicator:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        H.syncStatus()
+        if G.settings.autoUpdate==false then
+            local function countdown(button)
+                local due=math.max(0,math.ceil((G.syncDue or 0)-GetTime()))
+                if button.due~=due then
+                    button.due=due
+                    button.label:SetText(T("Sync")..(due>0 and " ("..due..")" or ""))
+                    button:SetEnabled(due==0)
+                end
+            end
+            local sync=s:button(w-355,y,118,M.btnH,T("Sync"),function()
+                if G.sync() then countdown(H.manualSync) end
+            end,"soft")
+            H.manualSync=sync
+            sync.due=nil
+            sync:SetScript("OnUpdate",countdown)
+            countdown(sync)
+        end
+        s:button(w-228,y,140,M.btnH,T(G.role(F.name)),nil,G.admin(F.name) and "on" or "plain",8,true)
+    else
+        H.indicator=nil
+        s:button(w-198,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
     end
-    s:button(8,h-51,168,40,T("Settings"),F.openSettings,H.section==6 and "on" or "nav",6,true)
-    if H.section>1 and H.section<6 then s:label(18,h-82,148,24,T("Demo data"),muted,11) end
+    s:button(w-(classic and 43 or 80),y,31,M.btnH,"",function() H.chat=not H.chat H.draw() end,H.chat and "soft" or "plain",7)
+    F.ThemeManager.navigation(split)
+    if F.ThemeManager.theme~="classic" or not F.ThemeManager.close then
+        s:button(w-41,y,31,M.btnH,"",function() H.win:Hide() end,"plain",13)
+    end
+    if not themed then
+    s:box(0,M.headerH,M.sidebarW,h-M.headerH,"0d111a","21283b","chrome")
+    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do
+        s:button(6,48+(i-1)*34,148,M.btnLgH,T(title),function() H.go(i) end,H.section==i and "on" or "nav",i,true,12)
+    end
+    s:button(6,h-39,148,M.btnLgH,T("Settings"),F.openSettings,H.section==6 and "on" or "nav",6,true)
+    end
+    if not themed and not G.active() and H.section>1 and H.section<6 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()
@@ -567,14 +716,16 @@ end
 function H.build(win)
     H.win=win
     local saved=ForeverGuildHubDB.layout or {}
-    layout(tonumber(saved.width) or 1466,tonumber(saved.height) or 666,tonumber(saved.chat) or 268)
+    local w,h=tonumber(saved.width),tonumber(saved.height)
+    if w==1466 and h==666 then w,h=nil,nil end
+    layout(w or 1180,h or 580,w and tonumber(saved.chat) or 236)
     H.handles={split=grip("split"),bottom=grip("bottom"),right=grip("right"),corner=grip("corner")}
-    H.shell=H.surface(win,0,0,1466,666,1)
-    H.raids=U.panel(win,199,63,984,590)
+    H.shell=H.surface(win,0,0,H.w,H.h,3)
+    H.raids=U.panel(win,0,0,1,1)
     H.raids:SetFrameLevel(win:GetFrameLevel()+6)
-    H.body=H.surface(win,199,63,984,590,6)
-    H.dock=H.surface(win,1198,48,268,618,6)
-    H.overlay=H.surface(win,0,0,1466,666,60)
+    H.body=H.surface(win,0,0,1,1,6)
+    H.dock=H.surface(win,0,0,1,1,6)
+    H.overlay=H.surface(win,0,0,H.w,H.h,60)
     H.dialog=H.surface(H.overlay.frame,0,0,1,1,10)
     H.overlay.frame:Hide()
     return H.raids

@@ -4,6 +4,8 @@ local gold,muted,white,green=H.gold,H.muted,H.white,H.green
 local byJob,player,job,recipe=false,7,"Enchanting","Enchant Weapon - Spell Power"
 local search,personal,craft,starred="","","",{}
 local professions={"Tailoring","Enchanting","Alchemy","Blacksmithing","Leatherworking","Engineering","Skinning","Herbalism","Mining"}
+local G=F.guild
+local demoStarred=starred
 local purple={"1b1628","734471","ff91ff"}
 -- Draw the two refresh arrows once per pooled button using native UI lines.
 local function refreshMark(button,primary)
@@ -43,6 +45,7 @@ end
 local function favorite(s,x,y,id)
     s:button(x,y,28,28,"",function()
         starred[id]=not starred[id] or nil
+        if G.active() then G.db.crafters[S.people[id].name]=starred[id] end
         if H.body.scrolls.players then H.body.scrolls.players.offset=0 end
         H.redraw()
     end,starred[id] and "bad" or "nav",12)
@@ -58,8 +61,9 @@ local function syncModal()
     local s=H.modal(454,282,T("Sync professions"))
     local draft={}
     for i,p in ipairs(S.mine) do
-        draft[i]=#S.people[1].jobs==0 and i==1
-        for _,shared in ipairs(S.people[1].jobs) do if shared==p then draft[i]=true end end
+        local gather=p.id and (p.id==393 or p.id==182 or p.id==186) or not p.id and i==2
+        draft[i]=#S.people[1].jobs==0 and not gather
+        for _,shared in ipairs(S.people[1].jobs) do if shared==p or p.id and shared.id==p.id then draft[i]=true end end
         local y=53+(i-1)*74
         local row,check
         local function paint()
@@ -73,12 +77,14 @@ local function syncModal()
         paint()
         s:label(61,y+8,235,23,p.name.." ("..p.skill..")",white,12,true)
         s:label(61,y+32,235,19,T("Recipes").."  "..#p.recipes,muted,11)
-        s:badge(312,y+22,110,21,T(i==1 and "Crafting" or "Gathering"),i==1 and green or muted)
+        s:badge(312,y+22,110,21,T(gather and "Gathering" or "Crafting"),gather and muted or green)
     end
+    if G.active() and #S.mine==0 then s:label(18,64,418,26,T("Open the profession first"),muted) end
     s:button(126,225,140,36,T("Cancel"),H.close)
     s:button(276,225,160,36,T("Sync"),function()
         local jobs={}
         for i,p in ipairs(S.mine) do if draft[i] then jobs[#jobs+1]=p end end
+        if G.active() and not G.shareJobs(jobs) then return end
         S.people[1].jobs=jobs
         if #jobs>0 then player=1 personal="" end
         H.close() H.redraw()
@@ -125,8 +131,8 @@ local function byPlayer(s)
     list:finish(#people*68)
     local p,x,w=S.people[player],left+16,s.w-left-16
     s:box(x,60,w,s.h-60)
-    person(s,x+14,78,w-245,p,14)
-    s:label(x+219,78,104,21,status(p),muted,11)
+    person(s,x+14,72,w-105,p,13)
+    s:label(x+28,94,w-122,18,status(p),muted,11)
     favorite(s,s.w-77,74,player)
     s:button(s.w-42,74,28,28,"",function() H.whisper(p) end,purple,7)
     s:box(x+14,114,w-28,1,"22293c")
@@ -176,7 +182,7 @@ local function byProfession(s)
     local active=recipes[job][recipe] and matches(recipe,craft) and recipe or names[1]
     local left,mid=math.floor((s.w-32)/4),math.floor((s.w-32)*5/12)
     local x=left+16
-    s:box(0,60,left,371)
+    s:box(0,60,left,s.h-60)
     for i,name in ipairs(professions) do
         local y=71+(i-1)*39
         s:button(10,y,left-20,34,name,function()
@@ -238,18 +244,30 @@ H.onOpen[4]=function()
     end)
 end
 H.builders[4]=function(s)
-    s:box(0,0,294,39)
+    if G.active() then
+        local selected=S~=F.samples and S.people[player] and S.people[player].name
+        S=G.trades()
+        player=S.index[selected] or 1
+        starred={}
+        for i,p in ipairs(S.people) do starred[i]=G.db.crafters[p.name] end
+    else
+        if S~=F.samples then player=7 end
+        S,starred=F.samples,demoStarred
+    end
+    local M=F.ui.M
+    local tabW=math.min(140,math.floor((s.w-286)/2))
+    s:box(0,0,2*tabW+12,32)
     for i,label in ipairs({"By player","By profession"}) do
-        s:button(4+(i-1)*146,4,140,31,T(label),function() byJob=i==2 H.redraw() end,byJob==(i==2) and "on" or "nav")
+        s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 H.redraw() end,byJob==(i==2) and "on" or "nav")
     end
     s:box(0,48,s.w,1,"22293d")
     local synced=#S.people[1].jobs>0
     local status=T(checking and "Checking..." or "Up to date")
-    s:label(s.w-357,5,152,29,status,checking and gold or green,11,true,"RIGHT")
+    s:label(s.w-302,4,132,M.btnH,status,checking and gold or green,11,true,"RIGHT")
     if not checking then
-        s:button(s.w-230-H.measure(status,11,true),9,21,21,"",nil,{"0b0e16","0b0e16",green},15)
+        H.symbol(s:box(s.w-173-H.measure(status,11,true),6,21,21,nil,nil,"chromeless"),15,0,0,18,green)
     end
-    local sync=s:button(s.w-192,4,192,31,T("Sync professions"),syncModal,synced and "soft" or "primary")
+    local sync=s:button(s.w-162,4,162,M.btnH,T("Sync professions"),syncModal,synced and "soft" or "primary")
     refreshMark(sync,not synced)
     if byJob then byProfession(s) else byPlayer(s) end
 end
@@ -300,50 +318,48 @@ local function request()
     end)
 end
 H.builders[5]=function(s)
+    if G.active() then return G.bankView(s) end
+    S=F.samples
     local w,h=s.w,s.h
-    local x,occupied,searching=0,0,query:find("%S")
-    for i,roman in ipairs({"I","II","III","IV","V"}) do
+    local M=F.ui.M
+    local occupied,searching=0,query:find("%S")
+    local vertical=F.ThemeManager.theme~="modern"
+    local panelW=w-(vertical and 38 or 0)
+    local who=updated and S.people[6] or S.people[2]
+    s:badge(0,0,266,M.btnH,T("Updated by").."  "..F.ui.color(who.name,white).."  ("..syncedAt..")",muted)
+    local enabled=remaining()==0
+    s.request=s:button(w-178,0,178,M.btnH,requestLabel(),enabled and request or nil,enabled and "primary" or "plain",nil,false,M.fontMd)
+    refreshMark(s.request,enabled)
+    s:box(0,32,panelW,h-32,"121621","2a334a")
+    local tabW=math.floor((panelW-18)/5)
+    for i=1,5 do
         local count=0
+        local icon
         for _,it in pairs(S.bank[i]) do
+            icon=icon or it.icon
             if i==tab then occupied=occupied+1 end
             if searching and matches(it.name,query) then count=count+1 end
         end
         local name=T(tabNames[i])
-        local width=H.measure(name,12,true)+55+(count>0 and 28 or 0)
-        local b=s:button(x,0,width,31,name,function() tab=i selected=nil H.redraw() end,i==tab and "on" or "plain")
-        b.label:ClearAllPoints()
-        F.ui.place(b.label,35,0,width-42-(count>0 and 28 or 0),31)
-        s:button(x+8,6,24,19,roman,nil,"link",nil,false,10,true)
-        if count>0 then
-            s:button(x+width-31,6,24,19,tostring(count),nil,{"10b981","10b981","090c13"},nil,false,10,true)
+        local x,y=vertical and panelW or 9+(i-1)*tabW,vertical and 37+(i-1)*34 or 72
+        local b=s:button(x,y,vertical and 38 or tabW-3,vertical and 33 or M.btnH,
+            vertical and (icon and "|T"..icon..":20:20|t" or tostring(i)) or name,function() tab=i selected=nil H.redraw() end,i==tab and "on" or "plain")
+        b.enter=function() GameTooltip:SetOwner(b,"ANCHOR_RIGHT") GameTooltip:SetText(name) GameTooltip:Show() end
+        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        if searching then
+            if not vertical then b.label:SetWidth(tabW-27) end
+            s:badge(x+(vertical and 19 or tabW-24),y+2,19,13,tostring(count),green,"0c3029","166452")
         end
-        x=x+width+6
     end
-    local y=x+465>w and 38 or 0
-    local who=updated and S.people[6] or S.people[2]
-    s:badge(w-460,y,274,31,T("Updated by").."  "..F.ui.color(who.name,white).."  ("..syncedAt..")",muted)
-    local enabled=remaining()==0
-    s.request=s:button(w-178,y,178,31,requestLabel(),enabled and request or nil,enabled and "primary" or "plain",nil,false,11)
-    refreshMark(s.request,enabled)
-    y=y+43
-    s:box(0,y,w,1,"22293d")
-    y=y+12
-    s:box(0,y,w,h-y,"121621","2a334a")
     local name=T(tabNames[tab])
-    local tw=H.measure(name,14,true)+15
-    s:label(15,y+13,tw,30,name,gold,14,true)
-    s:label(15+tw,y+13,65,30,occupied.."/98",muted,11)
-    s:search(w-421,y+13,224,T("Search items..."),query,function(v) query=v H.filter() end)
-    s:badge(w-186,y+13,171,31,(updated and "4965g" or "4820g").."    "..F.ui.color(updated and "80s" or "45s","cbd5e1").."    "..F.ui.color("12c","dc905b"),gold,"0b0e16","283148")
-    y=y+56
-    local size=math.floor(math.min((w-126)/14,(h-y-119)/7))
-    local gridW,gridH=size*14+98,size*7+56
-    local start=(w-gridW)/2
-    s:box(start,y,gridW,gridH,"090c13","1e2536")
-    local footer=y+gridH+10
-    s:box(14,footer,w-28,44,"0c1018","222a3e")
-    local title=s:label(28,footer,w/2-30,44,"",muted,12,true)
-    local info=s:label(w/2,footer,w/2-28,44,"",green,11,false,"RIGHT")
+    s:label(9,41,panelW-317,M.btnH,name.."  "..occupied.."/98",gold,M.fontLg,true)
+    s:search(panelW-299,41,171,T("Search items..."),query,function(v) query=v H.filter() end)
+    s:badge(panelW-121,41,112,M.btnH,(updated and "4965g" or "4820g").."  "..(updated and "80s" or "45s").."  12c",gold,"0b0e16","283148")
+    local gridY=vertical and 78 or 104
+    local point,footer=H.bankGrid(s,0,gridY,panelW,h-gridY-51)
+    s:box(8,footer,panelW-16,29,"0c1018","222a3e","inset")
+    local title=s:label(16,footer,panelW*.58-20,29,"",muted,M.fontMd,true)
+    local info=s:label(panelW*.58,footer,panelW*.42-16,29,"",green,M.fontSm,false,"RIGHT")
     local slots={}
     local function paint(i)
         local b=slots[i]
@@ -366,26 +382,20 @@ H.builders[5]=function(s)
     for i=1,98 do
         local it=S.bank[tab][i]
         local col,row=(i-1)%14,math.floor((i-1)/14)
-        local b=s:button(start+10+col*(size+6),y+10+row*(size+6),size,size,"",function() details(it and i or nil) end,"dark")
+        local x,y,size=point(col,row)
+        local b=s:button(x,y,size,size,"",function() details(it and i or nil) end,"dark",nil,false,M.fontXs,false,true)
         slots[i]=b
         paint(i)
-        if it then
-            if not b.picture then b.picture=b:CreateTexture(nil,"ARTWORK") end
-            local n=math.min(28,size-6)
-            b.picture:ClearAllPoints()
-            F.ui.place(b.picture,(size-n)/2,(size-n)/2,n,n)
-            b.picture:SetTexture(it.icon)
-            b.picture:SetTexCoord(.07,.93,.07,.93)
-            b.picture:Show()
-            b.label:SetText(it.count>1 and tostring(it.count) or "")
-            b.label:SetJustifyH("RIGHT")
-            b.label:ClearAllPoints()
-            F.ui.place(b.label,1,size-16,size-5,15)
-            F.ui.font(b.label,10,true)
-            b.label:SetShadowOffset(1,-1)
-            b.label:SetShadowColor(0,0,0,1)
-            b.enter=function() details(i) end
-        end
+        if not b.picture then b.picture=b:CreateTexture(nil,"ARTWORK") end
+        b.picture:ClearAllPoints()
+        F.ui.place(b.picture,1,1,size-2,size-2)
+        b.picture:SetTexture(it and it.icon or "Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+        b.picture:SetTexCoord(.07,.93,.07,.93)
+        b.picture:Show()
+        b.label:SetText(it and it.count>1 and tostring(it.count) or "")
+        b.label:SetJustifyH("RIGHT")
+        b.label:SetJustifyV("BOTTOM")
+        if it then b.enter=function() details(i) end end
     end
     details(selected)
 end

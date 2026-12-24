@@ -28,11 +28,16 @@ python tests/run.py
 | Симуляція, скидання та ізоляція | `testDeveloper` |
 | КД, дублікати, рол, фільтр повідомлень, перевірки Master Loot | `testRaidLoot` |
 
+[live.lua](../tests/live.lua) виконується другим сценарієм через `python tests/run.py`. Два екземпляри аддону використовують змодельовані події та транспорт. Тестова заміна C_EncodingUtil перевіряє маршрутизацію, розбиття пакета та відновлення стану. Реальне стиснення, ліміти сервера та шаблони Blizzard потребують перевірки в клієнті.
+
 ## У клієнті
+
+У двох гравців однієї гільдії з версією 0.8.0 перевір призначення РЛа, створення ростера й події, відповідь другого персонажа, ручний Sync з вимкненим Auto Update та доставку після lockdown. Відкрий професію, підтвердь Sync професій, зміни одну вкладку банку й закрий його. Звір решту вкладок. Перевір автоматичне завершення роздачі та Finish Distribution, коли річ залишається на босі. Звір історію через Raid ID. Перевір, що відкривається Modern навіть після збереженого вибору Classic або Hybrid і перемикач тем прихований.
+
 
 Після першого підключення повністю перезапусти WoW. Увійди в гру й відкрий `/fgh`. Внизу ліворуч натисни шестерню або введи `/fgh settings`. Вибір мови зберігається після перезавантаження інтерфейсу. Далі в інструкціях використано англійські підписи.
 
-Перевір англійською й українською з відкритим і закритим чатом. У нових розділах використано демодані.
+Перевір англійською й українською з відкритим і закритим чатом. Для сценаріїв із фіксованими подіями й іменами ввімкни `/fgh dev`.
 
 1. Потягни за праву та нижню межі вікна, потім за правий нижній кут. Перетягни ліву межу чату. Після `/reload` звір розміри. Згорни чат і перевір, чи основна область займає звільнене місце.
 2. У ростерах прокрути обидва списки окремо. Відкрий Create raid event для ростерів на 10, 20 та 40 гравців. Перевір префікс від РЛ, фільтр рейдів за розміром, збереження ручної назви та коментаря при повторному виборі рейду. У полі Raid date перемикай місяці стрілками та колесом. Перевір Today, Tomorrow, 29 лютого 2028 року й закриття календаря кліком за його межами. Зміна дати має зберігати інші поля та запрошених. У списку запрошених перевір ролі без статусів. Закрий форму. Відкрий Raid ID #482910, перевір 12 учасників і повернися до подій. Натисни Open для переходу в календар.
@@ -77,30 +82,10 @@ Get-Content -LiteralPath (Join-Path $addon 'ForeverGuildHub.toc')
 
 У Dev вибери кілька речей і натисни Kill boss → Loot Table → Start all. Натисни конверт праворуч, введи текст і вибери відповідь. Перевір жовтий конверт у NOTE та текст при наведенні. Для іншої копії має бути окрема нотатка. У My answer перевір скасування через Esc і повторний вибір. Для довгих нотаток перевір Send 1/2 → Enter → Send 2/2 → Enter та історію. У smoke.lua шукай `checkTooltip` і `L.cleanNote`.
 
-## Зібрати ZIP для гільдії
-
-Версію читаємо з [ForeverGuildHub.toc](../ForeverGuildHub/ForeverGuildHub.toc). Для нового релізу спочатку онови її. Скрипт нижче бере TOC, перелічені в ньому файли й теку Media, зберігає папку `ForeverGuildHub/` усередині ZIP і перевіряє вміст. Режим `x` захищає попередній архів від перезапису.
+## Зібрати ZIP для CurseForge
 
 ```powershell
-@'
-from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
-
-root = Path("ForeverGuildHub")
-toc = root / "ForeverGuildHub.toc"
-lines = [line.strip() for line in toc.read_text(encoding="utf-8-sig").splitlines()]
-version = next(line.split(":", 1)[1].strip() for line in lines if line.startswith("## Version:"))
-files = [toc] + [root / line for line in lines if line and not line.startswith("#")]
-files += sorted((root / "Media").glob("*"))
-assert all(path.is_file() for path in files)
-archive = Path(f"ForeverGuildHub-{version}.zip")
-with ZipFile(archive, "x", compression=ZIP_DEFLATED) as bundle:
-    for path in files:
-        bundle.write(path, path.as_posix())
-with ZipFile(archive) as bundle:
-    assert bundle.testzip() is None
-    for path in files:
-        assert bundle.read(path.as_posix()) == path.read_bytes()
-print(archive.resolve())
-'@ | python -
+python pack_curseforge.py
 ```
+
+Скрипт читає версію з [ForeverGuildHub.toc](../ForeverGuildHub/ForeverGuildHub.toc) і створює `ForeverGuildHub-<version>.zip` у корені репозиторію. У ZIP є одна коренева папка `ForeverGuildHub/` із TOC, переліченими в ньому файлами, шрифтами, ліцензією шрифтів і текстурою іконок. Повторний запуск зберігає наявний ZIP.

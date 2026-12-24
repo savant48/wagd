@@ -42,8 +42,8 @@ function F.slot(id, off)
     return kind
 end
 
-function F.capacity(slot)
-    return (slot == "FINGER" or slot == "TRINKET") and 3 or 1
+function F.capacity(slot,p)
+    return (slot == "FINGER" or slot == "TRINKET") and 2 or (p or 1)
 end
 
 -- One map entry per ID. A two-hander reserves both hands in its own tier.
@@ -61,10 +61,16 @@ end
 
 function F.conflicts(list, id, slot, p)
     local full = F.occupants(list, slot, p, id)
-    if #full < F.capacity(slot) then full = {} end
-    if F.kind(id) == "TWO" then
-        for _, other in ipairs(F.occupants(list, "WEAPON_OFF", p, id)) do
-            if list[other].slot == "WEAPON_OFF" then full[#full+1] = other end
+    -- Each two-hander consumes one alternative on each side.
+    if #full < F.capacity(slot,p) then full = {} end
+    if F.kind(id)=="TWO" then
+        local off=F.occupants(list,"WEAPON_OFF",p,id)
+        if #off>=F.capacity("WEAPON_OFF",p) then
+            local seen={}
+            for _,other in ipairs(full) do seen[other]=true end
+            for _,other in ipairs(off) do
+                if not seen[other] then full[#full+1]=other end
+            end
         end
     end
     return full
@@ -78,11 +84,16 @@ function F.assign(id, slot, p, replace)
         local conflicts = F.conflicts(list, id, slot, p)
         if #conflicts > 0 then
             if not replace then return false, conflicts end
-            if F.capacity(slot) == 3 then
-                if not list[replace] or list[replace].slot ~= slot or list[replace].p ~= p then return false end
-                list[replace] = nil
-            else
-                for _, old in ipairs(conflicts) do list[old] = nil end
+            local found=false
+            for _,old in ipairs(conflicts) do if old==replace then found=true end end
+            if not found then return false,conflicts end
+            list[replace]=nil
+            -- A full two-hand tier may need one replacement in each column.
+            for _,old in ipairs(F.conflicts(list,id,slot,p)) do
+                if list[old] then
+                    list[old]=nil
+                    if #F.conflicts(list,id,slot,p)==0 then break end
+                end
             end
         end
         list[id] = {slot=slot, p=p}
@@ -101,13 +112,14 @@ end
 -- persistent key from the given name while the surname is still loading.
 local function fullName(first,last)
     if not F.readable(first) or type(first)~="string" or first=="" then return end
-    if first:find(" ",1,true) then return first end
+    if first:find(" ",1,true) then return F.guild.name(first) end
     if F.readable(last) and type(last)=="string" and last~="" then
-        return first.." "..last
+        return F.guild.name(first.." "..last)
     end
 end
 
 function F.unitName(unit)
+    if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret and C_Secrets.ShouldUnitIdentityBeSecret(unit) then return end
     local name=fullName(UnitName(unit))
     if not name and UnitNameUnmodified then name=fullName(UnitNameUnmodified(unit)) end
     if not name and GetUnitName then name=fullName(GetUnitName(unit,true)) end
@@ -131,7 +143,7 @@ end
 function F.changed()
     F.me.updatedAt = math.max(GetServerTime(), F.me.updatedAt + 1)
     F.me.pendingSync = true
-    F.announceSoon()
+    if F.guild.live then F.guild.profile() else F.announceSoon() end
     F.refresh()
 end
 
@@ -325,7 +337,7 @@ local function lootChat(msg, sender)
         local prefix = LOOT_ITEM_SELF:match("^([^%%]+)")
         if prefix and msg:sub(1,#prefix) == prefix then name = F.name end
     end
-    F.recordLoot(F,name,id)
+    F.recordLoot(F,F.guild.name(name),id)
 end
 
 -- Inspections are session-only. Never advance another player's sync clock.
@@ -473,6 +485,8 @@ function events.PLAYER_LOGIN()
     ForeverGuildHubDB.tierBank[F.name] = F.bank
     roster()
     F.Loot.init()
+    F.guild.init()
+    F.guild.bind()
     F.startComms()
     equipmentChanged()
     F.scanTier()
@@ -517,7 +531,7 @@ function events.PLAYER_EQUIPMENT_CHANGED() equipmentChanged(true) end
 function events.PLAYER_REGEN_ENABLED() equipmentChanged() F.scanTier() end
 events.BAG_UPDATE_DELAYED = F.scanTier
 function events.CHAT_MSG_ADDON(...) F.receive(...) end
-function events.ENCOUNTER_LOOT_RECEIVED(_, id, _, _, name) F.recordLoot(F,name,id) end
+function events.ENCOUNTER_LOOT_RECEIVED(_, id, _, _, name) F.recordLoot(F,F.guild.name(name),id) end
 events.CHAT_MSG_LOOT = lootChat
 events.INSPECT_READY = inspectReady
 local frame = CreateFrame("Frame")
