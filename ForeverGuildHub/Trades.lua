@@ -94,6 +94,36 @@ local function syncModal()
         H.close() H.redraw()
     end,"primary")
 end
+-- The crafted item when the recipe makes one, otherwise the spell itself (enchants).
+local function craftedItem(id)
+    local api=C_TradeSkillUI
+    if not api or not api.GetRecipeOutputItemData then return end
+    local ok,data=pcall(api.GetRecipeOutputItemData,id)
+    return ok and data and data.itemID
+end
+local function linkRecipe(id)
+    local item=craftedItem(id)
+    local link=not item and C_Spell.GetSpellLink and C_Spell.GetSpellLink(id)
+    if (item or link) and ChatFrameUtil and ChatFrameUtil.LinkItem then ChatFrameUtil.LinkItem(item,link) end
+end
+-- Standard tooltip on hover, Shift+click to link; a plain click runs "click".
+local function recipeButton(b,name,id,click)
+    b.action=function()
+        if IsShiftKeyDown() then
+            if id then linkRecipe(id) end
+        elseif click then click() end
+    end
+    b:EnableMouse(true)
+    b.enter=function()
+        GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+        local item=id and craftedItem(id)
+        if item then GameTooltip:SetItemByID(item)
+        elseif id then GameTooltip:SetSpellByID(id)
+        else GameTooltip:SetText(name) end
+        GameTooltip:Show()
+    end
+    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+end
 local function byPlayer(s)
     local people={}
     for i,p in ipairs(S.people) do if matches(p.name,search) then people[#people+1]=i end end
@@ -156,22 +186,26 @@ local function byPlayer(s)
             if r:lower():find(query,1,true) then recipes[#recipes+1]=r end
         end
         rows[#rows+1]={title=v.name.." ("..v.skill..")",count=#recipes}
-        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1]} end
+        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1],job=v} end
         if #recipes==0 then rows[#rows+1]={empty=true} end
     end
-    list:rows(rows,39,function(row,y)
-        list:box(0,y,list.w,39,"card")
+    -- A grid of thin rules instead of boxes around recipes.
+    list:rows(rows,30,function(row,y)
         if row.title then
-            list:label(12,y+8,list.w-64,23,row.title,gold,12,true)
-            list:label(list.w-52,y+8,38,23,row.count,muted,10,false,"RIGHT")
+            list:label(8,y+3,list.w-60,24,row.title,gold,13,true)
+            list:label(list.w-46,y+3,38,24,row.count,muted,10,false,"RIGHT")
+            list:box(0,y+28,list.w,1,"divider")
         elseif row.empty then
-            list:label(12,y,list.w-24,28,T("No results"),muted)
+            list:label(8,y,list.w-16,30,T("No results"),muted)
         else
-            local width=(list.w-30)/2
+            local half=math.floor(list.w/2)
+            list:box(half,y,1,30,"divider")
+            list:box(0,y+29,list.w,1,"divider")
             for i,r in ipairs(row) do
-                local x=12+(i-1)*(width+6)
-                list:box(x,y+2,width,33,"inset")
-                list:label(x+9,y+2,width-18,33,r,white,12):SetWordWrap(true)
+                local x=i==1 and 0 or half+1
+                local b=list:button(x,y,i==1 and half or list.w-x,30,r,nil,{"nav",white},nil,true,12)
+                b.label:SetWordWrap(true)
+                recipeButton(b,r,G.recipeID(row.job,r))
             end
         end
     end)
@@ -220,7 +254,7 @@ local function byProfession(s)
             for _,r in ipairs(names) do
                 local makers=recipes[r] or {}
                 recipes[r]=makers
-                makers[#makers+1]={id=crafter.id,skill=crafter.job.skill}
+                makers[#makers+1]={id=crafter.id,skill=crafter.job.skill,job=crafter.job}
             end
         end
         if complete then data.recipes[job]=recipes end
@@ -254,6 +288,7 @@ local function byProfession(s)
         local makers=recipes[r]
         for _,c in ipairs(makers) do if S.people[c.id].online then online=online+1 end end
         local b=list:button(0,y,list.w,37,r,function() recipe=r H.redraw() end,active==r and "on" or "dark",nil,true,12)
+        recipeButton(b,r,G.recipeID(makers[1].job,r),function() recipe=r H.redraw() end)
         b.label:SetWidth(list.w-70)
         b.label:SetWordWrap(true)
         list:button(list.w-52,y+8,43,21,F.ui.color(online,green).."/"..#makers,nil,"plain",nil,false,10,true)

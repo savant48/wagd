@@ -171,6 +171,9 @@ local function hasLabel(list, name)
     for _,label in ipairs(list.pool.label or {}) do
         if label:visible() and tostring(label:GetText()):find(name,1,true) then return true end
     end
+    for _,b in ipairs(list.pool.button or {}) do
+        if b:visible() and tostring(b.label:GetText()):find(name,1,true) then return true end
+    end
     return false
 end
 assert(not hasLabel(H.body.scrolls.guild,names.raid3) and not H.body.pool.check[1].checked)
@@ -226,12 +229,32 @@ local function testProfessionRendering()
     assert(not g.trades().index[foreign])
     H.go(4)
     local list=H.body.scrolls.personal
-    assert(list.limit>16000 and #list.pool.label<30 and lookups==900)
+    assert(list.limit>13000 and #list.pool.button<40 and lookups==900)
     assert(hasLabel(list,"Recipe 10001"))
     list:scrollTo(list.limit)
     assert(not hasLabel(list,"Recipe 10001") and hasLabel(list,"Recipe 10900"))
     H.redraw()
-    assert(lookups==900 and #list.pool.label<30)
+    assert(lookups==900 and #list.pool.button<40)
+    -- Hover shows the standard tooltip; Shift+click links the crafted item or the spell.
+    local saved={C_TradeSkillUI.GetRecipeOutputItemData,C_Spell.GetSpellLink,IsShiftKeyDown,ChatFrameUtil,GameTooltip.SetSpellByID,GameTooltip.SetItemByID}
+    local tip,linked
+    C_TradeSkillUI.GetRecipeOutputItemData=function(id) if id%2==0 then return {itemID=id+1} end return {} end
+    C_Spell.GetSpellLink=function(id) return "|Hspell:"..id.."|h" end
+    ChatFrameUtil={LinkItem=function(item,link) linked=item or link end}
+    GameTooltip.SetSpellByID=function(_,id) tip="spell"..id end
+    GameTooltip.SetItemByID=function(_,id) tip="item"..id end
+    local function cell(name)
+        for _,b in ipairs(list.pool.button) do if b:visible() and b.label:GetText()==name then return b end end
+    end
+    list:scrollTo(0)
+    local even,odd=assert(cell("Recipe 10002")),assert(cell("Recipe 10001"))
+    even.scripts.OnEnter(even) assert(tip=="item10003")
+    odd.scripts.OnEnter(odd) assert(tip=="spell10001")
+    IsShiftKeyDown=function() return true end
+    even.scripts.OnClick(even,"LeftButton") assert(linked==10003)
+    odd.scripts.OnClick(odd,"LeftButton") assert(linked=="|Hspell:10001|h")
+    C_TradeSkillUI.GetRecipeOutputItemData,C_Spell.GetSpellLink,IsShiftKeyDown,ChatFrameUtil,GameTooltip.SetSpellByID,GameTooltip.SetItemByID=
+        saved[1],saved[2],saved[3],saved[4],saved[5],saved[6]
     click("By profession")
     assert(lookups==900)
     click("Engineering")

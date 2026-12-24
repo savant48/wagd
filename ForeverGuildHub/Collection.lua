@@ -111,6 +111,19 @@ function G.recipes(job)
     if ready then recipeLists[ids]=result end
     return result,ready
 end
+-- Names are what the lists show; the recipe ID is what tooltips and chat links need.
+local recipeIndex=setmetatable({},{__mode="k"})
+function G.recipeID(job,name)
+    local ids=job.recipeIDs
+    if not ids then return end
+    local index=recipeIndex[ids]
+    if not index or not index[name] then
+        index={}
+        for id in pairs(ids) do index[spellNames[id] or "Spell #"..id]=id end
+        recipeIndex[ids]=index
+    end
+    return index[name]
+end
 local function knownJobs()
     if not GetProfessions or not GetProfessionInfo then return mine() end
     local cache=mine()

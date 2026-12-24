@@ -26,7 +26,7 @@
 | Ростери, склад, календар, форми подій | [Guild.lua](../ForeverGuildHub/Guild.lua) → `H.builders[2]`, `H.builders[3]`, `eventModal`, `eventFields`, `eventDatePicker`, `participants`, `eventCard`, `rosterModal` |
 | Календар → Raid ID або Таблиця луту | [Guild.lua](../ForeverGuildHub/Guild.lua) → `eventHistory`, `H.refreshCalendar` → `L.eventRun`, `L.openEvent` |
 | Повідомлення майстру | [Trades.lua](../ForeverGuildHub/Trades.lua) → `H.whisper` → `ChatFrameUtil.ActivateChat` → `SetTellTarget` → `SetChatType("WHISPER")` → `UpdateHeader()` |
-| Професії | `H.builders[4]` → `G.trades`, `G.recipes`, `professionIndex`, `Surface:rows`. Відомі користувачі аддону з поточної гільдії, пошук за гравцем або рецептом, обране та публікація вибраних професій через `syncModal` |
+| Професії | `H.builders[4]` → `G.trades`, `G.recipes`, `professionIndex`, `Surface:rows`. Відомі користувачі аддону з поточної гільдії, пошук за гравцем або рецептом, обране та публікація вибраних професій через `syncModal`. Наведення на рецепт показує стандартний тултіп предмета (для чарів — закляття), Shift+клік вставляє посилання в чат (`recipeButton`, `G.recipeID`) |
 | Банк | `H.builders[5]` → `G.bankView` для живих даних. Request data, пошук за назвою або ID, 98 слотів, підказки й загальна сума золота. Вкладки банку горизонтальні в обох скінах |
 | Шрифти та піктограми | [Media](../ForeverGuildHub/Media), `F.ui.font`, `H.symbol` |
 
