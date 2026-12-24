@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: ForeverGuild Hub
+## Notes: Guild Hub UI preview with Forever Wishlist. Use /fgh.
+## Version: 0.7.7-ui
+## SavedVariables: ForeverGuildHubDB
+## IconTexture: Interface\Icons\INV_Crown_01
+
+Locale.lua
+LootData.lua
+Catalog.lua
+Samples.lua
+Loot.lua
+Core.lua
+Comms.lua
+Developer.lua
+UI.lua
+Hub.lua
+Guild.lua
+Trades.lua
+LootUI.lua

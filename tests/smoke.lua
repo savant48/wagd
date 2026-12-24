@@ -1,0 +1,1554 @@
+-- Run with Lua 5.1 from the project root. No live client or game files required.
+local now, locked, denied, nextCode, frames, tickers, timers, sent = 20,false,false,0,{},{},{},{}
+local names = {player="Savant Moltenmind",raid1="Savant Moltenmind",raid2="Summer Rain",raid3="Amber Light"}
+local function noop() end
+local methods = {}
+local function widget(parent)
+    local w = setmetatable({scripts={},parent=parent,shown=true},{__index=methods})
+    frames[#frames+1]=w
+    return w
+end
+for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID SetFocus SetUnit RegisterEvent AddMessage"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
+function methods:SetScrollChild(child) self.child=child end
+function methods:SetVerticalScroll(v) self.scroll=v end
+function methods:GetEffectiveScale() return self.scale or (self.parent and self.parent:GetEffectiveScale()) or 1 end
+function methods:GetLeft() return 0 end
+function methods:GetTop() return 720 end
+function methods:GetStringHeight() return 14*math.ceil(self:GetStringWidth()/self.width) end
+function methods:GetStringWidth() return #tostring(self.value or "")*5 end
+time=os.time
+function methods:SetValue(n)
+    self.sliderValue=n
+    if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,n) end
+end
+methods.CreateLine=widget
+methods.SetThickness,methods.SetStartPoint,methods.SetEndPoint=noop,noop,noop
+methods.CreateTexture=widget
+methods.CreateFontString=widget
+function methods:SetSize(w,h) self.width,self.height=w,h end
+function methods:SetScript(k,fn) self.scripts[k]=fn end
+function methods:GetScript(k) return self.scripts[k] end
+function methods:SetMaxBytes(n) self.maxBytes=n end
+function methods:SetText(t)
+    self.value=t
+    if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+end
+methods.SetAutoFocus,methods.SetFontObject,methods.SetMaxLetters=noop,noop,noop
+methods.ClearFocus,methods.SetHeight,methods.SetEnabled=noop,noop,noop
+methods.SetHighlightTexture,methods.AddLine,methods.ClearAllPoints=noop,noop,noop
+function methods:GetParent() return self.parent end
+function methods:SetPoint(a,b,c,x,y)
+    self.point,self.relativeTo,self.relative,self.x,self.y=a,b,c,x,y
+end
+function methods:GetPoint() return self.point,self.relativeTo,self.relative,self.x,self.y end
+function methods:SetScale(s) self.scale=s end
+function methods:GetScale() return self.scale or 1 end
+function methods:GetText() return self.value or "" end
+function methods:GetWidth() return 1360 end
+function methods:GetHeight() return 768 end
+function methods:GetFrameLevel() return 1 end
+function methods:SetShown(v)
+    if v==self.shown then return end
+    self.shown=v
+    local fn=self.scripts[v and "OnShow" or "OnHide"]
+    if fn then fn(self) end
+end
+function methods:Show() self:SetShown(true) end
+function methods:Hide() self:SetShown(false) end
+function methods:IsShown() return self.shown end
+function methods:IsMouseOver() return false end
+function methods:SetAttribute(k,v) self[k]=v end
+function methods:GetAttribute(k) return self[k] end
+function methods:visible() return self.shown and (not self.parent or self.parent:visible()) end
+function CreateFrame(kind,name,p) local f=widget(p) if name then _G[name]=f end return f end
+local function click(label)
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnClick and
+            ((w.label and tostring(w.label.value):find(label,1,true)) or (w.title and tostring(w.title.value):find(label,1,true))) then
+            w.scripts.OnClick(w,"LeftButton") return
+        end
+    end
+    error("button not found "..label)
+end
+UIParent,GameTooltip,ChatFrame1EditBox,ChatFrame1=widget(),widget(),widget(),widget()
+function GameTooltip:AddLine(value) self.line=value end
+Minimap=widget(UIParent)
+Minimap.HookScript=methods.SetScript
+function Minimap:GetWidth() return 160 end
+function Minimap:GetHeight() return 160 end
+function Minimap:GetCenter() return 100,100 end
+function Minimap:GetEffectiveScale() return 0.75 end
+function GetCursorPosition() return 75,150 end
+DEFAULT_CHAT_FRAME=ChatFrame1
+SlashCmdList,UISpecialFrames,RAID_CLASS_COLORS={},{},{MAGE={r=1,g=1,b=1}}
+date=os.date
+function GetTime() return now end
+function GetServerTime() return 1800000000+math.floor(now) end
+-- WoW Forever commonly returns the surname separately, including for the player.
+function UnitName(u)
+    local name=names[u]
+    if name then return name:match("^(%S+) (.+)$") end
+end
+function UnitGUID(u) return "guid"..u end
+function UnitClass() return "Mage","MAGE",8 end
+function IsInRaid() return true end
+IsInGroup,IsInGuild,UnitIsGroupLeader=IsInRaid,IsInRaid,IsInRaid
+function IsInInstance() return locked end
+function InCombatLockdown() return false end
+function GetNumGroupMembers() return 3 end
+function GetInventoryItemID(unit,slot) return (unit=="player" and 100 or 200)+slot end
+local bags = {[0]={279031},[4]={280451}}
+NUM_BAG_SLOTS=4
+C_Container={
+    GetContainerNumSlots=function(bag)
+        assert(bag>=0 and bag<=4)
+        return bag==0 and 16 or #(bags[bag] or {})
+    end,
+    GetContainerItemID=function(bag,slot) return bags[bag][slot] end,
+}
+function CanInspect(u) return u=="raid2" end
+local inspection
+function NotifyInspect(u) inspection=u end
+ClearInspectPlayer=noop
+function IsShiftKeyDown() return false end
+local filter,linkHandler
+ChatFrame1.editBox=ChatFrame1EditBox
+local chatBox,activeChat=ChatFrame1EditBox,nil
+ChatFrameUtil={
+    GetActiveWindow=function() return activeChat end,
+    ChooseBoxForSend=function() return chatBox end,
+    OpenChat=function(text,frame)
+        assert(frame==(activeChat and activeChat.chatFrame or ChatFrame1))
+        chatBox:Show()
+        chatBox:SetFocus()
+        -- Forever queues even an empty string until the next edit-box update.
+        chatBox.pendingText=text
+        return chatBox
+    end,
+    AddMessageEventFilter=function(_,fn) filter=fn end,
+}
+local function chatFrameUpdate()
+    if chatBox.pendingText then
+        chatBox:SetText(chatBox.pendingText)
+        chatBox.pendingText=nil
+    end
+end
+LinkTypes={AddOn="addon"}
+local handlers={}
+EventRegistry={}
+function EventRegistry:RegisterCallback(event,f,owner)
+    handlers[event]=function(...) f(owner,...) end
+    if event=="SetItemRef" then linkHandler=f end
+end
+function EventRegistry:TriggerEvent(event,...)
+    if handlers[event] then handlers[event](...) end
+end
+function methods:OnPreSendText()
+    EventRegistry:TriggerEvent("ChatFrame.OnEditBoxPreSendText",self)
+end
+C_Timer={After=function(delay,fn) timers[#timers+1]={now+delay,fn} end,
+    NewTicker=function(delay,fn) tickers[delay]=fn end}
+local function advance(seconds)
+    for _=1,seconds*4 do
+        now=now+0.25
+        for i=#timers,1,-1 do if timers[i][1]<=now then table.remove(timers,i)[2]() end end
+        for _,fn in pairs(tickers) do fn() end
+    end
+end
+C_ChatInfo={RegisterAddonMessagePrefix=noop,InChatMessagingLockdown=function() return denied end,
+    SendAddonMessage=function(tag,msg,ch,to)
+        assert(not locked and not denied and #msg<=255 and tag=="FWL1")
+        sent[#sent+1]={msg,ch,to}
+        local result=nextCode
+        nextCode=0
+        return result
+    end}
+C_Item={GetItemInfoInstant=function(id) return id,nil,nil,"" end,
+    GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end}
+local F={}
+local addon="ForeverGuildHub"
+ForeverGuildHubDB={language="en"}
+for file in io.lines(addon.."/"..addon..".toc") do
+    file=file:gsub("\r","")
+    if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,F) end
+end
+local function event(e,...)
+    for _,f in ipairs(frames) do
+        if f.scripts.OnEvent then f.scripts.OnEvent(f,e,...) return end
+    end
+end
+local function testForeverNames()
+    local db=ForeverGuildHubDB
+    local full=names.player
+    local function record()
+        return {class="MAGE",updatedAt=12,tier="000000",equip=F.equipment("player"),
+            wishlist={[279493]={slot="HANDS",p=1}}}
+    end
+    local old=record()
+    old.pendingSync=false
+    db.playerDB={Savant=old,[full]=record()}
+    db.tierBank={Savant={FEET=true}}
+    db.raidHistory={Savant={}}
+    local history=db.raidHistory.Savant
+    event("PLAYER_LOGIN")
+    assert(F.name==full and F.me==old and F.db[full]==old and not F.db.Savant)
+    assert(F.bank.FEET and not db.tierBank.Savant and F.Loot.history==history and not db.raidHistory.Savant)
+    assert(F.me.wishlist[279493].p==1 and F.roster[full] and not F.roster.Savant)
+    assert(#F.tierRows(false)==3 and #F.tierRows(true)==3)
+    F.receive("FWL1","D:10:1:1:"..F.pack(old),"GUILD",full)
+    assert(F.db[full]==F.me and not F.db.Savant)
+    F.me.wishlist={} F.bank.FEET=nil
+
+    local savedName=UnitName
+    UnitName=function() return full,"Moltenmind" end
+    assert(F.unitName("player")==full)
+    UnitName=function() return "Savant" end
+    assert(not F.unitName("player"))
+    UnitNameUnmodified=function() return "Savant","Moltenmind" end
+    assert(F.unitName("player")==full)
+    UnitNameUnmodified=nil
+    GetUnitName=function(unit,withSurname) assert(withSurname) return full end
+    assert(F.unitName("player")==full)
+    GetUnitName=nil
+    UnitName=savedName
+
+    local other=names.raid2
+    names.raid2="Savant Frostwind"
+    event("UNIT_NAME_UPDATE","raid2")
+    assert(F.roster[full] and F.roster[names.raid2] and #F.tierRows(true)==3)
+    names.raid2=other
+    event("UNIT_NAME_UPDATE","raid2")
+    local function checkMigration()
+        local legacy=record()
+        legacy.pendingSync=true
+        local store={playerDB={Savant=legacy,["Savant Frostwind"]=record()}}
+        F.migrateLocalName(store,full,"MAGE")
+        assert(store.playerDB.Savant==legacy and not store.playerDB[full])
+        store.playerDB["Savant Frostwind"]=nil
+        store.playerDB[full]=record()
+        store.playerDB[full].wishlist[279493].p=2
+        F.migrateLocalName(store,full,"MAGE")
+        assert(store.playerDB.Savant==legacy and store.playerDB[full].wishlist[279493].p==2)
+        store.playerDB[full]=nil
+        F.migrateLocalName(store,full,"MAGE")
+        assert(store.playerDB[full]==legacy and not store.playerDB.Savant and legacy.pendingSync)
+    end
+    checkMigration()
+    print("Forever split names, cache echo, bank, history, matching first names and conflicting wishes OK")
+end
+testForeverNames()
+event("PLAYER_ENTERING_WORLD")
+assert(F.me.tier=="100200")
+advance(5)
+assert(#sent>=4 and F.me.equip[19]==119)
+local ids, bosses={},0
+for _,r in ipairs(F.raids) do
+    for _,b in ipairs(r.bosses) do
+        if not b.group then bosses=bosses+1 end
+        assert(#b.items>0)
+        for _,id in ipairs(b.items) do ids[id]=true assert(F.index[id]) end
+    end
+end
+for i,id in ipairs(F.catalog) do assert(ids[id] and F.index[id]==i) end
+assert(bosses==23 and #F.catalog<683)
+print("catalog",bosses,#F.catalog)
+SlashCmdList.FOREVERGUILDHUB()
+click("Raid Browser")
+assert(not ForeverGuildHubWindow.share:visible())
+assert(ForeverGuildHubWindow:GetScale()<.92)
+for _,w in ipairs(frames) do
+    if w:visible() and w.label then assert(not w.label:GetText():match("^P[123]$")) end
+end
+local function itemClick(id,mouse)
+    for _,w in ipairs(frames) do
+        if w.id==id and w:visible() and w.scripts.OnClick then w.scripts.OnClick(w,mouse) return end
+    end
+    error("item not found "..id)
+end
+itemClick(279493,"LeftButton")
+assert(not F.me.wishlist[279493])
+click("P1|r     ")
+assert(F.me.wishlist[279493].p==1)
+click("My Character")
+itemClick(279493,"RightButton")
+click("Clear")
+assert(not F.me.wishlist[279493])
+local a,b=unpack(F.hints.HEAD)
+assert(F.assign(a,"HEAD",1))
+assert(not F.assign(b,"HEAD",1) and F.me.wishlist[a])
+assert(F.assign(b,"HEAD",1,a) and not F.me.wishlist[a])
+local one,other=unpack(F.hints.ONE)
+local two=F.hints.TWO[1]
+assert(F.assign(one,"WEAPON_MAIN",1))
+assert(F.assign(other,"WEAPON_OFF",1))
+local ok,conflicts=F.assign(two,"WEAPON_MAIN",1)
+assert(not ok and #conflicts==2)
+assert(F.assign(two,"WEAPON_MAIN",1,one))
+assert(not F.me.wishlist[one] and not F.me.wishlist[other])
+assert(not F.assign(other,"WEAPON_OFF",1))
+for _,slot in ipairs({"FINGER","TRINKET"}) do
+    local ii=F.hints[slot]
+    for i=1,3 do assert(F.assign(ii[i],slot,1)) end
+    assert(not F.assign(ii[4],slot,1))
+    assert(F.assign(ii[4],slot,1,ii[2]) and not F.me.wishlist[ii[2]])
+    assert(F.assign(ii[4],slot,3))
+    assert(#F.occupants(F.me.wishlist,slot,1)==2)
+end
+print("UI selection, capacities and conflicts OK")
+F.me.wishlist={}
+for slot in pairs(F.slots) do
+    local pool=slot=="WEAPON_OFF" and F.hints.ONE or F.hints[slot]
+    for p=1,3 do
+        for j=1,F.capacity(slot) do
+            assert(F.assign(pool[(p-1)*F.capacity(slot)+j],slot,p))
+        end
+    end
+end
+local payload=F.pack(F.me)
+assert(#payload==205)
+locked=true
+sent={}
+advance(4)
+assert(#sent==0 and F.me.pendingSync and ForeverGuildHubWindow.share:visible())
+click("Share in Chat")
+chatFrameUpdate()
+local preview="[FWL: Wishlist + gear + Tier 1]"
+assert(ChatFrame1EditBox.chatType=="RAID" and ChatFrame1EditBox.value==preview)
+ChatFrame1EditBox:OnPreSendText()
+assert(ChatFrame1EditBox.chatType=="RAID" and ChatFrame1EditBox.value=="!FWL:"..payload.."100200")
+assert(#ChatFrame1EditBox.value==216)
+local raidCheck=IsInRaid
+IsInRaid=function() return false end
+chatBox=widget()
+chatBox:Hide()
+function chatBox:SetChatType(channel) self.chatType=channel end
+function chatBox:UpdateHeader() self.header=self.chatType end
+click("Share in Chat")
+chatFrameUpdate()
+assert(chatBox.value==preview)
+chatBox:OnPreSendText()
+assert(chatBox:IsShown() and chatBox.header=="PARTY" and chatBox.value==ChatFrame1EditBox.value)
+chatBox:SetText("Unfinished message")
+click("Share in Chat")
+chatFrameUpdate()
+assert(chatBox:GetText()=="Unfinished message" and #sent==0)
+IsInRaid=raidCheck
+activeChat=chatBox
+activeChat.chatFrame=widget()
+function chatBox:GetChatType() return self.chatType end
+local function draftShare(channel)
+    chatBox:SetText("")
+    chatBox.chatType=channel
+    click("Share in Chat")
+    chatFrameUpdate()
+    assert(chatBox:GetText()==preview)
+end
+for _,channel in ipairs({"PARTY","RAID","SAY","GUILD","WHISPER"}) do
+    draftShare(channel)
+    assert(chatBox.chatType==(channel=="PARTY" and "PARTY" or "RAID"))
+    ChatFrame1EditBox:OnPreSendText()
+    chatBox:OnPreSendText()
+    assert(chatBox.value=="!FWL:"..payload.."100200")
+end
+draftShare("PARTY")
+chatBox:SetText("Custom text")
+chatBox:OnPreSendText()
+assert(chatBox.value=="Custom text")
+draftShare("RAID")
+chatBox:SetChatType("GUILD")
+chatBox:OnPreSendText()
+assert(chatBox.value=="")
+for _,evt in ipairs({"ChatFrame.OnEditBoxHide","ChatFrame.OnEditBoxFocusLost"}) do
+    draftShare("PARTY")
+    EventRegistry:TriggerEvent(evt,chatBox)
+    chatBox:OnPreSendText()
+    assert(chatBox.value==preview)
+end
+chatBox.OnPreSendText=false
+chatBox:SetText("")
+click("Share in Chat")
+chatFrameUpdate()
+assert(chatBox.value==ChatFrame1EditBox.value and chatBox.chatType=="PARTY")
+activeChat=nil
+chatBox=ChatFrame1EditBox
+assert(#sent==0)
+print("compact preview, party inside raid, channel fallback, edits and cancellation OK")
+print("single-click raid and party chat, deferred edit-box update and draft protection OK")
+local hidden,link=filter(nil,nil,ChatFrame1EditBox.value,names.raid2)
+assert(not hidden and link:find("Updated Wishlist: Summer Rain",1,true))
+assert(F.pack(F.db[names.raid2])==payload)
+assert(F.db[names.raid2].tier=="100200")
+linkHandler(nil,link:match("|H(.-)|h"))
+assert(ForeverGuildHubWindow:IsShown())
+filter(nil,nil,"!FWL:"..payload:sub(1,-2),names.raid3)
+assert(not F.db[names.raid3])
+locked=false
+denied=true
+advance(1)
+assert(#sent==0)
+denied=false
+nextCode=11
+advance(1)
+assert(F.me.pendingSync and #sent==1 and ForeverGuildHubWindow.share:visible())
+advance(5)
+assert(not F.me.pendingSync and not ForeverGuildHubWindow.share:visible())
+denied=true
+advance(1)
+assert(ForeverGuildHubWindow.share:visible())
+denied=false
+advance(1)
+assert(not ForeverGuildHubWindow.share:visible())
+sent={}
+F.receive("FWL1","VER:"..GetServerTime(),"RAID",names.raid3)
+advance(2)
+assert(sent[1][1]=="GET" and sent[1][2]=="WHISPER" and sent[1][3]==names.raid3)
+sent={}
+F.receive("FWL1","GET","WHISPER",names.raid3)
+advance(2)
+assert(#sent==3 and sent[3][1]:match("^S:"))
+for i=3,1,-1 do F.receive("FWL1",sent[i][1],"WHISPER",names.raid3) end
+assert(F.pack(F.db[names.raid3])==payload)
+assert(F.db[names.raid3].tier=="100200")
+print("60 wishes + 19 slots, chat, lockdown, retry, GET and reordered chunks OK")
+local ring=F.hints.FINGER[1]
+F.db[names.raid3].wishlist[ring].p=2
+F.me.wishlist[ring].p=3
+function GetNumLootItems() return 1 end
+function GetLootSlotLink() return "|Hitem:"..ring..":0|h[Item]|h" end
+event("LOOT_OPENED")
+assert(not ForeverGuildHubLootWindow and not F.mainVisible())
+assert(ForeverGuildHubLootNotice:IsShown() and not ForeverGuildHubLootVote)
+click("Dismiss")
+assert(not ForeverGuildHubLootNotice:IsShown() and not ForeverGuildHubLootVote)
+advance(1)
+assert(inspection=="raid2")
+event("INSPECT_READY",UnitGUID("raid2"))
+advance(1)
+event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(),"")
+event("ENCOUNTER_LOOT_RECEIVED",123,ring,GetLootSlotLink(),1,names.raid3)
+local rows=F.candidates(ring)
+assert(#rows==3 and rows[1].name==names.raid2 and rows[2].name==names.raid3 and rows[3].p==3)
+assert(rows[1].acquired and rows[2].acquired and rows[1].equip[11]==211 and rows[1].equip[12]==212)
+assert(F.db[names.raid2].equip[11]==111)
+F.me.wishlist[ring].p=1
+F.db[names.raid3].wishlist[ring].p=1
+print("loot, ranking, acquisition, inspect overlay OK")
+local original=F.db[names.raid2]
+original.updatedAt=original.updatedAt+1
+filter(nil,nil,"!FWL:"..payload,names.raid2)
+assert(original==F.db[names.raid2])
+assert(F.me==ForeverGuildHubDB.playerDB[names.player])
+local cold,loads=true,0
+local cached=C_Item.GetItemInfo
+C_Item.GetItemInfo=function(id)
+    if not cold or id~=279493 then return cached(id) end
+end
+C_Item.GetItemIconByID=function() return 123 end
+Item={CreateFromItemID=function(_,id)
+    assert(id==279493)
+    return {ContinueOnItemLoad=function(_,cb)
+        loads=loads+1
+        C_Timer.After(0.5,function() cold=false cb() end)
+    end}
+end}
+assert(not F.mainVisible() and not F.Loot.visible())
+SlashCmdList.FOREVERGUILDHUB("")
+assert(ForeverGuildHubWindow:IsShown() and not F.Loot.visible())
+click("Raid Browser")
+advance(1)
+assert(loads==1 and not cold)
+local found=false
+for _,w in ipairs(frames) do
+    if w:visible() and w.value=="[Gear 279493]" then found=true end
+end
+assert(found)
+IsShiftKeyDown=function() return true end
+itemClick(279493,"LeftButton")
+assert(F.lootVisible())
+SlashCmdList.FOREVERGUILDHUB()
+assert(not ForeverGuildHubWindow:IsShown())
+print("stale snapshot, saved state, async load, shift-click and toggle OK")
+
+SlashCmdList.FOREVERGUILDHUB()
+click("Raid Browser")
+local search
+for _,w in ipairs(frames) do
+    if w.scripts.OnTextChanged and w:visible() and w~=F.hub.input then search=w end
+end
+local function visible(s)
+    for _,w in ipairs(frames) do
+        if w:visible() and w.value and tostring(w.value):find(s,1,true) then return true end
+    end
+    return false
+end
+assert(search and search:visible())
+local waiting=true
+C_Item.GetItemInfo=function(id)
+    if id==279047 and waiting then return end
+    return cached(id)
+end
+function Item:CreateFromItemID(id)
+    assert(id==279047)
+    return {ContinueOnItemLoad=function(_,cb)
+        C_Timer.After(0.5,function() waiting=false cb() end)
+    end}
+end
+search:SetText("  gEaR 279047 ")
+assert(visible("Loading item names"))
+advance(5)
+assert(not waiting and visible("[Gear 279047]") and visible("Onyxia's Lair  /  Onyxia"))
+assert(not visible("[Gear 279493]"))
+itemClick(279047,"LeftButton")
+assert(F.lootVisible() and visible("Search results") and visible("[Gear 279047]"))
+click("Raid Browser")
+search:SetText("278496")
+assert(visible("Hyjal Summit  /  Bandalar"))
+IsShiftKeyDown=function() return false end
+itemClick(278496,"LeftButton")
+click("P1|r     ")
+if not F.me.wishlist[278496] or F.me.wishlist[278496].p~=1 then
+    click("[Gear "..F.hints.HANDS[1].."]")
+end
+assert(F.me.wishlist[278496].p==1)
+search:SetText("266436")
+assert(visible("1 match|r") and visible("Sylvestris Dusksong, Elder Minderel, Anara Chillwind"))
+search:SetText("[.*")
+assert(visible("No matching loot"))
+search.scripts.OnEscapePressed(search)
+assert(search:GetText()=="" and visible("[Gear 279493]") and visible("View boss demand"))
+search:SetText("279047")
+click("View results demand")
+assert(F.lootVisible() and visible("Search results"))
+click("Raid Browser")
+click("Khalith")
+assert(search:GetText()=="" and visible("[Gear 279496]"))
+print("all-raid search, async names, ID, sources, deduplication, priority, demand and clear OK")
+
+local mini=ForeverGuildHubMinimapButton
+assert(mini:visible() and mini.x<0 and mini.y<0)
+mini.scripts.OnEnter(mini)
+assert(GameTooltip.value=="ForeverGuild Hub")
+mini.scripts.OnClick(mini,"LeftButton")
+assert(not ForeverGuildHubWindow:IsShown())
+mini.scripts.OnClick(mini,"LeftButton")
+assert(ForeverGuildHubWindow:IsShown())
+mini.scripts.OnDragStart(mini)
+mini.scripts.OnUpdate(mini)
+mini.scripts.OnDragStop(mini)
+assert(not mini.scripts.OnUpdate and math.abs(mini.x)<0.001 and mini.y==85)
+assert(math.abs(ForeverGuildHubDB.minimapAngle-math.pi/2)<0.001)
+Minimap.GetHeight=function() return 200 end
+Minimap.scripts.OnSizeChanged()
+assert(mini.y==105)
+mini.parent=UIParent
+mini.y=14
+Minimap.scripts.OnSizeChanged()
+assert(mini.y==14)
+print("minimap tooltip, toggle, scaled drag, saved angle, resizing and collector layout OK")
+
+local tokenCount,pieceCount,seen=0,0,{}
+for _,tokens in pairs(F.tierTokens) do
+    for i,id in ipairs(tokens) do
+        assert(F.index[id] and F.hint[id]==F.tierSlots[i] and not seen[id])
+        seen[id]=true
+        tokenCount=tokenCount+1
+    end
+end
+for class,sets in pairs(F.tierClasses) do
+    for _,pieces in ipairs(sets) do
+        assert(#pieces==6)
+        for i,id in ipairs(pieces) do
+            assert(not seen[id] and sets.lookup[id].slot==i)
+            seen[id]=true
+            pieceCount=pieceCount+1
+        end
+    end
+end
+assert(tokenCount==18 and pieceCount==108)
+click("Set Priority")
+assert(visible("My Tier 1   2/6"))
+local oldTime=F.me.updatedAt
+bags[0]={279031,279031,280455,279029,280999,279034,279037}
+event("BAG_UPDATE_DELAYED")
+assert(F.me.tier=="200210" and F.me.updatedAt>oldTime)
+local tierTime=F.me.updatedAt
+event("BAG_UPDATE_DELAYED")
+assert(F.me.updatedAt==tierTime)
+local inv=GetInventoryItemID
+function GetInventoryItemID(unit,i)
+    if unit=="player" and i==1 then return 280455 end
+    if unit=="player" and i==3 then return 280454 end
+    return inv(unit,i)
+end
+event("PLAYER_EQUIPMENT_CHANGED")
+local own=F.tierRow(F.name)
+assert(own.count==4 and own.cells[1].source=="Worn" and own.cells[2].source=="Worn")
+assert(own.cells[4].source=="Bag" and own.cells[5].source=="Token")
+click("[ ] Bank")
+assert(ForeverGuildHubDB.tierBank[F.name].HEAD and F.tierRow(F.name).count==4)
+advance(1)
+click("[x] Bank")
+assert(not F.bank.HEAD)
+locked=true
+sent={}
+F.toggleBank("CHEST")
+advance(1)
+assert(F.me.pendingSync and #sent==0 and F.me.tier=="206210" and visible("My Tier 1   5/6"))
+local before=F.tierRow(F.name)
+assert(before.cells[3].source=="Bank" and not before.cells[6].source)
+local data=F.pack(F.me,true)
+filter(nil,nil,"!FWL:"..data,"Test Character")
+local other=F.tierRow("Test Character")
+assert(other.count==5 and other.cells[3].source=="Bank")
+filter(nil,nil,"!FWL:"..F.pack(F.me),"Legacy Player")
+assert(not F.tierRow("Legacy Player").known)
+filter(nil,nil,"!FWL:"..F.pack(F.me).."555555","Bad Data")
+assert(not F.db["Bad Data"])
+locked=false
+F.receive("FWL1","S:"..F.me.updatedAt..":206210","WHISPER","Legacy Player")
+assert(F.tierRow("Legacy Player").count==5)
+F.receive("FWL1","S:"..(F.me.updatedAt-1)..":000000","WHISPER","Legacy Player")
+assert(F.tierRow("Legacy Player").count==5)
+print("tier IDs, bags, equipment, class exclusion, duplicates, manual bank, chat and legacy sync OK")
+
+F.db[names.raid2].wishlist[279040]={slot="FEET",p=2}
+F.db[names.raid3].wishlist[279040]={slot="FEET",p=1}
+F.me.wishlist[279040]=nil
+local eligible=F.tierRows(false,"Warden",6,false)
+assert(#eligible==3 and eligible[1].name==names.raid3 and eligible[2].name==names.raid2)
+assert(F.tierRows(false,nil,nil,true)[1].name==F.name)
+assert(F.tierRows(false,nil,nil,false)[1].count==2)
+assert(#F.tierRows(false,"Sentinel")==0)
+assert(#F.tierRows(true,nil,nil)==5)
+event("ENCOUNTER_LOOT_RECEIVED",123,279040,"",1,names.raid3)
+assert(F.tierRow(names.raid3).cells[6].source=="Loot" and #F.tierRows(false,"Warden",6)==2)
+F.roster["New Member"]={class="DRUID",unit="raid4"}
+assert(#F.tierRows(false,nil,nil)==4 and #F.tierRows(false,nil,6)==2)
+F.inspected["New Member"]={at=GetServerTime(),equip={[1]=280998,[3]=280976,[5]=280994,[10]=280991}}
+local druid=F.tierRow("New Member")
+assert(not druid.known and druid.count==4)
+click("Warden")
+click("Feet")
+assert(visible("Missing Feet") and visible("PLAYERS   2"))
+click("Missing Feet")
+assert(visible("PLAYERS   4"))
+click("Sentinel")
+assert(visible("No matching players"))
+click("All tokens")
+click("Fewest pieces first")
+assert(visible("Most pieces first"))
+print("tier group, token demand, priority sorting, loot, partial inspection, variants and filters OK")
+bags[4]={280451,279040,280452}
+event("BAG_UPDATE_DELAYED")
+assert(F.tierRow(F.name).count==6)
+bags[4]={}
+event("BAG_UPDATE_DELAYED")
+assert(F.tierRow(F.name).count==5 and F.tierRow(F.name).cells[4].source=="Token")
+bags[0]={}
+event("BAG_UPDATE_DELAYED")
+assert(F.tierRow(F.name).count==3 and ForeverGuildHubDB.tierBank[F.name].CHEST)
+advance(5)
+local old="Legacy Player"
+F.db[old].tier=nil
+sent={}
+F.receive("FWL1","VER:"..F.db[old].updatedAt,"WHISPER",old)
+advance(4)
+F.receive("FWL1","VER:"..F.db[old].updatedAt,"WHISPER",old)
+advance(1)
+assert(#sent==1 and sent[1][1]=="GET" and sent[1][3]==old)
+print("complete set, bag removals, bank persistence and missing set sync recovery OK")
+
+local function testDeveloper()
+    local bossesTested,itemsTested=0,0
+    for _,raid in ipairs(F.raids) do
+        for _,boss in ipairs(raid.bosses) do
+            if not boss.group then
+                bossesTested=bossesTested+1
+                local sim=F.newPreview(boss,boss.items,true)
+                assert(#F.tierRows(false,nil,nil,false,sim)==12)
+                for _,id in ipairs(boss.items) do
+                    local choices=F.candidates(id,false,sim)
+                    assert(#choices>=3,boss.name.." "..id.." candidates "..#choices)
+                    local last=0
+                    for _,candidate in ipairs(choices) do
+                        assert(candidate.p>=last)
+                        last=candidate.p
+                        if F.slots[candidate.slot][2] then
+                            for _,pos in ipairs(F.slots[candidate.slot]) do assert(candidate.equip[pos]) end
+                        end
+                    end
+                    itemsTested=itemsTested+1
+                end
+            end
+        end
+    end
+    print("boss previews",bossesTested,"item sources",itemsTested)
+    local function control(x,y)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.scripts.OnClick and w.parent==ForeverGuildHubDeveloper and
+               w.relativeTo==x and w.relative==-y then
+                w.scripts.OnClick(w,"LeftButton")
+                return
+            end
+        end
+        error("No test control at "..x..","..y)
+    end
+    local snapshot=F.pack(F.me,true)
+    local saved,me=F.db,F.me
+    local normalScale=ForeverGuildHubWindow:GetScale()
+    sent={}
+    inspection=nil
+    local leader=UnitIsGroupLeader
+    UnitIsGroupLeader=function() return false end
+    if F.mainVisible() then SlashCmdList.FOREVERGUILDHUB("") end
+    SlashCmdList.FOREVERGUILDHUB("dev")
+    local dev=ForeverGuildHubDeveloper
+    assert(F.preview and dev:visible() and dev.parent==UIParent and not F.mainVisible())
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(dev:visible() and F.mainVisible() and not visible("Share in Chat"))
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(dev:visible() and not F.mainVisible() and not F.preview.killed)
+    click("Kill boss")
+    assert(F.preview.killed and #F.preview.items==3)
+    local notice=ForeverGuildHubLootNotice
+    assert(not ForeverGuildHubLootVote and notice:visible())
+    notice.open.scripts.OnClick()
+    assert(F.Loot.visible() and not ForeverGuildHubLootVote)
+    click("Start item")
+    assert(F.Loot.boss.drops[1].started and not F.Loot.boss.drops[2].started)
+    click("Start all")
+    ForeverGuildHubLootWindow:Hide()
+    F.Loot.refresh()
+    local vote,second,third=ForeverGuildHubLootVote,ForeverGuildHubLootVote2,ForeverGuildHubLootVote3
+    local test=F.preview
+    assert(dev:visible() and not F.mainVisible() and not F.Loot.visible() and not notice:visible())
+    assert(vote:visible() and second:visible() and third:visible())
+    assert(vote.drop~=second.drop and second.drop~=third.drop and vote.relativeTo==third.relativeTo)
+    assert(vote.y~=second.y or vote.x~=second.x)
+    local firstDrop=vote.drop
+    vote.edit:SetText("first item")
+    second.edit:SetText("second item")
+    assert(vote.relativeTo.point=="BOTTOM" and vote:GetScale()==0.7)
+    assert(not notice:visible() and not F.Loot.visible() and not F.mainVisible())
+    second.actions[3].scripts.OnClick()
+    assert(not second:visible() and vote:visible() and vote.edit:GetText()=="first item")
+    vote.actions[2].scripts.OnClick()
+    assert(firstDrop.rows[test.name].note=="first item" and not F.Loot.visible())
+    assert(test.run.bosses[1].drops[2].rows[test.name].note=="second item")
+    SlashCmdList.FOREVERGUILDHUB("loot")
+    local tableWin=ForeverGuildHubLootWindow
+    assert(tableWin:visible() and dev:visible() and not F.mainVisible() and third:visible())
+    assert(tableWin.relativeTo==third.relativeTo and third.x>=968)
+    tableWin:Hide()
+    assert(F.preview==test and not F.mainVisible() and third:visible())
+    third:Hide()
+    local first=F.preview.items[1]
+    local testRows=F.candidates(first,false,F.preview)
+    assert(#testRows==10)
+    control(276,481)
+    click("Award loot")
+    assert(not F.mainVisible() and F.preview.awards[first]==testRows[2].name)
+    click("Test views")
+    assert(visible("Acquired") and F.mainVisible())
+    click("Undo award")
+    advance(1)
+    assert(not visible("Acquired") and not next(F.preview.awards))
+    click("Empty list")
+    assert(visible("No matching wishes"))
+    click("Show wishes")
+    click("Test Character")
+    assert(visible("Back to loot"))
+    click("Back to loot")
+    click("Random 3")
+    click("Kill boss")
+    assert(#F.preview.items==3)
+    assert(#F.preview.run.bosses==2 and F.preview.run.bosses[1].closed)
+    assert(not F.Loot.visible() and F.Loot.leader(F.Loot.boss))
+    notice.open.scripts.OnClick()
+    assert(dev:visible() and not F.mainVisible() and tableWin:visible() and not notice:visible())
+    local previewDrop=F.Loot.drop
+    local assigned=F.Loot.boss.drops[2]
+    F.Loot.give(F.Loot.boss,assigned,F.preview.name)
+    click("Start all")
+    assert(not assigned.started and not F.Loot.canStart(F.Loot.boss,assigned))
+    assert(not F.Loot.start(F.Loot.boss,assigned))
+    F.Loot.roll(F.Loot.boss,previewDrop)
+    assert(previewDrop.rolled and previewDrop.rows[F.preview.name].roll)
+    F.Loot.give(F.Loot.boss,previewDrop,F.preview.name)
+    assert(previewDrop.winner==F.preview.name and F.preview.acquired[F.preview.name][previewDrop.id])
+    click("Reset test")
+    assert(not F.mainVisible() and dev:visible() and not tableWin:visible() and not vote:visible())
+    assert(not F.preview.killed and not next(F.preview.acquired))
+    control(276,100)
+    assert(F.preview.boss.name=="Khalith the Dreadspinner")
+    control(12,67)
+    assert(F.preview.boss.name=="Onyxia")
+    click("Clear")
+    -- Toggle just the Warden helm on the simulator's loot list.
+    local chosen=false
+    for _,w in ipairs(frames) do
+        if w.check and w:visible() then
+            w.parent.scripts.OnMouseWheel(w.parent,-5)
+            break
+        end
+    end
+    for _,w in ipairs(frames) do
+        if w.id==279031 and w.check and w:visible() then
+            w.scripts.OnClick(w,"LeftButton")
+            chosen=true
+            break
+        end
+    end
+    assert(chosen)
+    click("Kill boss")
+    assert(#F.preview.items==1 and F.preview.items[1]==279031)
+    assert(dev:visible() and not F.mainVisible())
+    local winner=F.candidates(279031,false,F.preview)[1].name
+    local before=F.tierRow(winner,nil,F.preview).count
+    click("Award loot")
+    click("Test views")
+    click("Set Priority")
+    local awarded=F.tierRow(winner,nil,F.preview)
+    assert(awarded.count==before+1 and awarded.cells[1].source=="Loot")
+    click("Close preview")
+    click("Undo award")
+    assert(F.tierRow(winner,nil,F.preview).count==before)
+    advance(2)
+    assert(not inspection and #sent==0)
+    assert(not F.db[winner] and not F.tierLoot[winner] and not F.acquired[winner])
+    click("Exit test")
+    assert(not F.preview and not dev:visible() and not F.mainVisible())
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(not visible("Share in Chat") and not visible("SIMULATION"))
+    assert(visible("Most pieces first"))
+    assert(F.db==saved and F.me==me and F.pack(F.me,true)==snapshot)
+    assert(ForeverGuildHubWindow:GetScale()==normalScale)
+    click("Dev")
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(F.preview and dev:visible() and not F.mainVisible())
+    UnitIsGroupLeader=leader
+    SlashCmdList.FOREVERGUILDHUB("dev")
+    event("LOOT_OPENED")
+    assert(not F.preview and not F.Loot.visible() and not F.mainVisible())
+    print("developer controls, kill, awards, tier updates, isolation, close and live loot handoff OK")
+end
+testDeveloper()
+
+local function testRaidLoot()
+    local L=F.Loot
+    local leader,save,open=true,nil,true
+    local same=F.hints.FINGER[1]
+    local other=F.tierTokens.Sentinel[1]
+    if F.tierClasses.MAGE.lookup[other] then other=F.tierTokens.Warden[1] end
+    if F.tierClasses.MAGE.lookup[other] then other=F.tierTokens.Harbinger[1] end
+    assert(L.unusable(other,"MAGE",true))
+    assert(not L.unusable(F.tierTokens[F.tierClasses.MAGE.family][1],"MAGE",true))
+    function UnitIsGroupLeader(unit)
+        if unit=="player" or unit=="raid1" then return leader end
+        return unit=="raid2" and not leader
+    end
+    function GetInstanceInfo() return "Test raid","raid",9,nil,nil,nil,nil,777 end
+    function GetNumSavedInstances() return save and 1 or 0 end
+    function GetSavedInstanceInfo() return "Test raid",save,5200,9,true,false,5,true,40,nil,nil,nil,nil,777 end
+    local loot={same,same,other}
+    function GetNumLootItems() return #loot end
+    function GetLootSlotLink(slot) return loot[slot] and "|Hitem:"..loot[slot]..":0|h[Item]|h" end
+    function GetLootSourceInfo() return "bossGUID" end
+    function IsMasterLooter() return open end
+    local given
+    function GetMasterLootCandidate(slot,index) assert(slot==1 or slot==2) return names["raid"..index] end
+    function GiveMasterLoot(slot,index) given={slot,index} end
+    event("PLAYER_ENTERING_WORLD")
+    event("ENCOUNTER_END",101,"First",9,3,0)
+    assert(not L.run)
+    event("ENCOUNTER_END",101,"First",9,3,1)
+    event("BOSS_KILL",101,"First")
+    local run=L.run
+    local pending=run.key
+    assert(#run.bosses==1 and not run.lockID)
+    assert(L.history[pending]==run)
+    save=9876
+    event("UPDATE_INSTANCE_INFO")
+    assert(L.run==run and L.history[run.key]==run and not L.history[pending] and run.lockID=="5-9876")
+    F.me.wishlist[same]=nil
+    locked=true
+    event("LOOT_OPENED")
+    event("LOOT_OPENED")
+    local b=run.bosses[1]
+    local function draft(fn)
+        chatBox:Hide()
+        chatBox:SetText("")
+        activeChat=nil
+        fn()
+        chatFrameUpdate()
+        assert(chatBox.chatType=="RAID" and chatBox:GetText():find("FWL Raid Loot",1,true))
+        chatBox:OnPreSendText()
+        local msg=chatBox:GetText()
+        assert(msg:sub(1,6)=="!FWL2:" and #msg<=255)
+        chatBox:Hide()
+        return msg
+    end
+    assert(#b.drops==3 and L.boss==b and not ForeverGuildHubLootVote:IsShown())
+    local d,d2=b.drops[1],b.drops[2]
+    local me=d.rows[F.name]
+    assert(not me.roll and not me.answer and not L.vote(b,d,1))
+    local council=ForeverGuildHubLootWindow
+    local popup=ForeverGuildHubLootVote
+    assert(not council:IsShown() and not L.canAnswer(b,d))
+    click("Dismiss")
+    event("LOOT_OPENED")
+    assert(not ForeverGuildHubLootNotice:visible() and not council:visible() and not popup:visible())
+    SlashCmdList.FOREVERGUILDHUB("loot")
+    assert(council.dropIcon.id==same and council.start:visible())
+    assert(L.options.scale==70)
+    chatBox:Hide()
+    chatBox:SetText("")
+    L.start(b,d)
+    chatFrameUpdate()
+    leader=false
+    chatBox:OnPreSendText()
+    assert(chatBox:GetText()=="" and not d.started and not L.start(b,d))
+    chatBox:Hide()
+    leader=true
+    SlashCmdList.FOREVERGUILDHUB("lootsettings")
+    local prefs=ForeverGuildHubSettings
+    prefs.slider:SetValue(100)
+    assert(L.options.scale==100)
+    click("[x]   Upgrade")
+    click("Done")
+    local one=draft(function() L.start(b,d2) assert(not d2.started) end)
+    assert(d2.started and not d.started and popup.drop==d2 and not popup.actions[2]:IsShown())
+    assert(not L.vote(b,d2,2) and L.canAnswer(b,d2))
+    assert(not L.start(b,d2))
+    popup:Hide()
+    click("Settings")
+    click("Reset to 70%")
+    click("[ ]   Upgrade")
+    click("Done")
+    assert(L.options.scale==70)
+    local share=draft(function() L.start(b) end)
+    assert(d.started and b.drops[3].started and popup.drop==d)
+    assert(not ForeverGuildHubLootVote2:visible() and not L.canAnswer(b,b.drops[3]))
+    assert(ForeverGuildHubLootSync:visible())
+    popup.actions[1].scripts.OnClick()
+    assert(not me.answer and popup.actions[2]:IsShown() and not L.vote(b,d2,2))
+    assert(b.drops[3].rows[F.name].auto and b.drops[3].rows[F.name].answer==4)
+    F.me.wishlist[same]={slot="FINGER",p=3}
+    L.refresh()
+    local note="Закриває 4/6 — +15% 🔥"
+    popup.letter.scripts.OnClick()
+    assert(popup.field:IsShown() and popup.edit:GetText()=="")
+    popup.edit:SetText("  "..note.."  ")
+    L.refresh()
+    assert(popup.letter.value==note and not me.note and not me.answer)
+    assert(popup.wish:GetText()=="Choose an answer to save your note.")
+    popup.edit.scripts.OnEnterPressed()
+    assert(not popup.field:IsShown() and not me.answer)
+    popup.actions[1].scripts.OnClick()
+    assert(me.answer==1 and me.p==3 and me.gear[1]==111 and me.gear[2]==112)
+    assert(me.note==note and d.log[1].note==note)
+    assert(not popup:visible() and not d2.rows[F.name].note)
+    local function checkTooltip(r)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.entry==r and w.letter then
+                w.letter.scripts.OnEnter(w.letter)
+                assert(GameTooltip.value==r.name and GameTooltip.line==r.note)
+                w.letter.scripts.OnLeave()
+                return
+            end
+        end
+        error("Missing note icon")
+    end
+    checkTooltip(me)
+    assert(L.vote(b,d2,3) and d2.rows[F.name].answer==3 and me.answer==1)
+    assert(not L.vote(b,d2,2))
+    local msg=draft(function() L.sendVotes(b,true) end)
+    filter(nil,"CHAT_MSG_RAID",msg,names.raid2)
+    filter(nil,"CHAT_MSG_RAID",msg,names.raid2)
+    assert(d.rows[names.raid2].answer==1 and #d.log==2 and d2.rows[names.raid2].answer==3)
+    assert(d.rows[names.raid2].note==note and not d2.rows[names.raid2].note)
+    L.receive(names.raid3,msg:sub(7,-2))
+    assert(not d.rows[names.raid3].answer)
+    L.prompt(b,d,true)
+    popup.letter.scripts.OnClick()
+    assert(popup.edit:GetText()==note)
+    popup.edit:SetText("discard")
+    popup.edit.scripts.OnEscapePressed()
+    assert(popup.edit:GetText()==note and not popup.field:IsShown())
+    local long=string.rep("ї",75)
+    assert(L.cleanNote(long.."й")==long and L.cleanNote("  ")==nil)
+    assert(L.vote(b,d,1,long) and L.vote(b,d2,3,long))
+    L.refresh()
+    assert(ForeverGuildHubLootSync.send.label:GetText()=="Send 1/2")
+    for page=1,2 do
+        local part=draft(function() L.sendVotes(b,true) end)
+        filter(nil,"CHAT_MSG_RAID",part,names.raid2)
+        L.refresh()
+        assert(ForeverGuildHubLootSync.send.label:GetText()==(page==1 and "Send 2/2" or "Send 1/2"))
+    end
+    assert(d.rows[names.raid2].note==long and d2.rows[names.raid2].note==long)
+    assert(L.vote(b,d,1,"") and L.vote(b,d2,3," "))
+    local cleared=draft(function() L.sendVotes(b,true) end)
+    assert(cleared:sub(7,8)=="V:")
+    filter(nil,"CHAT_MSG_RAID",cleared,names.raid2)
+    assert(not d.rows[names.raid2].note and not d2.rows[names.raid2].note)
+    assert(L.vote(b,d,1,note))
+    L.receive(names.raid3,"V:"..b.wire..":!!!!!!!!!!!!!!")
+    assert(not d.rows[names.raid3].answer)
+
+    leader=false
+    L.refresh()
+    assert(not L.leader(b) and not council.roll:IsShown() and not council.give:IsShown())
+    L.roll(b,d)
+    L.give(b,d,F.name)
+    assert(not me.roll and not given)
+    leader=true
+    L.refresh()
+    click("Roll")
+    assert(d.roller==F.name and me.roll>=1 and me.roll<=100 and not d2.rolled)
+    local before=me.roll
+    L.roll(b,d)
+    assert(before==me.roll)
+    local rolls=draft(function() L.sendRoll(b,d,true) end)
+    local remote=names.raid2
+    me.roll,d.rows[remote].roll,d.rows[names.raid3].roll=10,45,100
+    d.rows[names.raid3].answer=2
+    local sorted=L.rows(d)
+    assert(sorted[1].name==remote and sorted[2]==me and sorted[3].answer==2)
+    open=false
+    assert(not L.candidate(b,d,remote))
+    open=true
+    assert(L.candidate(b,d2,remote)==2)
+    loot[2]=other
+    L.give(b,d2,remote)
+    assert(not given)
+    loot[2]=same
+    council.item.scripts.OnClick()
+    click("#2   [Gear "..same.."]")
+    L.refresh()
+    assert(L.drop==d2)
+    for _,w in ipairs(frames) do
+        if w:visible() and w.entry==d2.rows[remote] and w.player then w.scripts.OnClick(w) break end
+    end
+    click("Give Loot")
+    assert(not given)
+    click("Confirm give")
+    assert(given[1]==2 and given[2]==2 and not d2.winner and L.pending)
+    event("LOOT_SLOT_CLEARED",2)
+    event("ENCOUNTER_LOOT_RECEIVED",101,same,"",1,remote)
+    event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(1),"")
+    assert(d2.winner==remote and not d.winner and not L.pending)
+    event("LOOT_OPENED")
+    assert(#b.drops==3 and not L.canStart(b,d2) and not L.bindings[d2])
+    loot={same,other}
+    event("LOOT_OPENED")
+    assert(#b.drops==3 and L.bindings[d].slot==1 and not L.bindings[d2])
+    event("LOOT_CLOSED")
+    assert(not L.candidate(b,d,remote))
+    event("BOSS_KILL",102,"Second")
+    assert(#run.bosses==2 and not L.live(b))
+    L.refresh()
+    council.boss.scripts.OnClick()
+    click("First  (3)")
+    L.refresh()
+    assert(L.boss==b and not council.give:IsShown() and not council.roll:IsShown())
+    checkTooltip(me)
+    local savedGear=me.gear[1]
+    F.me.equip[11]=991
+    assert(me.gear[1]==savedGear)
+    save=12345
+    event("UPDATE_INSTANCE_INFO")
+    assert(run.ended and not L.run)
+    leader=false
+    event("BOSS_KILL",101,"First")
+    event("LOOT_OPENED")
+    assert(#L.run.bosses[1].drops==0)
+    L.toggleResponse(2)
+    assert(L.options.responses==3 and not L.canConfigure())
+    filter(nil,"CHAT_MSG_RAID",share,names.raid3)
+    assert(#L.run.bosses[1].drops==0)
+    filter(nil,"CHAT_MSG_RAID_LEADER",one,remote)
+    local remoteBoss=L.run.bosses[1]
+    assert(#remoteBoss.drops==1 and remoteBoss.drops[1].copy==2 and remoteBoss.drops[1].rules==2)
+    assert(not L.vote(remoteBoss,remoteBoss.drops[1],2))
+    filter(nil,"CHAT_MSG_RAID_LEADER",share,remote)
+    filter(nil,"CHAT_MSG_RAID_LEADER",one,remote)
+    assert(#remoteBoss.drops==3)
+    local received=remoteBoss.drops[2]
+    assert(received.copy==1 and received.rules==3)
+    assert(not L.canAnswer(remoteBoss,remoteBoss.drops[3]) and not L.canStart(remoteBoss,received))
+    assert(received and not received.rolled)
+    filter(nil,"CHAT_MSG_RAID",rolls,names.raid3)
+    assert(not received.rolled)
+    filter(nil,"CHAT_MSG_RAID_LEADER",rolls,remote)
+    assert(received.rows[F.name].roll==before and received.roller==remote)
+    SlashCmdList.FOREVERGUILDHUB("loot")
+    assert(L.visible() and not L.leader(L.boss))
+    L.select(run,b,d)
+    L.refresh()
+    assert(not L.live(b) and #L.rows(d)==3)
+    event("PLAYER_ENTERING_WORLD")
+    assert(L.history[run.key].bosses[1].drops[2].winner==remote)
+    assert(L.history[run.key].bosses[1].drops[1].rows[F.name].note==note)
+    leader,locked=true,false
+    advance(3)
+    sent={}
+    event("BOSS_KILL",103,"Third")
+    loot={other,same}
+    event("LOOT_OPENED")
+    advance(1)
+    for _,out in ipairs(sent) do assert(out[1]:sub(1,2)~="L:") end
+    local third=L.run.bosses[#L.run.bosses]
+    assert(not third.drops[1].started and not third.drops[2].started)
+    L.start(third,third.drops[1])
+    advance(1)
+    assert(third.drops[1].started and not third.drops[2].started)
+    assert(not ForeverGuildHubLootVote:visible() and not ForeverGuildHubLootSync:visible())
+    local published
+    for _,out in ipairs(sent) do
+        if out[1]:sub(1,4)=="L:P:" then published=out[1] end
+    end
+    assert(published=="L:P:"..third.wire..":3"..F.encode(other,4)..F.encode(1,1))
+    print("private detection, selective automatic publishing and silent auto pass OK")
+    print("note drafts, UTF-8, tooltips, multi-message votes, editing, clearing and history OK")
+    print("leader-only launch, cancel on demotion, stable copy IDs, leader button rules and auto-pass suppression OK")
+    print("raid lockouts, two kills, duplicate drops, eligibility, votes, roles, chat, sorting, roll and GiveMasterLoot OK")
+end
+testRaidLoot()
+
+local function testVoteGrid()
+    local L=F.Loot
+    SlashCmdList.FOREVERGUILDHUB("dev")
+    local boss=F.raids[1].bosses[1]
+    F.preview=F.newPreview(boss,boss.items,true)
+    L.simulate(F.preview)
+    assert(L.start(L.boss))
+    assert(#boss.items==11 and not L.visible() and not F.mainVisible())
+    local first=ForeverGuildHubLootVote
+    first.edit:SetText("Keep this draft")
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(not first:visible() and ForeverGuildHubDeveloper:visible())
+    SlashCmdList.FOREVERGUILDHUB("")
+    assert(first:visible() and first.edit:GetText()=="Keep this draft")
+    local function checkGrid()
+        L.refresh()
+        local dock=first.relativeTo
+        local frames={}
+        for i=1,#boss.items do
+            local card=_G["ForeverGuildHubLootVote"..(i==1 and "" or i)]
+            assert(card:visible() and card.drop.index==i and card.relativeTo==dock)
+            frames[i]=card
+        end
+        frames[#frames+1]=L.visible() and ForeverGuildHubLootWindow or ForeverGuildHubLootNotice
+        assert(dock.width*dock.scale+F.developerWidth()<=UIParent:GetWidth())
+        assert(dock.height*dock.scale<=UIParent:GetHeight())
+        for i,f in ipairs(frames) do
+            local k=f.scale/dock.scale
+            local box={x=f.x*k,y=f.y*k,width=f.width*k,height=f.height*k}
+            frames[i]=box
+            f=box
+            assert(f.x>=0 and f.y<=0.01 and f.x+f.width<=dock.width+0.01 and f.height-f.y<=dock.height+0.01)
+            for j=1,i-1 do
+                local other=frames[j]
+                assert(f.x+f.width<=other.x or other.x+other.width<=f.x or
+                    f.height-f.y<=-other.y or other.height-other.y<=-f.y)
+            end
+        end
+    end
+    checkGrid()
+    UIParent.GetWidth=function() return 1024 end
+    checkGrid()
+    ForeverGuildHubLootNotice.open.scripts.OnClick()
+    checkGrid()
+    UIParent.GetWidth=nil
+    checkGrid()
+    F.exitPreview()
+    assert(not first:visible() and not F.mainVisible() and not L.visible())
+    print("11 independent item windows, no overlaps, retained draft, optional table and detached Dev OK")
+end
+testVoteGrid()
+
+local function testGuildHub()
+    local H=F.hub
+    assert(SLASH_FOREVERGUILDHUB1=="/fgh")
+    for _,id in ipairs(F.catalog) do assert(F.englishItems[id],id) end
+    SlashCmdList.FOREVERGUILDHUB("settings")
+    assert(H.section==6 and H.body.frame:visible() and not H.overlay.frame:visible())
+    click("Українська")
+    advance(.5)
+    assert(ForeverGuildHubDB.language=="uk" and visible("Мова інтерфейсу") and not visible("Каталог рейдів"))
+    click("Рейди & Вішліст")
+    click("Каталог рейдів")
+    assert(visible("Пріоритет сетів") and not visible("Сети"))
+    assert(not visible("Finger P1") and not visible("Trinket P1") and not visible("Поділитися в чат"))
+    local before=F.pack(F.me,true)
+    local packets=#sent
+    click("Ростери & Склад")
+    assert(visible("Загальний склад гільдії"))
+    local function pressCard(surface,i)
+        local b=surface.pool.box[i]
+        assert(b:visible() and b.scripts.OnMouseUp)
+        b.IsMouseOver=function() return true end
+        b.scripts.OnMouseUp(b,"LeftButton")
+    end
+    local function drag(handle,dx,dy)
+        local saved=GetCursorPosition
+        local scale=handle:GetEffectiveScale()
+        handle.scripts.OnMouseDown(handle,"LeftButton")
+        GetCursorPosition=function() return 75+dx*scale,150-dy*scale end
+        handle.scripts.OnUpdate(handle,.02)
+        handle.scripts.OnMouseUp(handle,"LeftButton")
+        assert(not handle.scripts.OnUpdate)
+        GetCursorPosition=saved
+    end
+    local panes=H.body.scrolls
+    assert(panes.roster.limit>0 and panes.guild.limit>0)
+    local badges=0
+    for _,l in ipairs(panes.roster.pool.label) do
+        if l:visible() and l.width==37 and l.height==16 then badges=badges+1 end
+    end
+    assert(badges>12)
+    for _,i in ipairs({2,3,4,5,1}) do
+        pressCard(H.body,2*i-1)
+        assert(panes.roster.offset==0 and panes.roster.viewport:visible())
+    end
+    H.body.pool.field[1]:SetText("Lyra")
+    assert(visible("Загальний склад гільдії  (1)") and panes.guild.limit==0)
+    H.body.pool.field[1]:SetText("")
+    click("Створити ростер")
+    assert(visible("Назва ростера"))
+    H.close()
+    local function testEventDate(s)
+        local picker=s.datePicker
+        local function press(b) b.scripts.OnClick(b,"LeftButton") end
+        local function expectDate(weekday,value)
+            assert(picker.label:GetText()==F.T(weekday)..", "..value)
+            assert(not s.dateMenu or not s.dateMenu.frame:visible())
+        end
+        expectDate("Fri","31.12.2027")
+        local raid=s.raidPicker.label:GetText()
+        s.pool.field[3]:SetText("19:45")
+        press(picker)
+        local cal=s.dateMenu.calendar
+        local function pick(value)
+            assert(cal.frame:visible())
+            for j=1,cal.used.button do
+                local b=cal.pool.button[j]
+                if b.label:GetText()==value then press(b) return end
+            end
+            error("Missing calendar button "..value)
+        end
+        pick("›")
+        assert(visible(F.T("January").." 2028"))
+        pick("‹")
+        assert(visible(F.T("December").." 2027"))
+        cal.frame.scripts.OnMouseWheel(cal.frame,-1)
+        pick("›")
+        assert(visible(F.T("February").." 2028"))
+        pick("29")
+        expectDate("Tue","29.02.2028")
+        press(picker)
+        assert(visible(F.T("February").." 2028"))
+        pick("›")
+        press(s.dateMenu.pool.button[1])
+        expectDate("Tue","29.02.2028")
+        press(picker)
+        pick(F.T("Today"))
+        expectDate("Thu","30.12.2027")
+        press(picker)
+        pick(F.T("Tomorrow"))
+        expectDate("Fri","31.12.2027")
+        assert(s.raidPicker.label:GetText()==raid and s.pool.field[3]:GetText()=="19:45")
+    end
+    local function testEventFields(i,prefix,expected)
+        local savedClock=C_DateAndTime
+        if i==1 then
+            C_DateAndTime={GetCurrentCalendarTime=function() return {year=2027,month=12,monthDay=30} end}
+        end
+        pressCard(H.body,2*i-1)
+        click(F.T("Create event"))
+        local s=H.dialog
+        local title,comment=s.pool.field[1],s.pool.field[2]
+        assert(visible(F.T("Event name")) and visible(F.T("Short comment")))
+        assert(title:GetText()==prefix and comment:GetText()=="")
+        assert(s.pool.field[3]:GetText()=="20:00" and s.pool.field[4]:GetText()=="23:00")
+        assert(not visible(F.T("Accepted")) and not visible(F.T("Pending")))
+        comment:SetText("Bring flasks")
+        click(F.T("Select a raid"))
+        local menu=s.raidMenu.scrolls.raids
+        local options={}
+        for _,raid in ipairs(F.raids) do
+            if raid.size==F.samples.groups[i].size then options[#options+1]=raid.name end
+        end
+        assert(menu.used.button==#options and menu.viewport:visible())
+        local choice
+        for j,name in ipairs(options) do
+            local b=menu.pool.button[j]
+            assert(b.label:GetText()==name)
+            if name==expected then choice=b end
+        end
+        choice.scripts.OnClick(choice)
+        assert(not menu.viewport:visible() and s.raidPicker.label:GetText()==expected)
+        assert(title:GetText()==prefix.." — "..expected)
+        title:SetText("Custom title")
+        s.raidPicker.scripts.OnClick(s.raidPicker)
+        menu.pool.button[1].scripts.OnClick(menu.pool.button[1])
+        if i==1 then testEventDate(s) end
+        C_DateAndTime=savedClock
+        assert(title:GetText()=="Custom title" and comment:GetText()=="Bring flasks")
+        H.close()
+    end
+    testEventFields(2,"Kerchuk 10","Barrow Deeps")
+    testEventFields(4,"Persetron 20","Hyjal Summit")
+    testEventFields(5,"Persetron 40","Onyxia's Lair")
+    table.insert(F.raids,{size=10,name="Additional test raid"})
+    testEventFields(3,"Savant 10","Additional test raid")
+    table.remove(F.raids)
+    testEventFields(1,"Persetron 10","Barrow Deeps")
+    click("Створити подію")
+    assert(visible("Дата рейду") and H.dialog.scrolls.invites.limit>0)
+    click("+ Vaelen Sunstrider")
+    H.dialog.pool.field[5]:SetText("Guest Name")
+    click("+ Додати")
+    click(H.dialog.datePicker.label:GetText())
+    click("Сьогодні")
+    assert(visible("Guest Name") and visible("Склад події   (11)") and #F.samples.groups[1].core==9)
+    H.close()
+    panes.roster:scrollTo(panes.roster.limit)
+    click("Raid ID #482910")
+    assert(H.overlay.frame:visible() and H.dialog.scrolls.attendance.used.box==12)
+    H.close()
+    click("Календар")
+    assert(visible("Грудень 2026") and visible("2026-12-24") and visible("+3 ще"))
+    assert(visible("Поза ростером  (1)") and visible("Склад ростера  (7)"))
+    local day=panes.day
+    local view=day.viewport
+    local function finishScroll()
+        if view.scripts.OnUpdate then view.scripts.OnUpdate(view,.4) end
+    end
+    local function testEventHistory()
+        local L=F.Loot
+        local original={L.view,L.boss,L.drop,L.run}
+        local event=F.samples.events[1]
+        local sample=event.loot
+        assert(L.eventRun(event)==sample and not L.eventRun(F.samples.events[2]))
+        assert(not visible("Таблиця луту"))
+        click("Barrow Deeps")
+        finishScroll()
+        assert(visible("2026-12-23") and visible("Таблиця луту") and visible("Босів 4   /   Предметів 8"))
+        click("Raid ID #482910")
+        local board=H.dialog.content
+        assert(board:visible() and board.state.view==sample and board.state.boss==sample.bosses[1])
+        assert(visible("Отримав Persetron Ironward") and not visible("Видати лут"))
+        click(" v   Chillhowl")
+        click("Khalith the Dreadspinner")
+        assert(board.state.boss==sample.bosses[2] and visible("Отримав Lyra Dawnwhisper"))
+        board.item.scripts.OnClick(board.item)
+        assert(board.menu:visible())
+        click("#2   ")
+        assert(board.state.drop.id==278659 and visible("Отримав Illuminat Beerserker"))
+        board.icons[1].scripts.OnClick(board.icons[1])
+        assert(board.state.drop==sample.bosses[2].drops[1])
+        click("Учасники рейду")
+        assert(not board:visible() and H.dialog.scrolls.attendance.used.box==12)
+        click("Таблиця луту")
+        assert(board:visible())
+        H.close()
+        assert(not board:visible() and H.section==3)
+        local saved={raid=event.raid,started=sample.started,lockID="7-482910",bosses={sample.bosses[4]}}
+        event.loot=nil
+        F.refresh()
+        advance(.25)
+        assert(not visible("Таблиця луту"))
+        L.history.mockSaved=saved
+        F.refresh()
+        advance(.25)
+        assert(L.eventRun(event)==saved and visible("Босів 1"))
+        click("Таблиця луту")
+        assert(board.state.view==saved and visible("Well of Sorrow"))
+        event.loot=sample
+        assert(L.eventRun(event)==saved)
+        H.close()
+        assert(not L.eventRun({raid="Other raid",lockID=saved.lockID}))
+        assert(not L.eventRun({raid=event.raid,lockID="8-482910"}))
+        L.history.mockOther={raid=event.raid,lockID="9-482910",bosses=sample.bosses}
+        assert(not L.eventRun(event))
+        assert(L.eventRun({raid=event.raid,lockID=saved.lockID})==saved)
+        L.history.mockOther,L.history.mockSaved=nil,nil
+        assert(L.eventRun({raid=event.raid,lockID=saved.lockID,loot=saved})==saved)
+        assert(L.view==original[1] and L.boss==original[2] and L.drop==original[3] and L.run==original[4])
+        click("Karazhan Crypts")
+        finishScroll()
+        assert(not visible("Таблиця луту"))
+    end
+    testEventHistory()
+    assert(view.child==day.frame and day.limit>day.h and day.thumb:visible())
+    local n=0
+    for _,b in ipairs(day.pool.box) do if b.scripts.OnMouseUp then n=n+1 end end
+    assert(n==5 and day.offset==0 and not panes.roster.viewport:visible())
+    for _,b in ipairs(H.body.pool.button) do
+        if b:visible() then assert(not tostring(b.label.value):match("^%d%d:%d%d$")) end
+    end
+    view.scripts.OnMouseWheel(view,-1)
+    assert(view.scroll==52)
+    drag(day.thumb,0,900)
+    assert(view.scroll==day.limit)
+    click("Onyxia's Lair")
+    finishScroll()
+    assert(day.offset>0 and day.offset<day.limit)
+    assert(visible("Onyxia's Lair (Швидкий забіг)") and visible("Підтвердити"))
+    click("Karazhan Crypts")
+    finishScroll()
+    assert(day.offset==0)
+    click("+3 ще")
+    finishScroll()
+    assert(day.offset>day.h)
+    local offset=day.offset
+    drag(H.handles.split,-70,0)
+    assert(H.chatW==338 and H.win.width==1466 and day.offset==offset)
+    drag(H.handles.split,70,0)
+    drag(H.handles.right,-80,0)
+    assert(H.win.width==1386 and H.win.height==666)
+    drag(H.handles.bottom,0,-50)
+    assert(H.win.height==616)
+    drag(H.handles.corner,-500,-500)
+    assert(H.win.width==1160 and H.win.height==510 and H.chatW==200)
+    assert(H.body.w>=984 and H.body.h>=434 and day.offset<=day.limit)
+    assert(ForeverGuildHubDB.layout.width==1160 and ForeverGuildHubDB.layout.chat==200)
+    drag(H.handles.corner,306,156)
+    drag(H.handles.split,-68,0)
+    assert(H.w==1466 and H.h==666 and H.chatW==268)
+    click("›")
+    assert(visible("Січень 2027") and visible("2026-12-24"))
+    for i,b in ipairs(H.body.pool.box) do
+        if b:visible() and b.scripts.OnMouseUp then pressCard(H.body,i) break end
+    end
+    assert(visible("2027-01-01") and day.limit==0 and not day.thumb:visible())
+    click("Професії")
+    assert(visible("Опитування..."))
+    advance(1)
+    assert(visible("Актуально") and visible("Enchant Weapon - Spell Power") and panes.players.limit>0)
+    local function testWhisper()
+        assert(H.dock.frame:GetScale()==.8 and not visible("Шепіт"))
+        local function plain(s) return (s:gsub("|cff%x%x%x%x%x%x",""):gsub("|r","")) end
+        assert(plain(H.dock.pool.label[3].value):find("[19:42] Persetron Ironward: О 20:30",1,true))
+        assert(plain(H.dock.pool.button[1].label.value):find("[19:45] Vaelen Sunstrider: [Оновлено вішліст]",1,true))
+        click("Оновлено вішліст")
+        assert(H.dialog.frame:visible() and visible("Netherwind Crown"))
+        H.close()
+        local originalBox=chatBox
+        chatBox=widget()
+        chatBox:Hide()
+        function chatBox:SetTellTarget(name) self:SetAttribute("tellTarget",name) end
+        function chatBox:SetChatType(channel) self:SetAttribute("chatType",channel) end
+        function chatBox:UpdateHeader()
+            self.header=self:GetAttribute("chatType").." "..(self:GetAttribute("tellTarget") or "")
+        end
+        chatBox:SetScript("OnShow",function(self) self:SetChatType("SAY") end)
+        ChatFrameUtil.ActivateChat=function(box)
+            activeChat=box
+            box:Show()
+            box:SetFocus()
+            box:UpdateHeader()
+        end
+        local function checkRecipient(name)
+            chatFrameUpdate()
+            assert(activeChat==chatBox and chatBox:IsShown())
+            assert(chatBox:GetAttribute("tellTarget")==name and chatBox.header=="WHISPER "..name)
+            assert(chatBox:GetText()=="" and not H.chat and not H.target)
+        end
+        H.input:SetText("Guild draft")
+        H.chat=false H.draw()
+        local function message(s,x)
+            for _,b in ipairs(s.pool.button) do
+                if b:visible() and b.width==28 and b.relativeTo==x then
+                    assert(b.label.value=="")
+                    b.scripts.OnClick(b)
+                    return
+                end
+            end
+            error("message icon not found")
+        end
+        chatBox:Show()
+        chatBox:SetText("My game draft")
+        message(H.body,H.body.w-42)
+        assert(not activeChat and chatBox:GetText()=="My game draft")
+        chatBox:SetText("")
+        chatBox.setText=1
+        message(H.body,H.body.w-42)
+        assert(not activeChat and not chatBox:GetAttribute("tellTarget"))
+        chatBox.setText=0
+        chatBox:Hide()
+        message(H.body,H.body.w-42)
+        checkRecipient("Lyra Dawnwhisper")
+        message(panes.players,panes.players.w-72)
+        checkRecipient("Drunk Wolf")
+        click("По професіях")
+        message(panes.makers,panes.makers.w-38)
+        checkRecipient("Lyra Dawnwhisper")
+        click("По гравцях")
+        H.chat=true H.draw()
+        assert(H.input:GetText()=="Guild draft")
+        chatBox:Hide()
+        ChatFrameUtil.ActivateChat=nil
+        chatBox,activeChat=originalBox,nil
+    end
+    testWhisper()
+    H.body.pool.field[2]:SetText("healing")
+    assert(visible("Enchant Weapon - Healing Power") and not visible("Enchant Weapon - Spell Power"))
+    H.body.pool.field[2]:SetText("")
+    click("Sync професій")
+    assert(visible("Tailoring") and visible("Skinning"))
+    pressCard(H.dialog,4)
+    click("Синхронізувати")
+    assert(visible("Skinning (300)") and visible("Dragonscale Skinning"))
+    click("По професіях")
+    click("Alchemy")
+    assert(visible("Flask of Supreme Power"))
+    click("Flask of Supreme Power")
+    assert(visible("Drunk Wolf"))
+    click("Банк")
+    assert(visible("Хімія & Рейд") and visible("15/98"))
+    local slots=0
+    for _,w in ipairs(H.body.pool.button) do
+        if w:visible() and w.width==w.height and w.width>30 then
+            slots=slots+1
+            if slots==1 then w.scripts.OnEnter(w) end
+        end
+    end
+    assert(slots==98 and visible("Black Lotus"))
+    H.body.pool.field[1]:SetText("lotus")
+    click("Спорядження BoE")
+    assert(H.body.pool.field[1]:GetText()=="lotus" and not visible("Black Lotus"))
+    H.body.pool.field[1]:SetText("")
+    click("Запросити дані")
+    assert(visible("Пошук..."))
+    advance(1)
+    assert(visible("4965g") and visible("Запросити дані (11с)") and visible("Отримано актуальні дані"))
+    advance(11)
+    assert(not visible("Запросити дані (") and not visible("Отримано актуальні дані"))
+    click("Хімія & Рейд")
+    assert(visible("16/98"))
+    click("Спорядження BoE")
+    click("Налаштування")
+    click("English")
+    assert(H.section==6 and visible("Interface language") and not visible("BoE gear"))
+    assert(not H.overlay.frame:visible() and visible("Raids & Wishlist"))
+    click("Rosters & Members")
+    testEventFields(1,"Persetron 10","Barrow Deeps")
+    click("Bank")
+    assert(visible("BoE gear"))
+    click("Raids & Wishlist")
+    click("Raid Browser")
+    assert(visible("Search all raids by name or ID"))
+    assert(F.pack(F.me,true)==before and #sent==packets)
+    GetLocale=function() return "deDE" end
+    assert(F.ui.item(279493):find("Chillhowl's Dominion",1,true))
+    GetLocale=nil
+    H.chat=false H.draw()
+    assert(not H.dock.frame:visible() and H.win.width==H.w and H.body.w==1252 and not H.handles.split:visible())
+    print("Guild Hub: raid date picker, event loot, late sync, attendance, scrolling, native whisper, guild chat, professions, bank, resize and isolation OK")
+end
+testGuildHub()

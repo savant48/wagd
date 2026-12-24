@@ -1,0 +1,538 @@
+local addon, F = ...
+
+F.slots = {
+    HEAD={1}, NECK={2}, SHOULDER={3}, BACK={15}, CHEST={5}, WRIST={9},
+    HANDS={10}, WAIST={6}, LEGS={7}, FEET={8}, FINGER={11,12}, TRINKET={13,14},
+    WEAPON_MAIN={16}, WEAPON_OFF={17}, RANGED={18}, OTHER={},
+}
+F.labels = {
+    HEAD="Head", NECK="Neck", SHOULDER="Shoulder", BACK="Back", CHEST="Chest",
+    WRIST="Wrist", HANDS="Hands", WAIST="Waist", LEGS="Legs", FEET="Feet",
+    FINGER="Rings", TRINKET="Trinkets", WEAPON_MAIN="Main hand",
+    WEAPON_OFF="Off hand", RANGED="Ranged", OTHER="Other",
+}
+local locations = {
+    INVTYPE_ROBE="CHEST", INVTYPE_CLOAK="BACK", INVTYPE_WEAPON="ONE",
+    INVTYPE_2HWEAPON="TWO", INVTYPE_WEAPONMAINHAND="WEAPON_MAIN",
+    INVTYPE_WEAPONOFFHAND="WEAPON_OFF", INVTYPE_SHIELD="WEAPON_OFF",
+    INVTYPE_HOLDABLE="WEAPON_OFF", INVTYPE_RANGEDRIGHT="RANGED",
+    INVTYPE_THROWN="RANGED", INVTYPE_RELIC="RANGED",
+}
+for slot in pairs(F.slots) do locations["INVTYPE_"..slot] = slot end
+
+F.catalog, F.index, F.hint = {}, {}, {}
+for hint, ids in pairs(F.hints) do
+    for _, id in ipairs(ids) do
+        F.hint[id] = hint
+        table.insert(F.catalog, id)
+    end
+end
+table.sort(F.catalog)
+for i, id in ipairs(F.catalog) do F.index[id] = i end
+
+function F.kind(id)
+    local loc = select(4, C_Item.GetItemInfoInstant(id))
+    return locations[loc] or F.hint[id] or "OTHER"
+end
+
+function F.slot(id, off)
+    local kind = F.kind(id)
+    if kind == "ONE" and off then return "WEAPON_OFF" end
+    if kind == "ONE" or kind == "TWO" then return "WEAPON_MAIN" end
+    return kind
+end
+
+function F.capacity(slot)
+    return (slot == "FINGER" or slot == "TRINKET") and 3 or 1
+end
+
+-- One map entry per ID. A two-hander reserves both hands in its own tier.
+function F.occupants(list, slot, p, skip)
+    local ids = {}
+    for id, w in pairs(list) do
+        if id ~= skip and w.p == p and (w.slot == slot or
+            (slot == "WEAPON_OFF" and F.kind(id) == "TWO")) then
+            ids[#ids+1] = id
+        end
+    end
+    table.sort(ids)
+    return ids
+end
+
+function F.conflicts(list, id, slot, p)
+    local full = F.occupants(list, slot, p, id)
+    if #full < F.capacity(slot) then full = {} end
+    if F.kind(id) == "TWO" then
+        for _, other in ipairs(F.occupants(list, "WEAPON_OFF", p, id)) do
+            if list[other].slot == "WEAPON_OFF" then full[#full+1] = other end
+        end
+    end
+    return full
+end
+
+function F.assign(id, slot, p, replace)
+    local list = F.me.wishlist
+    if p then
+        if not F.index[id] or slot ~= F.slot(id, slot == "WEAPON_OFF")
+            or (p ~= 1 and p ~= 2 and p ~= 3) then return false end
+        local conflicts = F.conflicts(list, id, slot, p)
+        if #conflicts > 0 then
+            if not replace then return false, conflicts end
+            if F.capacity(slot) == 3 then
+                if not list[replace] or list[replace].slot ~= slot or list[replace].p ~= p then return false end
+                list[replace] = nil
+            else
+                for _, old in ipairs(conflicts) do list[old] = nil end
+            end
+        end
+        list[id] = {slot=slot, p=p}
+    else
+        list[id] = nil
+    end
+    F.changed()
+    return true
+end
+
+function F.readable(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+
+-- Forever may return a given name and surname separately. Never create a
+-- persistent key from the given name while the surname is still loading.
+local function fullName(first,last)
+    if not F.readable(first) or type(first)~="string" or first=="" then return end
+    if first:find(" ",1,true) then return first end
+    if F.readable(last) and type(last)=="string" and last~="" then
+        return first.." "..last
+    end
+end
+
+function F.unitName(unit)
+    local name=fullName(UnitName(unit))
+    if not name and UnitNameUnmodified then name=fullName(UnitNameUnmodified(unit)) end
+    if not name and GetUnitName then name=fullName(GetUnitName(unit,true)) end
+    return name
+end
+
+function F.say(text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aForeverGuild Hub|r  "..F.T(text))
+end
+
+function F.equipment(unit)
+    local equip = {}
+    for i=1,19 do
+        local id = GetInventoryItemID(unit, i)
+        if not F.readable(id) then return end
+        equip[i] = id or 0
+    end
+    return equip
+end
+
+function F.changed()
+    F.me.updatedAt = math.max(GetServerTime(), F.me.updatedAt + 1)
+    F.me.pendingSync = true
+    F.announceSoon()
+    F.refresh()
+end
+
+local function equipmentChanged(force)
+    local equip = F.equipment("player")
+    if not equip then return end
+    for i=1,19 do
+        if force or equip[i] ~= F.me.equip[i] then
+            F.me.equip = equip
+            F.changed()
+            return
+        end
+    end
+end
+
+-- Tier codes describe the bag or manual source. Equipped pieces are already
+-- in the normal gear snapshot. Only one piece can count for each slot.
+-- 0 absent, 1 class token, 2..5 class variants, 6 manually banked.
+local tierByID = {}
+for _,class in pairs(F.tierClasses) do
+    class.lookup = {}
+    for slot,id in ipairs(F.tierTokens[class.family]) do
+        class.lookup[id] = {slot=slot,code=1}
+        tierByID[id] = true
+    end
+    for variant,items in ipairs(class) do
+        for slot,id in ipairs(items) do
+            class.lookup[id] = {slot=slot,code=variant+1}
+            tierByID[id] = true
+        end
+    end
+end
+
+function F.scanTier()
+    local class = F.tierClasses[F.me.class]
+    if not class or not C_Container then return end
+    local codes = {0,0,0,0,0,0}
+    for bag=0,NUM_BAG_SLOTS or 4 do
+        local size = C_Container.GetContainerNumSlots(bag)
+        if not F.readable(size) or not size or (bag == 0 and size == 0) then return end
+        for cell=1,size do
+            local id = C_Container.GetContainerItemID(bag,cell)
+            if not F.readable(id) then return end
+            local info = class.lookup[id]
+            if info then codes[info.slot] = math.max(codes[info.slot],info.code) end
+        end
+    end
+    for i,slot in ipairs(F.tierSlots) do
+        if codes[i] == 0 and F.bank[slot] then codes[i] = 6 end
+    end
+    local tier = table.concat(codes)
+    if tier ~= F.me.tier then
+        F.me.tier = tier
+        F.changed()
+    end
+end
+
+function F.toggleBank(slot)
+    F.bank[slot] = not F.bank[slot] or nil
+    F.scanTier()
+    F.refresh()
+end
+
+F.acquired, F.roster, F.inspected, F.tierLoot = {}, {}, {}, {}
+
+function F.tierRow(name, filterSlot, state)
+    state = state or F
+    local member, record = state.roster[name], state.db[name]
+    local className = (member and member.class) or (record and record.class)
+    local class = F.tierClasses[className]
+    local row = {name=name, class=className, family=class and class.family, count=0, cells={},
+        known=record ~= nil and record.tier ~= nil and class ~= nil, updatedAt=record and record.updatedAt}
+    local live = state.inspected[name]
+    if live and GetServerTime()-live.at > 300 then live = nil end
+    local equip = (live and live.equip) or (record and record.equip) or {}
+    for i,slot in ipairs(F.tierSlots) do
+        local token = class and F.tierTokens[class.family][i]
+        local wish = record and record.wishlist[token]
+        local cell = {token=token, p=wish and wish.p}
+        local worn = equip[F.slots[slot][1]]
+        local code = row.known and tonumber(record.tier:sub(i,i)) or 0
+        local loot = state.tierLoot[name] and state.tierLoot[name][i]
+        if class and class.lookup[worn] and class.lookup[worn].slot == i then
+            cell.source,cell.id = "Worn",worn
+        elseif code == 1 then
+            cell.source,cell.id = "Token",token
+        elseif code == 6 then
+            cell.source = "Bank"
+        elseif code >= 2 and class[code-1] then
+            cell.source,cell.id = "Bag",class[code-1][i]
+        elseif loot and class and class.lookup[loot] then
+            cell.source,cell.id = "Loot",loot
+        end
+        if cell.source then row.count = row.count+1 end
+        row.cells[i] = cell
+        if i == filterSlot then row.p = cell.p end
+    end
+    return row
+end
+
+function F.tierRows(all, family, slot, most, state)
+    state = state or F
+    local rows = {}
+    local function add(name)
+        local row = F.tierRow(name,slot,state)
+        if family and row.family ~= family then return end
+        if slot and (not row.known or row.cells[slot].source) then return end
+        rows[#rows+1] = row
+    end
+    for name in pairs(state.roster) do add(name) end
+    if all then
+        for name in pairs(state.db) do if not state.roster[name] then add(name) end end
+    end
+    table.sort(rows,function(a,b)
+        if a.known ~= b.known then return a.known end
+        if a.p ~= b.p then return (a.p or 4) < (b.p or 4) end
+        if a.count == b.count then return a.name < b.name end
+        if most then return a.count > b.count end
+        return a.count < b.count
+    end)
+    return rows
+end
+
+local function roster()
+    F.roster = {}
+    local function add(unit)
+        local name = unit=="player" and F.name or F.unitName(unit)
+        local _, class = UnitClass(unit)
+        if F.readable(name) and name and F.readable(class) then
+            F.roster[name] = {unit=unit, class=class}
+        end
+    end
+    add("player")
+    if IsInRaid() then
+        for i=1,GetNumGroupMembers() do add("raid"..i) end
+    else
+        for i=1,GetNumSubgroupMembers() do add("party"..i) end
+    end
+end
+
+function F.candidates(id, all, state)
+    state = state or F
+    local rows = {}
+    for name, record in pairs(state.db) do
+        local member = state.roster[name]
+        local wish = record.wishlist[id]
+        if wish and (all or member) then
+            local live = state.inspected[name]
+            if live and GetServerTime() - live.at > 300 then live = nil end
+            rows[#rows+1] = {
+                name=name, p=wish.p, slot=wish.slot, class=member and member.class or record.class,
+                equip=live and live.equip or record.equip, updatedAt=record.updatedAt,
+                live=live and live.at, acquired=state.acquired[name] and state.acquired[name][id],
+            }
+        end
+    end
+    table.sort(rows, function(a,b)
+        if a.p == b.p then return a.name < b.name end
+        return a.p < b.p
+    end)
+    return rows
+end
+
+function F.recordLoot(state,name,id)
+    if not F.readable(name) or not F.readable(id) or not name or not id then return end
+    if state==F then F.Loot.received(name,id) end
+    if not F.index[id] and not tierByID[id] then return end
+    local class = F.tierClasses[(state.roster[name] or state.db[name] or {}).class]
+    local info = class and class.lookup[id]
+    if info and (state ~= F or name ~= F.name) then
+        state.tierLoot[name] = state.tierLoot[name] or {}
+        state.tierLoot[name][info.slot] = id
+    end
+    state.acquired[name] = state.acquired[name] or {}
+    state.acquired[name][id] = true
+    F.refresh()
+end
+
+local function lootChat(msg, sender)
+    if not F.readable(msg) or not F.readable(sender) then return end
+    local id = tonumber(msg:match("item:(%d+)"))
+    if not id then return end
+    local name = msg:match("|Hplayer:([^:|]+)")
+    if not name and sender and sender ~= "" then name = sender end
+    if not name then
+        for player in pairs(F.roster) do
+            if msg:find(player, 1, true) then name = player break end
+        end
+    end
+    if not name and LOOT_ITEM_SELF then
+        local prefix = LOOT_ITEM_SELF:match("^([^%%]+)")
+        if prefix and msg:sub(1,#prefix) == prefix then name = F.name end
+    end
+    F.recordLoot(F,name,id)
+end
+
+-- Inspections are session-only. Never advance another player's sync clock.
+local queue, pending, lastInspect = {}, nil, 0
+function F.queueInspect()
+    queue = {}
+    if F.preview or not UnitIsGroupLeader("player") then return end
+    for name, member in pairs(F.roster) do
+        if name ~= F.name then queue[#queue+1] = member.unit end
+    end
+end
+
+local function nearby(unit)
+    local can = CanInspect(unit)
+    if not F.readable(can) or not can then return false end
+    if not CheckInteractDistance then return true end
+    local ok, near = pcall(CheckInteractDistance,unit,1)
+    return not ok or not F.readable(near) or near ~= false
+end
+
+local function inspectTick()
+    if not pending and #queue == 0 then return end
+    if F.preview or not (F.lootVisible() or F.Loot.inspectActive()) or not UnitIsGroupLeader("player") then
+        queue, pending = {}, nil
+        return
+    end
+    if InCombatLockdown() or (InspectFrame and InspectFrame:IsShown()) then return end
+    local elapsed = GetTime() - lastInspect
+    if elapsed < 1.7 or (pending and elapsed < 5) then return end
+    pending = nil
+    while #queue > 0 do
+        local unit = table.remove(queue,1)
+        local guid, name = UnitGUID(unit), F.unitName(unit)
+        if F.readable(guid) and guid and F.readable(name) and name and name ~= F.name
+            and nearby(unit) then
+            lastInspect = GetTime()
+            pending = {guid=guid, unit=unit, name=name}
+            NotifyInspect(unit)
+            return
+        end
+    end
+end
+
+local function inspectReady(guid)
+    if not pending or not F.readable(guid) or pending.guid ~= guid then return end
+    local request = pending
+    C_Timer.After(0.3, function()
+        if pending ~= request then return end
+        pending = nil
+        local current = UnitGUID(request.unit)
+        if not F.readable(current) or current ~= guid then return end
+        local equip = F.equipment(request.unit)
+        if equip then
+            for _, id in ipairs(equip) do
+                if id ~= 0 then
+                    F.Loot.inspect(request.name,equip)
+                    F.inspected[request.name] = {equip=equip, at=GetServerTime()}
+                    F.refresh()
+                    break
+                end
+            end
+        end
+        if not (InspectFrame and InspectFrame:IsShown()) then ClearInspectPlayer() end
+    end)
+end
+
+-- Before 0.7.5 the local record could use only the first return of UnitName,
+-- while its own synced snapshot was stored under the full sender name.
+function F.migrateLocalName(db,name,class)
+    local short=name:match("^(%S+) ")
+    local players=db.playerDB
+    local old=short and players[short]
+    if not old or old.class~=class then return end
+    local bank,history=db.tierBank,db.raidHistory
+    if old.pendingSync==nil and not (bank and bank[short]) and not (history and history[short]) then return end
+    local current=players[name]
+    if current then
+        -- Only coalesce a verified duplicate, including its version and wishes.
+        if current.class~=class or current.updatedAt~=old.updatedAt
+            or (old.tier and current.tier and old.tier~=current.tier)
+            or F.pack(current)~=F.pack(old) then return end
+    else
+        -- No echo in the cache. Require matching live gear and no other owner.
+        local gear=F.equipment("player")
+        if not gear then return end
+        local worn=false
+        for i=1,19 do
+            if gear[i]~=old.equip[i] then return end
+            if gear[i]~=0 then worn=true end
+        end
+        if not worn then return end
+        for key in pairs(players) do
+            if key:sub(1,#short+1)==short.." " then return end
+        end
+    end
+    local function canMove(records)
+        if not records or not records[short] then return true end
+        local dest=records[name] or {}
+        for k,v in pairs(records[short]) do
+            if dest[k]~=nil and dest[k]~=v then return false end
+        end
+        return true
+    end
+    -- Do not overwrite conflicting bank flags or raid histories.
+    if not canMove(bank) or not canMove(history) then return end
+    for _,records in pairs({bank,history}) do
+        if records[short] then
+            if records[name] then
+                for k,v in pairs(records[short]) do records[name][k]=v end
+            else
+                records[name]=records[short]
+            end
+            records[short]=nil
+        end
+    end
+    if current then
+        old.tier=old.tier or current.tier
+        old.pendingSync=old.pendingSync or current.pendingSync or false
+    end
+    players[name],players[short]=old,nil
+end
+
+local events = {}
+function events.PLAYER_LOGIN()
+    if F.me then return end
+    local name=F.unitName("player")
+    if not name then
+        C_Timer.After(1,function()
+            events.PLAYER_LOGIN()
+            if F.me then F.announceSoon(3) end
+        end)
+        return
+    end
+    ForeverGuildHubDB = ForeverGuildHubDB or {}
+    F.language = ForeverGuildHubDB.language == "en" and "en" or "uk"
+    ForeverGuildHubDB.playerDB = ForeverGuildHubDB.playerDB or {}
+    local _,class=UnitClass("player")
+    F.migrateLocalName(ForeverGuildHubDB,name,class)
+    F.db, F.name = ForeverGuildHubDB.playerDB, name
+    F.me = F.db[F.name] or {updatedAt=0, equip={}, wishlist={}}
+    F.db[F.name] = F.me
+    F.me.class = class
+    ForeverGuildHubDB.tierBank = ForeverGuildHubDB.tierBank or {}
+    F.bank = ForeverGuildHubDB.tierBank[F.name] or {}
+    ForeverGuildHubDB.tierBank[F.name] = F.bank
+    roster()
+    F.Loot.init()
+    F.startComms()
+    equipmentChanged()
+    F.scanTier()
+    C_Timer.NewTicker(0.6, inspectTick)
+    SLASH_FOREVERGUILDHUB1 = "/fgh"
+    SlashCmdList.FOREVERGUILDHUB = function(msg)
+        local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
+        if cmd=="loot" then F.Loot.open()
+        elseif cmd=="settings" then F.openSettings()
+        elseif cmd=="lootsettings" then F.Loot.settings()
+        elseif cmd=="dev" then F.toggleDeveloper()
+        else F.toggle() end
+    end
+    F.createMinimapButton()
+end
+function events.PLAYER_ENTERING_WORLD()
+    roster()
+    equipmentChanged()
+    F.scanTier()
+    F.announceSoon(3)
+end
+function events.ZONE_CHANGED_NEW_AREA()
+    F.announceSoon(2)
+    F.refresh()
+end
+function events.GROUP_ROSTER_UPDATE()
+    roster()
+    F.refresh()
+    if F.lootVisible() or F.Loot.inspectActive() then F.queueInspect() end
+    if F.wasRaid ~= IsInRaid() then
+        F.wasRaid = IsInRaid()
+        F.announceSoon(2)
+    end
+end
+function events.UNIT_NAME_UPDATE(unit)
+    if F.readable(unit) and unit and (unit=="player" or unit:match("^raid%d+$") or unit:match("^party%d+$")) then
+        roster()
+        F.refresh()
+    end
+end
+function events.PLAYER_EQUIPMENT_CHANGED() equipmentChanged(true) end
+function events.PLAYER_REGEN_ENABLED() equipmentChanged() F.scanTier() end
+events.BAG_UPDATE_DELAYED = F.scanTier
+function events.CHAT_MSG_ADDON(...) F.receive(...) end
+function events.ENCOUNTER_LOOT_RECEIVED(_, id, _, _, name) F.recordLoot(F,name,id) end
+events.CHAT_MSG_LOOT = lootChat
+events.INSPECT_READY = inspectReady
+local frame = CreateFrame("Frame")
+for event in pairs(events) do
+    if event == "ENCOUNTER_LOOT_RECEIVED" then
+        pcall(frame.RegisterEvent, frame, event)
+    else
+        frame:RegisterEvent(event)
+    end
+end
+for event in pairs(F.Loot.events) do
+    if not events[event] then pcall(frame.RegisterEvent,frame,event) end
+end
+frame:SetScript("OnEvent", function(_, event, ...)
+    if not F.me and event~="PLAYER_LOGIN" then return end
+    if events[event] then events[event](...) end
+    if F.Loot.events[event] then F.Loot.events[event](...) end
+end)
