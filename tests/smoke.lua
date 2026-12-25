@@ -3330,3 +3330,233 @@ local function testTierPiece()
     print("My Character shows the class set piece for a wished token OK")
 end
 testTierPiece()
+local function testProfessionFilters()
+    local H,R=F.hub,F.recipes
+    local T=F.T
+    local saved={C_Item.GetItemInfoInstant,C_Item.GetItemInfo,C_Item.GetItemIconByID,C_Spell,C_TradeSkillUI,Item,
+        F.samples.people[1].jobs,IsShiftKeyDown,ChatFrameUtil.LinkItem,language=F.language}
+    local shift,linked=false
+    IsShiftKeyDown=function() return shift end
+    ChatFrameUtil.LinkItem=function(item,link) linked=item or link end
+    -- id: output item, equip location, item class, subclass.
+    local items={[9001]={"INVTYPE_CHEST",4,4},[9002]={"INVTYPE_HEAD",4,4},[9003]={"INVTYPE_HAND",4,3},
+        [9004]={"INVTYPE_WEAPON",2,7},[9005]={"",7,1},[9006]={"INVTYPE_BAG",1,0}}
+    local recipes={[1001]=9001,[1002]=9002,[1003]=9003,[1004]=9004,[1005]=9005,[1006]=9006,[1007]=9007}
+    local names={[1001]="Iron Plate",[1002]="Iron Helm",[1003]="Iron Hands",[1004]="Iron Axe",[1005]="Iron Bits",
+        [1006]="Iron Satchel",[1007]="Iron Mystery",[20034]="Зачарування: Хрестоносець",[13612]="Enchant Gloves - Mining",
+        [990001]="Enchant Bracer - Brand New",[1008]="No Data"}
+    local callbacks={}
+    Item={CreateFromItemID=function(_,id) return {ContinueOnItemLoad=function(_,fn) callbacks[id]=fn end} end}
+    C_Item.GetItemInfoInstant=function(id)
+        local v=items[id]
+        if v then return id,nil,nil,v[1],134400,v[2],v[3] end
+        if id>=9000 then return end
+        return id,nil,nil,""
+    end
+    C_Item.GetItemInfo=function(id)
+        if id==8002 then return end
+        return "Mat "..id,"[Mat "..id.."]",2
+    end
+    C_Item.GetItemIconByID=function() return 134400 end
+    C_Spell={GetSpellName=function(id) return names[id] end}
+    C_TradeSkillUI={
+        GetRecipeOutputItemData=function(id) return {itemID=recipes[id]} end,
+        GetRecipeSchematic=function(id)
+            if id==1008 then error("no data") end
+            if not recipes[id] then return {recipeType=3,reagentSlotSchematics={}} end
+            return {recipeType=1,outputItemID=recipes[id],quantityMin=2,quantityMax=3,reagentSlotSchematics={
+                {reagentType=1,quantityRequired=8,reagents={{itemID=8001}}},
+                {reagentType=1,quantityRequired=2,reagents={{itemID=8002}}},
+                {reagentType=0,quantityRequired=1,reagents={{itemID=8003}}},
+            }}
+        end,
+    }
+    local function info(id) return R.info(id) end
+    assert(info(1001).type=="Plate" and info(1001).slot=="CHEST")
+    local hands,axe=info(1003),info(1004)
+    assert(hands.type=="Mail",hands.type) assert(axe.type=="Weapons",axe.type) assert(axe.slot=="ONE",tostring(axe.slot))
+    assert(info(1005).type=="Materials" and info(1005).slot==nil and info(1006).type=="Bags" and info(1006).slot==nil)
+    -- Slots of enchants come from the spell ID, whatever language the name is in.
+    assert(info(20034).type=="Enchants" and info(20034).slot=="ONE")
+    assert(info(13612).slot=="HANDS" and info(990001).slot=="WRIST")
+    assert(info(1008).type=="Other items")
+    assert(info(1007).pending and callbacks[9007],"unknown item is requested")
+
+    local recipeIDs={}
+    for _,id in ipairs({1001,1002,1003,1004,1005,1006,1007}) do recipeIDs[id]=true end
+    -- A profession no sample player has, so only these recipes are listed.
+    F.samples.people[1].jobs={{id=186,name="Mining",skill=300,recipeIDs=recipeIDs}}
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.language="en"
+    H.go(4) advance(1)
+    click("By profession")
+    click("Mining")
+    local list=H.body.scrolls.crafts
+    local function listed()
+        local out={}
+        for i=1,list.used.item or 0 do out[#out+1]=list.pool.item[i].label:GetText() end
+        for i=1,list.used.button or 0 do
+            local value=list.pool.button[i].label:GetText()
+            if names[1001]==value or tostring(value):find("Iron",1,true) then out[#out+1]=value end
+        end
+        return " "..table.concat(out,", ")
+    end
+    local function has(name) return listed():find(name,1,true)~=nil end
+    local function filterButton(text)
+        for i=1,H.body.used.button do
+            local b=H.body.pool.button[i]
+            if b:visible() and b.label:GetText()==text then return b end
+        end
+        error("no filter button "..text)
+    end
+    local function open(text) local b=filterButton(text) b.scripts.OnClick(b,"LeftButton") end
+    local function options()
+        local menu,out=H.body.scrolls.filtermenu,{}
+        assert(menu.viewport:visible())
+        for i=1,menu.used.button do out[#out+1]=menu.pool.button[i].label:GetText() end
+        return out,menu
+    end
+    local function choose(text)
+        local _,menu=options()
+        for i=1,menu.used.button do
+            local b=menu.pool.button[i]
+            if b.label:GetText():find(text,1,true)==1 then b.scripts.OnClick(b,"LeftButton") return end
+        end
+        error("no option "..text)
+    end
+    assert(has("Iron Plate") and has("Iron Mystery"))
+    open("All types")
+    local types=table.concat(options(),"|")
+    assert(types=="All types|Mail  (1)|Plate  (2)|Weapons  (1)|Bags  (1)|Materials  (1)",types)
+    choose("Plate")
+    assert(has("Iron Plate") and has("Iron Helm") and not has("Iron Hands") and not has("Iron Axe"))
+    assert(visible("2 / 7") and visible(T("Still loading: %d"):format(1)) and not has("Iron Mystery"))
+    -- Only slots that the chosen type has.
+    open("All slots")
+    assert(table.concat(options(),"|")=="All slots|Head  (1)|Chest  (1)")
+    choose("Head")
+    assert(has("Iron Helm") and not has("Iron Plate") and visible("1 / 7"))
+    H.body.pool.field[1]:SetText("hands")
+    assert(visible("No recipes match these filters.") and visible("0 / 7"))
+    H.body.pool.field[1]:SetText("")
+    -- One click clears both.
+    open("×")
+    assert(has("Iron Plate") and has("Iron Hands") and not visible("2 / 7"))
+    filterButton("All types") filterButton("All slots")
+    -- A late item joins the right filter once the client describes it.
+    open("All types") choose("Plate")
+    assert(not has("Iron Mystery"))
+    items[9007]={"INVTYPE_LEGS",4,4}
+    callbacks[9007]() advance(1)
+    assert(has("Iron Mystery") and not visible(T("Still loading: %d"):format(1)))
+    open("×")
+
+    -- The same filters in the player view, over all of one player's professions.
+    click("By player")
+    H.body.pool.field[1]:SetText("Savant")
+    local card=H.body.scrolls.players.pool.box[1]
+    card.IsMouseOver=function() return true end
+    card.scripts.OnMouseUp(card,"LeftButton")
+    card.IsMouseOver=nil
+    H.body.pool.field[1]:SetText("")
+    local book=H.body.scrolls.personal
+    local function cells()
+        local out={}
+        for i=1,book.used.button or 0 do out[#out+1]=book.pool.button[i].label:GetText() end
+        return table.concat(out,",")
+    end
+    assert(cells():find("Iron Plate",1,true))
+    open("All slots") choose("Main hand")
+    assert(cells()=="Iron Axe",cells())
+    open("All types")
+    assert(table.concat(options(),"|")=="All types|Weapons  (1)")
+    choose("Weapons")
+    open("Main hand")
+    assert(table.concat(options(),"|"):find("Off hand  (1)",1,true))
+    choose("All slots")
+    open("Weapons") choose("All types")
+    assert(cells():find("Iron Plate",1,true))
+
+    -- Rarer results come first and carry their colour; enchants stay plain.
+    local colors,info=ITEM_QUALITY_COLORS,C_Item.GetItemInfo
+    ITEM_QUALITY_COLORS={[3]={hex="|cff0070dd"},[4]={hex="|cffa335ee"}}
+    C_Item.GetItemInfo=function(id)
+        local quality=id==9002 and 4 or id==9006 and 3 or 2
+        return "Mat "..id,"[Mat "..id.."]",id~=8002 and quality or nil
+    end
+    H.redraw()
+    assert(cells():find("^|cffa335eeIron Helm|r,|cff0070ddIron Satchel|r,Iron Axe,"),cells())
+    click("By profession")
+    local top=H.body.scrolls.crafts.pool.button
+    assert(top[1].label:GetText()=="|cffa335eeIron Helm|r" or top[2].label:GetText()=="|cffa335eeIron Helm|r")
+    assert(visible("|cffa335eeIron Helm|r"))
+    assert(R.quality(R.info(20034))==1 and R.paint("Enchant",1)=="Enchant")
+    click("By player")
+    ITEM_QUALITY_COLORS,C_Item.GetItemInfo=colors,info
+    H.redraw()
+
+    -- The reagent tooltip next to the item tooltip.
+    local lines,itemTip,spell={}
+    methods.ClearLines=function() lines={} end
+    methods.AddDoubleLine=function(_,left,right) lines[#lines+1]=left.." "..right end
+    methods.GetRect=function(self) if self.rect then return unpack(self.rect) end end
+    local tooltip={AddLine=GameTooltip.AddLine,SetOwner=GameTooltip.SetOwner}
+    GameTooltip.SetOwner=function(self,owner,anchor) self.owner,self.anchor=owner,anchor end
+    GameTooltip.GetOwner=function(self) return self.owner end
+    GameTooltip.SetItemByID=function(_,id) itemTip=id end
+    GameTooltip.SetSpellByID=function(_,id) spell=id end
+    local plate
+    for i=1,book.used.button do if book.pool.button[i].label:GetText()=="Iron Plate" then plate=book.pool.button[i] end end
+    plate.enter()
+    local tip=assert(RaidManagerForeverReagentTooltip)
+    assert(itemTip==9001 and GameTooltip.owner==plate and tip:IsShown())
+    local text=table.concat(lines,"; ")
+    assert(text:find("Mat 8001|r ×8",1,true) or text:find("Mat 8001 ×8",1,true),text)
+    assert(text:find("Loading... #8002 ×2",1,true) and not text:find("8003",1,true),text)
+    assert(text:find("Makes ×2–3",1,true),text)
+    -- Placed clear of the item tooltip once both rectangles are known.
+    plate.rect,GameTooltip.rect={100,500,150,30},{258,300,300,230}
+    tip.scripts.OnUpdate(tip,.1)
+    assert(tip.point=="BOTTOMLEFT" and tip.relativeTo==UIParent)
+    plate.rect,GameTooltip.rect=nil,nil
+    -- It goes away with the item tooltip.
+    plate.scripts.OnLeave(plate)
+    assert(not tip:IsShown() and not GameTooltip:IsShown())
+    shift=true plate.action() shift=false
+    assert(linked==9001)
+    plate.enter()
+    GameTooltip.shown=false
+    tip.scripts.OnUpdate(tip,.1)
+    assert(not tip:IsShown(),"hidden with the item tooltip")
+
+    -- No data at all, and no API at all: a plain line, never an error.
+    C_TradeSkillUI=nil
+    plate.enter()
+    assert(tip:IsShown() and #lines==0)
+    plate.scripts.OnLeave(plate)
+    assert(R.info(424242).type=="Other items")
+
+    -- Placement keeps clear of the item tooltip, the comparisons and the name.
+    local function free(w,h,button,main,others)
+        local x,y=R.spot(w,h,1920,1080,button,main,others)
+        assert(x>=0 and y>=0 and x+w<=1920 and y+h<=1080,"on screen")
+        local taken={button,main,unpack(others)}
+        for _,o in ipairs(taken) do
+            assert(x+w<=o[1] or x>=o[3] or y+h<=o[2] or y>=o[4],"overlap "..x..","..y)
+        end
+        return x,y
+    end
+    local x=free(250,200,{300,500,500,530},{508,300,858,530},{})
+    assert(x>=858)
+    free(250,200,{300,500,500,530},{508,300,858,530},{{862,300,1162,530},{1166,300,1466,530}})
+    free(250,200,{1600,500,1900,530},{1242,200,1592,530},{{940,200,1238,530}})
+    free(300,300,{100,40,300,70},{308,0,708,70},{{712,0,1112,300},{1116,0,1516,300}})
+    methods.ClearLines,methods.AddDoubleLine,methods.GetRect=nil,nil,nil
+    GameTooltip.SetOwner,GameTooltip.GetOwner,GameTooltip.SetItemByID,GameTooltip.SetSpellByID=tooltip.SetOwner,nil,nil,nil
+    H.go(1)
+    C_Item.GetItemInfoInstant,C_Item.GetItemInfo,C_Item.GetItemIconByID,C_Spell,C_TradeSkillUI,Item,
+        F.samples.people[1].jobs,IsShiftKeyDown,ChatFrameUtil.LinkItem=unpack(saved,1,9)
+    F.language=saved.language
+    print("Professions: type and slot filters, late items, both views, reagent tooltip and placement OK")
+end
+testProfessionFilters()

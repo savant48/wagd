@@ -595,6 +595,24 @@ for key,value in pairs({
     ["Loading item data..."]="Завантаження даних предметів...",
     ["The item link is still loading. Try again in a moment."]="Лінк предмета ще завантажується. Спробуйте за мить.",
 }) do uk[key]=value end
+-- Professions filters and the reagent tooltip. Armour names stay English.
+for key,value in pairs({
+    ["Shields"]="Щити",
+    ["Accessories"]="Аксесуари",
+    ["Weapons"]="Зброя",
+    ["Ammunition"]="Боєприпаси",
+    ["Bags"]="Сумки",
+    ["Consumables"]="Витратні",
+    ["Explosives & devices"]="Вибухівка",
+    ["Materials"]="Матеріали",
+    ["Enchants"]="Енчанти",
+    ["Other items"]="Інше",
+    ["No recipes match these filters."]="Немає рецептів за цими фільтрами.",
+    ["Still loading: %d"]="Ще завантажується: %d",
+    ["Reagents"]="Реагенти",
+    ["Makes"]="Виходить",
+    ["The game gave no reagent data."]="Гра не дала даних про реагенти.",
+}) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
     return en[key] or key

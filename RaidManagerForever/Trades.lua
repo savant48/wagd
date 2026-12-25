@@ -6,6 +6,9 @@ local search,personal,craft,starred="","","",{}
 local professions={"Tailoring","Enchanting","Alchemy","Blacksmithing","Leatherworking","Engineering","Skinning","Herbalism","Mining"}
 local G=F.guild
 local demoStarred=starred
+local R=F.recipes
+-- Recipe filters, shared by both views, and the open filter menu.
+local kind,slot,menu
 local purple={"whisper","ff91ff"}
 -- Draw the two refresh arrows once per pooled button using native UI lines.
 local function refreshMark(button,primary)
@@ -94,19 +97,12 @@ local function syncModal()
         H.close() H.redraw()
     end,"primary")
 end
--- The crafted item when the recipe makes one, otherwise the spell itself (enchants).
-local function craftedItem(id)
-    local api=C_TradeSkillUI
-    if not api or not api.GetRecipeOutputItemData then return end
-    local ok,data=pcall(api.GetRecipeOutputItemData,id)
-    return ok and data and data.itemID
-end
 local function linkRecipe(id)
-    local item=craftedItem(id)
+    local item=R.item(id)
     local link=not item and C_Spell.GetSpellLink and C_Spell.GetSpellLink(id)
     if (item or link) and ChatFrameUtil and ChatFrameUtil.LinkItem then ChatFrameUtil.LinkItem(item,link) end
 end
--- Standard tooltip on hover, Shift+click to link; a plain click runs "click".
+-- Item and reagent tooltips on hover, Shift+click to link; a plain click runs "click".
 local function recipeButton(b,name,id,click)
     b.action=function()
         if IsShiftKeyDown() then
@@ -114,15 +110,72 @@ local function recipeButton(b,name,id,click)
         elseif click then click() end
     end
     b:EnableMouse(true)
-    b.enter=function()
-        GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
-        local item=id and craftedItem(id)
-        if item then GameTooltip:SetItemByID(item)
-        elseif id then GameTooltip:SetSpellByID(id)
-        else GameTooltip:SetText(name) end
-        GameTooltip:Show()
+    b.recipe=id
+    b.enter=function() R.hover(b,id,name) end
+    b:SetScript("OnLeave",R.leave)
+end
+local function resetFilters()
+    kind,slot,menu=nil,nil,nil
+    H.filter()
+end
+-- Two dropdowns over a recipe list. Returns the height they take, zero when the
+-- client tells nothing about these recipes.
+local function filterBar(s,x,y,w,infos)
+    local types,slots=R.facets(infos,kind,slot)
+    local on=kind~=nil or slot~=nil
+    local useful=#slots>0 or #types>1 or types[1] and types[1].value~="Other items"
+    if not on and not useful then return 0 end
+    local half=math.floor((w-6-(on and 28 or 0))/2)
+    local function dropdown(key,bx,options,value,all,choose)
+        local b=s:button(bx,y,half,F.ui.M.inputH,"",function()
+            menu=menu~=key and key or nil
+            if s.scrolls and s.scrolls.filtermenu then s.scrolls.filtermenu.offset=0 end
+            H.filter()
+        end,value and "on" or "dark",nil,true,F.ui.M.fontSm)
+        b.label:SetText(T(value or all))
+        -- Beside the reset button the narrowest column has no room for the arrow.
+        local arrow=half>=100
+        b.label:SetWidth(half-(arrow and 28 or 12))
+        if arrow then H.symbol(b,11,half-16,7,10,gold) end
+        if menu~=key then return end
+        local choices={{label=all}}
+        for _,o in ipairs(options) do choices[#choices+1]=o end
+        local width=math.max(half,170)
+        local height=math.min(#choices*24+8,s.h-y-32)
+        return function()
+            local list=s:scroll("filtermenu",math.min(bx,s.w-width),y+26,width,height)
+            -- Above the recipe lists, which are scroll frames of the same page.
+            if not list.raised then
+                list.raised=true
+                local level=s.frame:GetFrameLevel()+16
+                list.viewport:SetFrameLevel(level)
+                list.frame:SetFrameLevel(level+1)
+                list.rail:SetFrameLevel(level+6)
+            end
+            local back=list:box(0,0,list.w,math.max(height,#choices*24+8),"popup")
+            back:EnableMouse(true)
+            for i,o in ipairs(choices) do
+                local selected=(o.value and (o.value.label or o.value))==value
+                list:button(4,4+(i-1)*24,list.w-8,22,T(o.label)..(o.count and "  ("..o.count..")" or ""),function()
+                    menu=nil
+                    choose(o.value)
+                    for _,key in ipairs({"crafts","personal"}) do
+                        if s.scrolls[key] then s.scrolls[key].offset=0 end
+                    end
+                    H.filter()
+                end,selected and "on" or "nav",nil,true,F.ui.M.fontSm)
+            end
+            list:finish(#choices*24+8)
+        end
     end
-    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    local first=dropdown("type",x,types,kind,"All types",function(v) kind=v end)
+    local second=dropdown("slot",x+half+6,slots,slot and slot.label,"All slots",function(v) slot=v end)
+    if on then
+        local reset=s:button(x+w-24,y,24,F.ui.M.inputH,"×",resetFilters,"nav")
+        reset.enter=function() GameTooltip:SetOwner(reset,"ANCHOR_RIGHT") GameTooltip:SetText(T("Reset filters")) GameTooltip:Show() end
+        reset:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    return F.ui.M.inputH+10,first or second
 end
 local function byPlayer(s)
     local people={}
@@ -153,7 +206,7 @@ local function byPlayer(s)
     list:rows(people,68+extra,function(id,y)
         local p=S.people[id]
         local row=list:card(0,y,list.w,62+extra,player==id,function()
-            player=id personal=""
+            player=id personal="" menu=nil
             if s.scrolls.personal then s.scrolls.personal.offset=0 end
             H.redraw()
         end)
@@ -187,19 +240,42 @@ local function byPlayer(s)
     s:search(x+14,128,w-28,T("Search this player's recipes..."),personal,function(v)
         personal=v s.scrolls.personal.offset=0 H.filter()
     end)
-    -- Row painters run again on scroll: never reassign the other list's variable.
-    local book=s:scroll("personal",x+14,173,w-20,s.h-186)
-    local rows={}
     local query=personal:match("^%s*(.-)%s*$"):lower()
-    for _,v in ipairs(p.jobs) do
-        local recipes={}
+    local books,infos={},{}
+    for j,v in ipairs(p.jobs) do
+        local entries={}
         for _,r in ipairs(G.recipes(v)) do
-            if r:lower():find(query,1,true) then recipes[#recipes+1]=r end
+            local id=G.recipeID(v,r)
+            local info=R.info(id)
+            entries[#entries+1]={name=r,id=id,info=info,quality=R.quality(info)}
+            infos[#infos+1]=info
         end
+        table.sort(entries,function(a,b)
+            if a.quality~=b.quality then return a.quality>b.quality end
+            return a.name<b.name
+        end)
+        books[j]=entries
+    end
+    local bar,drawMenu=filterBar(s,x+14,164,w-28,infos)
+    local rows,pending,total={},0,0
+    for j,v in ipairs(p.jobs) do
+        local recipes={}
+        for _,e in ipairs(books[j]) do
+            if e.name:lower():find(query,1,true) then
+                local fits,waiting=R.match(e.info,kind,slot)
+                if fits then recipes[#recipes+1]=e elseif waiting then pending=pending+1 end
+            end
+        end
+        total=total+#recipes
         rows[#rows+1]={title=v.name.." ("..v.skill..")",count=#recipes}
-        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1],job=v} end
+        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1]} end
         if #recipes==0 then rows[#rows+1]={empty=true} end
     end
+    if pending>0 then rows[#rows+1]={note=T("Still loading: %d"):format(pending)} end
+    local filtered=(kind or slot) and total==0 and pending==0
+    if filtered then rows={{note=T("No recipes match these filters.")},{reset=true}} end
+    -- Row painters run again on scroll: never reassign the other list's variable.
+    local book=s:scroll("personal",x+14,173+(bar or 0),w-20,s.h-186-(bar or 0))
     -- A grid of thin rules instead of boxes around recipes.
     book:rows(rows,30,function(row,y)
         if row.title then
@@ -208,18 +284,23 @@ local function byPlayer(s)
             book:box(0,y+28,book.w,1,"divider")
         elseif row.empty then
             book:label(8,y,book.w-16,30,T("No results"),muted)
+        elseif row.note then
+            book:label(8,y,book.w-16,30,row.note,muted,11,false,"CENTER"):SetWordWrap(true)
+        elseif row.reset then
+            book:button(math.floor(book.w/2)-80,y+2,160,26,T("Reset filters"),resetFilters,"soft")
         else
             local half=math.floor(book.w/2)
             book:box(half,y,1,30,"divider")
             book:box(0,y+29,book.w,1,"divider")
             for i,r in ipairs(row) do
                 local x=i==1 and 0 or half+1
-                local b=book:button(x,y,i==1 and half or book.w-x,30,r,nil,{"nav",white},nil,true,12)
+                local b=book:button(x,y,i==1 and half or book.w-x,30,R.paint(r.name,r.quality),nil,{"nav",white},nil,true,12)
                 b.label:SetWordWrap(true)
-                recipeButton(b,r,G.recipeID(row.job,r))
+                recipeButton(b,r.name,r.id)
             end
         end
     end)
+    if drawMenu then drawMenu() end
 end
 local index
 local function professionIndex()
@@ -270,11 +351,28 @@ local function byProfession(s)
         end
         if complete then data.recipes[job]=recipes end
     end
-    local names={}
+    local all,infos,made,rank={},{},{},{}
+    for r,makers in pairs(recipes) do
+        all[#all+1]=r
+        made[r]=R.info(G.recipeID(makers[1].job,r))
+        infos[#infos+1]=made[r]
+        rank[r]=R.quality(made[r])
+    end
+    table.sort(all,function(a,b)
+        if rank[a]~=rank[b] then return rank[a]>rank[b] end
+        return a<b
+    end)
+    local names,listed,pending={},{},0
     local query=craft:match("^%s*(.-)%s*$"):lower()
-    for r in pairs(recipes) do if r:lower():find(query,1,true) then names[#names+1]=r end end
-    table.sort(names)
-    local active=recipes[recipe] and recipe:lower():find(query,1,true) and recipe or names[1]
+    for _,r in ipairs(all) do
+        if r:lower():find(query,1,true) then
+            local fits,waiting=R.match(made[r],kind,slot)
+            if fits then names[#names+1]=r listed[r]=true elseif waiting then pending=pending+1 end
+        end
+    end
+    local active=listed[recipe] and recipe or names[1]
+    local shown=#names
+    if pending>0 then names[#names+1]=false end
     local left=math.max(150,math.floor((s.w-32)/4))
     -- The crafter column keeps enough room for a full name.
     local mid=math.min(math.floor((s.w-32)*5/12),s.w-32-left-180)
@@ -283,34 +381,45 @@ local function byProfession(s)
     for i,name in ipairs(professions) do
         local y=71+(i-1)*39
         s:button(10,y,left-20,34,name,function()
-            job=name recipe=nil craft="" s.scrolls.crafts.offset=0 H.redraw()
+            job=name recipe=nil craft="" kind,slot,menu=nil,nil,nil s.scrolls.crafts.offset=0 H.redraw()
         end,job==name and "on" or "dark",nil,true)
         s:button(left-36,y+7,24,20,tostring(data.counts[name]),nil,"plain",nil,false,10,true)
     end
     s:box(x,60,mid,s.h-60)
-    s:label(x+14,71,mid-64,25,job,gold,13,true)
-    s:label(x+mid-48,71,34,25,#names,muted,11,false,"RIGHT")
+    s:label(x+14,71,mid-80,25,job,gold,13,true)
+    s:label(x+mid-64,71,50,25,shown<#all and shown.." / "..#all or shown,muted,11,false,"RIGHT")
     s:box(x+14,103,mid-28,1,"divider")
     s:search(x+14,116,mid-28,T("Search recipes..."),craft,function(v)
         craft=v s.scrolls.crafts.offset=0 H.filter()
     end)
-    local list=s:scroll("crafts",x+14,160,mid-20,s.h-172)
-    if #names==0 then list:label(0,28,list.w,30,T("No recipes"),muted,12,false,"CENTER") end
+    local bar,drawMenu=filterBar(s,x+14,150,mid-28,infos)
+    bar=bar or 0
+    local list=s:scroll("crafts",x+14,160+bar,mid-20,s.h-172-bar)
+    local filtered=(kind or slot) and #names==0
+    if #names==0 then
+        list:label(0,28,list.w,30,T(filtered and "No recipes match these filters." or "No recipes"),muted,12,false,"CENTER"):SetWordWrap(true)
+        if filtered then list:button(math.floor(list.w/2)-70,66,140,26,T("Reset filters"),resetFilters,"soft") end
+    end
     local rowHeight=list.w<180 and 56 or 43
-    list:rows(names,rowHeight,function(r,y)
+    -- Painting rows clears the surface, so an empty list keeps its message instead.
+    if #names==0 then list:finish(0) else list:rows(names,rowHeight,function(r,y)
+        if not r then
+            list:label(0,y,list.w,rowHeight-6,T("Still loading: %d"):format(pending),muted,11,false,"CENTER")
+            return
+        end
         local online=0
         local makers=recipes[r]
         for _,c in ipairs(makers) do if S.people[c.id].online then online=online+1 end end
-        local b=list:button(0,y,list.w,rowHeight-6,r,function() recipe=r H.redraw() end,active==r and "on" or "dark",nil,true,12)
-        recipeButton(b,r,G.recipeID(makers[1].job,r),function() recipe=r H.redraw() end)
+        local b=list:button(0,y,list.w,rowHeight-6,R.paint(r,rank[r]),function() recipe=r menu=nil H.redraw() end,active==r and "on" or "dark",nil,true,12)
+        recipeButton(b,r,G.recipeID(makers[1].job,r),function() recipe=r menu=nil H.redraw() end)
         b.label:SetWidth(list.w-70)
         b.label:SetWordWrap(true)
         list:button(list.w-52,y+math.floor((rowHeight-27)/2),43,21,F.ui.color(online,green).."/"..#makers,nil,"plain",nil,false,10,true)
-    end)
+    end) end
     x=x+mid+16
     local width=s.w-x
     s:box(x,60,width,s.h-60)
-    s:label(x+12,67,width-24,36,active or T("Select a recipe"),gold,12,true):SetWordWrap(true)
+    s:label(x+12,67,width-24,36,active and R.paint(active,rank[active]) or T("Select a recipe"),gold,12,true):SetWordWrap(true)
     s:box(x+12,108,width-24,1,"divider")
     local crafters=recipes[active] or {}
     table.sort(crafters,function(a,b)
@@ -321,9 +430,11 @@ local function byProfession(s)
     end)
     -- A variable of its own, or the recipe rows would paint into this pane.
     local crew=s:scroll("makers",x+12,119,width-18,s.h-132)
-    if #crafters==0 then crew:label(0,28,crew.w,30,T("No crafters"),muted,12,false,"CENTER") end
     local narrow=crew.w<230
-    crew:rows(crafters,narrow and 90 or 63,function(c,y)
+    if #crafters==0 then
+        crew:label(0,28,crew.w,30,T("No crafters"),muted,12,false,"CENTER")
+        crew:finish(0)
+    else crew:rows(crafters,narrow and 90 or 63,function(c,y)
         local p=S.people[c.id]
         crew:box(0,y,crew.w,narrow and 84 or 57,"card")
         person(crew,9,y+6,narrow and crew.w-15 or crew.w-87,p)
@@ -331,10 +442,12 @@ local function byProfession(s)
         local buttonY=y+(narrow and 52 or 14)
         favorite(crew,crew.w-72,buttonY,c.id)
         crew:button(crew.w-38,buttonY,28,28,"",function() H.whisper(p) end,purple,7)
-    end)
+    end) end
+    if drawMenu then drawMenu() end
 end
 local checking
 H.onOpen[4]=function()
+    menu=nil
     if G.active() then checking=nil return end
     local session={}
     checking=session
@@ -359,7 +472,7 @@ H.builders[4]=function(s)
     local tabW=math.min(140,math.floor((s.w-340)/2))
     s:box(0,0,2*tabW+12,32)
     for i,label in ipairs({"By player","By profession"}) do
-        s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 H.redraw() end,byJob==(i==2) and "on" or "nav")
+        s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 menu=nil H.redraw() end,byJob==(i==2) and "on" or "nav")
     end
     s:box(0,48,s.w,1,"divider")
     local synced=#S.people[1].jobs>0
