@@ -431,7 +431,7 @@ H.builders[7]=function(s)
     end
     local autoY=272
     local auto=G.settings.autoUpdate~=false
-    s:button(0,autoY,241,M.btnH,T("Auto Update"),function()
+    s:button(0,autoY,241,M.btnH,T("Auto Sync"),function()
         G.settings.autoUpdate=not auto H.draw()
     end,auto and "on" or "plain",auto and 15 or nil,true)
 end

@@ -274,7 +274,7 @@ local function testProfessionRendering()
     H.go(7)
 end
 testProfessionRendering()
-click("Auto Update")
+click("Auto Sync")
 assert(g.settings.autoUpdate==false)
 click("Manage permissions")
 assert(H.body.scrolls.rights)

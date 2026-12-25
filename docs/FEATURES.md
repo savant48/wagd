@@ -21,7 +21,7 @@
 | Права панель гільд-чату | Згорнута за замовчуванням. Кнопка чату в шапці перемикає `H.chat` і ширину робочої області |
 | Зміна ширини й висоти вікна, ширина чату | [Hub.lua](../ForeverGuildHub/Hub.lua) → `grip`, `track`, `layout`, `saveSize` |
 | Прокрутка колесом, повзунок, перехід до картки | [Hub.lua](../ForeverGuildHub/Hub.lua) → `Surface:scroll`, `Surface:finish`, `Surface:scrollTo`, `Surface:reveal` |
-| Settings у навігації, `/fgh settings` | `F.openSettings` → `H.builders[7]`. Мова, тема, кнопки масштабу 65–115%, Auto Update і доступне уповноваженим керування правами |
+| Settings у навігації, `/fgh settings` | `F.openSettings` → `H.builders[7]`. Мова, тема, кнопки масштабу 65–115%, Auto Sync і доступне уповноваженим керування правами |
 | Ранг у шапці та список членів гільдії | `G.scan` → `rankName` → `H.guildRank`. Галочка Show players without the addon у `H.builders[2]` розширює правий список. Уже призначені Core і Bench відображаються окремо |
 | Ростери, склад, календар, форми подій | [Guild.lua](../ForeverGuildHub/Guild.lua) → `H.builders[2]`, `H.builders[3]`, `eventModal`, `eventFields`, `eventDatePicker`, `participants`, `eventCard`, `rosterModal` |
 | Календар → Raid ID або Таблиця луту | [Guild.lua](../ForeverGuildHub/Guild.lua) → `eventHistory`, `H.refreshCalendar` → `L.eventRun`, `L.openEvent` |

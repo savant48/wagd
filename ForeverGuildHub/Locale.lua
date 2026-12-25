@@ -7,7 +7,7 @@ local uk = {
     ["No players online with current data"]="Немає гравців онлайн з актуальними даними",
     ["UI Scale"]="Масштаб інтерфейсу", ["Reset to 85%"]="Скинути до 85%",
     ["Show players without the addon"]="Показувати гравців без аддону",
-    ["Manage permissions"]="Керування правами", ["Appearance"]="Вигляд", ["Auto Update"]="Автооновлення",
+    ["Manage permissions"]="Керування правами", ["Appearance"]="Вигляд", ["Auto Sync"]="Автосинхронізація",
     ["Guild Master"]="Гільдмайстер", ["Raid Leader"]="Рейд-лідер", ["Syncing"]="Синхронізую", ["Queue"]="Черга",
     ["Edit event"]="Змінити подію", ["Edit roster"]="Змінити ростер", ["Delete"]="Видалити", ["Save"]="Зберегти",
     ["Delete event?"]="Видалити подію?", ["Delete roster?"]="Видалити ростер?", ["Local time"]="Місцевий час",
