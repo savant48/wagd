@@ -237,6 +237,7 @@ function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
     l:SetWordWrap(false)
     U.font(l,size or M.fontMd,theme=="primary" or theme=="on")
     l:SetText(value)
+    U.mark(b,w,h,value)
     return b
 end
 -- "tall" keeps the asked height, to line up with the dropdowns of a form.
@@ -719,6 +720,7 @@ local function captureHotkey(pending)
         end
     end)
 end
+local fontList=false
 -- The scrollable part of Settings. Returns the height it needs.
 local function settingsPage(s,view)
     local G=F.guild
@@ -753,6 +755,40 @@ local function settingsPage(s,view)
             G.settings.uiScale==scale and "on" or "plain")
     end
     s:button(11*step+38,y+18,reset,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain",nil,false,M.fontSm)
+    y=y+50
+
+    heading(s,0,y,w,"Font")
+    local faces,chosen=U.faces,U.faces[1]
+    for _,f in ipairs(faces) do if f.key==F.ThemeManager.face then chosen=f end end
+    -- The same dropdown as the recipe filters; every name is written in its own face.
+    local drop,top=240,y+18
+    local current=s:button(0,top,drop,M.inputH,chosen.name,function() fontList=not fontList H.redraw() end,
+        "dark",nil,true,M.fontSm)
+    U.font(current.label,M.fontSm,false,chosen.key)
+    current.label:SetWidth(drop-28)
+    symbol(current,11,drop-16,7,10,gold)
+    if fontList then
+        local height=#faces*24+8
+        local list=s:scroll("fontmenu",0,top+M.inputH+2,drop,height)
+        -- Above the settings that follow it on the same page.
+        if not list.raised then
+            list.raised=true
+            local level=s.frame:GetFrameLevel()+16
+            list.viewport:SetFrameLevel(level)
+            list.frame:SetFrameLevel(level+1)
+            list.rail:SetFrameLevel(level+6)
+        end
+        list:box(0,0,list.w,height,"popup"):EnableMouse(true)
+        for i,f in ipairs(faces) do
+            local item=list:button(4,4+(i-1)*24,list.w-8,22,f.name,function()
+                fontList=false
+                F.ThemeManager.setFace(f.key)
+                H.redraw()
+            end,f==chosen and "on" or "nav",nil,true,M.fontSm)
+            U.font(item.label,M.fontSm,false,f.key)
+        end
+        list:finish(height)
+    end
     y=y+50
 
     heading(s,0,y,w,"Open window shortcut")

@@ -502,13 +502,13 @@ local function memberCard(s,p,x,y,w,bench)
     s:box(x,y,w,29,H.classTint(p))
     local buttons=canEdit() and 49 or 0
     local badges=(p.off and 80 or 40)+buttons
-    local label=s:label(x+6,y,w-badges-10,29,H.name(p),white,H.measure(p.name,11,true)>w-badges-19 and 9 or 11,true)
+    local label=s:label(x+6,y,w-badges-10,29,H.name(p),white,H.measure(p.name,11)>w-badges-19 and 9 or 11)
     s:playerHover(x+6,y,math.min(w-badges-10,label:GetStringWidth()),29,p.name)
     local badgeX=x+math.min(w-badges,19+label:GetStringWidth())
     s:role(badgeX,y+6,p.main)
     s:role(badgeX+40,y+6,p.off,true)
     if canEdit() then
-        s:button(x+w-47,y+5,20,19,bench and "+" or "−",function() if live then G.move(S.groups[group].id,p.name,bench and "core" or "bench") else H.demo() end end,bench and "primary" or "bad")
+        s:button(x+w-47,y+5,20,19,bench and "+" or "–",function() if live then G.move(S.groups[group].id,p.name,bench and "core" or "bench") else H.demo() end end,bench and "primary" or "bad")
         s:button(x+w-24,y+5,20,19,"×",function() remove(p) end,"nav")
     end
 end
@@ -554,7 +554,7 @@ local function roster(s,g)
     local lx=math.min(150,caption:GetStringWidth())+10
     s:label(lx,27,10,21,"•",leader.online and green or "475569",15,true)
     local room=w-155-lx-12-(leader.off and 81 or 40)
-    local name=s:label(lx+12,28,room,20,H.name(leader),white,12,true)
+    local name=s:label(lx+12,28,room,20,H.name(leader),white,12)
     local width=math.min(room,name:GetStringWidth())
     s:playerHover(lx+12,28,width,20,leader.name)
     s:role(lx+width+20,30,leader.main)
@@ -642,7 +642,7 @@ local function guildRow(list,id,g,y)
         list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
     end
     list:label(8,y+5,10,23,"•",p.online and green or "475569",15,true)
-    local name=list:label(20,y+5,available,23,H.name(p),white,11,true)
+    local name=list:label(20,y+5,available,23,H.name(p),white,11)
     list:playerHover(20,y+5,math.min(available,name:GetStringWidth()),23,p.name)
     local rx=narrow and 10 or math.min(available+20,33+name:GetStringWidth())
     local roleY=narrow and y+49+extra or y+9

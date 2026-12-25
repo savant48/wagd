@@ -46,10 +46,32 @@ local function rgb(hex)
     return tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
 end
 local function style(frame,variant,mark) F.ThemeManager.skin(frame,variant,mark) end
-local function font(line,size,bold)
+-- The first face is the default. "scale" keeps a wide or small face close to the
+-- width the layout was made for; "single" faces have no bold file.
+local faces={
+    {key="NotoSans",name="Noto Sans",scale=1},
+    {key="Philosopher",name="Philosopher",scale=1},
+    {key="Exo2",name="Exo 2",scale=1},
+    {key="AlegreyaSans",name="Alegreya Sans",scale=1.1},
+    {key="Forum",name="Forum",scale=1.08,single=true},
+    {key="CormorantSC",name="Cormorant SC",scale=1.05},
+    {key="Jura",name="Jura",scale=.94},
+    {key="Pangolin",name="Pangolin",scale=1,single=true},
+    {key="Comfortaa",name="Comfortaa",scale=.9},
+}
+local faceByKey={}
+for _,f in ipairs(faces) do faceByKey[f.key]=f end
+local media="Interface\\AddOns\\RaidManagerForever\\Media\\"
+-- "only" pins a line to one face, as the names in the font list are.
+local function font(line,size,bold,only)
     local manager=F.ThemeManager
-    manager.fonts[line]={size,bold}
-    line:SetFont("Interface\\AddOns\\RaidManagerForever\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    manager.fonts[line]={size,bold,only}
+    local face=faceByKey[only or manager.face] or faces[1]
+    local path=media..(face==faces[1] and "" or "Fonts\\")..face.key.."-"..(bold and not face.single and "Bold" or "Regular")..".ttf"
+    -- A file added by an update is unknown until the client restarts.
+    if line:SetFont(path,size*face.scale,"")==false then
+        line:SetFont(media.."NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    end
     local shadow=manager.tokens().shadow
     line:SetShadowColor(0,0,0,1)
     line:SetShadowOffset(shadow,-shadow)
@@ -74,6 +96,35 @@ local function text(parent,x,y,w,h,label,fontName,align)
     F.caption(line,label or "")
     return line
 end
+-- One-symbol buttons are drawn with lines: a font's side bearings and baseline put
+-- its "+" or "x" off centre, differently in every face. Strokes are in unit space.
+local marks={
+    ["+"]={{-1,0,1,0},{0,-1,0,1}},
+    ["-"]={{-1,0,1,0}},
+    ["×"]={{-.75,-.75,.75,.75},{-.75,.75,.75,-.75}},
+    ["‹"]={{.4,.8,-.4,0},{-.4,0,.4,-.8}},
+    ["›"]={{-.4,.8,.4,0},{.4,0,-.4,-.8}},
+}
+marks["–"],marks["−"],marks.X=marks["-"],marks["-"],marks["×"]
+-- The text stays on the label, unseen, so it still names the button.
+local function mark(b,w,h,value)
+    local shape=b.CreateLine and marks[value]
+    for _,line in ipairs(b.sign or {}) do line:Hide() end
+    b.signed=shape and true or false
+    b.label:SetAlpha(shape and 0 or 1)
+    if not shape then return end
+    b.sign=b.sign or {}
+    local r=math.max(4,math.min(7,math.min(w,h)*.24))
+    for i,s in ipairs(shape) do
+        local line=b.sign[i]
+        if not line then line=b:CreateLine(nil,"ARTWORK") b.sign[i]=line end
+        line:SetThickness(1.6)
+        line:SetStartPoint("CENTER",b,s[1]*r,s[2]*r)
+        line:SetEndPoint("CENTER",b,s[3]*r,s[4]*r)
+        line:Show()
+    end
+    style(b,b.variant,b.mark)
+end
 local function button(parent,x,y,w,h,label,action,noTemplate)
     local b=place(CreateFrame("Button",nil,parent),x,y,w,h)
     b.isItem=noTemplate
@@ -96,6 +147,7 @@ local function button(parent,x,y,w,h,label,action,noTemplate)
     end
     b:RegisterForClicks("LeftButtonUp","RightButtonUp")
     b:SetScript("OnClick",action)
+    mark(b,w,h,label)
     return b
 end
 local function active(b,on)
@@ -296,7 +348,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
 end
 
 F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
-    item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
+    faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
 
 local function buildEditor()
     dialog = panel(win,0,0,F.hub.w,F.hub.h)

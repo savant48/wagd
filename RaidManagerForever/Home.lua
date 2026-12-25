@@ -161,7 +161,7 @@ end
 local function tiles(s,w,data)
     local gap=8
     local tw=math.floor((w-gap*3)/4)
-    local first=T("%d online · at 60: %d"):format(data.online,data.top)
+    local first=T("%d online · level 60: %d"):format(data.online,data.top)
     if data.alts>0 then
         local longer=first.." · "..T("alts: %d"):format(data.alts)
         if H.measure(longer,10)<=tw-20 then first=longer end

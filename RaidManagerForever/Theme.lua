@@ -263,6 +263,10 @@ function M.skin(f,variant,mark)
         if disabled then f.label:SetTextColor(rgb(t.btnDisabledText))
         elseif f.label.tint then f.label:SetTextColor(rgb(M.text(f.label.tint))) end
     end
+    if f.signed then
+        local r,g,b=rgb(disabled and t.btnDisabledText or M.text(f.label.tint or "e2e8f0"))
+        for _,line in ipairs(f.sign) do line:SetColorTexture(r,g,b,1) end
+    end
 end
 
 -- Named entry points for the widget kinds.
@@ -272,7 +276,7 @@ function M.skinScroll(rail,thumb) M.skin(rail,"scrollTrack") M.skin(thumb,"scrol
 function M.restyle()
     for f in pairs(M.widgets) do M.skin(f,f.variant,f.mark) end
     for line,style in pairs(M.fonts) do
-        F.ui.font(line,style[1],style[2])
+        F.ui.font(line,style[1],style[2],style[3])
         if line.tint then line:SetTextColor(rgb(M.text(line.tint))) end
     end
     -- Disabled buttons keep their own text colour.
@@ -287,7 +291,17 @@ function M.load(settings,root)
     if not themes[theme] then theme=M.default end
     settings.uiTheme=theme
     M.theme=M.allowSwitch and theme or M.default
+    M.face=settings.font
     M.restyle()
+end
+
+function M.setFace(face)
+    if face==(M.face or F.ui.faces[1].key) then return end
+    M.face,F.guild.settings.font=face,face
+    M.restyle()
+    local H=F.hub
+    if H.win then H.close() H.draw() end
+    F.refresh()
 end
 
 function M.apply(theme)
