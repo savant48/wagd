@@ -12,6 +12,7 @@ local sending,ticker,formed,rosterAsked=false,nil,false,0
 local expected,failure,accepted=nil,nil,false
 local dismissed,pushed,heard={}, {}, {}
 local scheduled,headerKey=false,nil
+local repeated,chased=-100,-100
 local popup
 
 local function now() return GetServerTime() end
@@ -145,7 +146,7 @@ function I.start(id)
         if b.rl==F.name and b.event~=id then deactivate(b) end
     end
     clearQueue()
-    formed=false
+    formed,repeated=false,GetTime()
     if not G.put("EVENTS","i:"..id,{event=id,ts=ev.startTs,active=true,rl=F.name,
         expiresAt=math.max(now()+2700,ev.endTs)},"EVENT_INVITES") then return end
     if IsInGroup() and not IsInRaid() then C_PartyInfo.ConvertToRaid() end
@@ -182,6 +183,14 @@ local function tick()
     if GetTime()-rosterAsked>=15 then
         rosterAsked=GetTime()
         if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+    end
+    -- A beacon is sent once, and a player in a loading screen or a lockdown never hears it.
+    -- The same record again is ignored by every version that already has it.
+    local b=mine()
+    if b and GetTime()-repeated>=30 then
+        repeated=GetTime()
+        local key="i:"..b.event
+        if not G.db.dirty["EVENTS:"..key] then G.message({c="SYNC_DATA",d="EVENTS",k=key,v=b},nil,"beacon") end
     end
     flush()
 end
@@ -308,13 +317,37 @@ local function buildPopup()
     return f
 end
 
+-- The icon stays while there is a raid to join, with the popup open or closed.
+local function announce(open)
+    local keys={}
+    for i,b in ipairs(open) do keys[i]=b.event..":"..b.rev end
+    F.notify.set("invite",keys,{title="Raid assembly",icon="Interface\\Icons\\INV_Letter_15",keep=true,
+        lines=function()
+            local list={}
+            for i,b in ipairs(open) do
+                local ev=event(b.event)
+                if ev then list[#list+1]=title(ev).."  -  "..string.format(T("RL: %s"),b.rl) end
+            end
+            return list
+        end,
+        open=function()
+            dismissed[open[1].event]=nil
+            I.update()
+        end})
+end
+
 local function paintPopup()
     local shown
+    local open={}
     if G.active() then
         for _,b in ipairs(beacons()) do
-            if joinable(b) and dismissed[b.event]~=b.rev then shown=b break end
+            if joinable(b) then
+                open[#open+1]=b
+                if not shown and dismissed[b.event]~=b.rev then shown=b end
+            end
         end
     end
+    announce(open)
     if not shown then
         if popup then popup.pulse:Stop() popup:Hide() end
         return
@@ -420,10 +453,25 @@ function I.card(list,id,top,w)
     return top+M.btnLgH+6
 end
 
+-- The guild roster is a cache: a leader who logged in after our last request still reads
+-- offline there, and would be judged by that. The leader asks for his side every 15 s.
+local function chaseRoster()
+    if not G.active() or GetTime()-chased<15 or not (C_GuildInfo and C_GuildInfo.GuildRoster) then return end
+    for _,b in ipairs(beacons()) do
+        local m=G.members[b.rl]
+        if b.rl~=F.name and m and not m.online and not F.roster[b.rl] and status(b.event,F.name)=="Confirmed" then
+            chased=GetTime()
+            C_GuildInfo.GuildRoster()
+            return
+        end
+    end
+end
+
 -- Redraw what depends on beacons, group membership and time.
 local function refresh(clock)
     scheduled=false
     if G.db and mine() and not ticker then ticker=C_Timer.NewTicker(1,tick) end
+    chaseRoster()
     paintPopup()
     if H.win and H.win:IsShown() and G.active() and not H.overlay.frame:IsShown() then
         local action,id=headerAction()

@@ -672,9 +672,15 @@ do
     local worn,realItem=0,GetInventoryItemID
     GetInventoryItemID=function(unit,slot) return 100+slot+(slot==1 and worn or 0) end
     local function popup() return RaidManagerForeverSyncPopup end
-    local function open() return popup()~=nil and popup():visible() end
+    local function icon() return RaidManagerForeverSyncAlert end
+    local function reveal()
+        -- The question waits behind its icon until the player opens it.
+        if icon() and icon():IsShown() and not (popup() and popup():visible()) then icon().scripts.OnClick(icon(),"LeftButton") end
+    end
+    local function open() reveal() return popup()~=nil and popup():visible() end
     local function swap() worn=worn+1 event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(10) end
     local function press(text)
+        reveal()
         for _,w in ipairs(frames) do
             local at,inside=w,false
             while at do inside=inside or at==popup() at=at.parent end
@@ -744,7 +750,12 @@ end
 InCombatLockdown=function() return combat end
 F.say=function(msg) said=msg end
 local function popup() return RaidManagerForeverSyncPopup end
-local function open() return popup()~=nil and popup():visible() end
+local function icon() return RaidManagerForeverSyncAlert end
+local function reveal()
+    -- The question waits behind its icon until the player opens it.
+    if icon() and icon():IsShown() and not (popup() and popup():visible()) then icon().scripts.OnClick(icon(),"LeftButton") end
+end
+local function open() reveal() return popup()~=nil and popup():visible() end
 local function inPopup(w)
     while w do
         if w==popup() then return true end
@@ -759,6 +770,7 @@ local function popupWidget(text,clickable)
     end
 end
 local function press(text)
+    reveal()
     local w=assert(popupWidget(text,true),text)
     w.scripts.OnClick(w,"LeftButton")
 end
@@ -813,6 +825,7 @@ assert(not open())
 event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(2)
 assert(not open(),"the settle delay restarts")
 advance(2)
+assert(icon():IsShown() and icon().pulse:IsPlaying() and not (popup() and popup():visible()),"nothing opens on its own")
 assert(open() and popupWidget("Add: 1   Change: 1   Remove: 1") and popupWidget("- "..flb.name(heads[1])))
 assert(popupWidget("+ "..flb.name(heads[4])) and popupWidget("P2 > P1") and popupWidget("Fire · All Raids · P1–P2 · Fill empty"))
 assert(wish(heads[1])==1 and wish(heads[2])==2 and not wish(heads[4]))
@@ -842,9 +855,15 @@ combat=false
 event("PLAYER_REGEN_ENABLED") advance(4)
 assert(open())
 event("PLAYER_REGEN_DISABLED")
-assert(not open())
+assert(not popup():visible() and icon():IsShown(),"the window hides in combat, the icon waits")
 event("PLAYER_REGEN_ENABLED") advance(4)
 assert(open())
+-- A right click takes the icon away without answering.
+popup():Hide()
+icon().scripts.OnClick(icon(),"RightButton")
+assert(not icon():IsShown())
+swap()
+assert(not icon():IsShown(),"the same change list stays dismissed")
 -- Swapping back removes the question.
 worn=tonumber(saved.gear:match("^(%d+)"))-101
 event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(4)

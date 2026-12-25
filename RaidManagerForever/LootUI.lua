@@ -104,6 +104,7 @@ end
 function L.visible() return win and win:IsShown() end
 function L.closeVote()
     ballot=nil
+    F.notify.set("loot",{})
     for _,card in ipairs(cards) do card:Hide() card.drop=nil end
     if notice then notice:Hide() end
     if sync then sync:Hide() end
@@ -518,6 +519,15 @@ local function offerTable()
     notice:Show()
 end
 
+-- The same news as an icon: it stays after the small window is dismissed.
+local function announce(b,drops)
+    local keys={}
+    for _,d in ipairs(drops) do keys[#keys+1]=tostring(b.at)..":"..d.index end
+    F.notify.set("loot",keys,{title="Raid loot",icon="Interface\\Icons\\INV_Misc_Bag_10",
+        lines=function() return {b.name} end,
+        open=function() L.open() end})
+end
+
 -- This strip is independent of the optional table. Dismiss never cancels votes.
 local function showSync()
     if F.preview or not F.locked() then return end
@@ -537,6 +547,7 @@ function L.offer(b)
     if not L.visible() then
         F.hideForLoot()
         offerTable()
+        announce(b,b.drops)
     end
     L.refresh()
 end
@@ -552,7 +563,7 @@ function L.present(b,fresh)
         end
     end
     if eligible then
-        if not L.visible() then offerTable() end
+        if not L.visible() then offerTable() announce(b,fresh) end
         showSync()
     end
     L.refresh()
@@ -634,6 +645,7 @@ function L.open()
     end
     F.hideForLoot()
     if notice then notice:Hide() end
+    F.notify.mark("loot")
     win:Show()
     if win.Raise then win:Raise() end
     if L.leader(L.boss) and not F.preview then F.queueInspect() end

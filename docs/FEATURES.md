@@ -59,11 +59,27 @@
 | Другий тултіп біля рецепта: реагенти (іконка, назва кольором якості, кількість) і скільки виходить | `F.recipes.hover`, `leave`, `spot` у [Recipes.lua](../RaidManagerForever/Recipes.lua). Тултіп предмета стоїть збоку від рядка, а не біля курсора; тултіп реагентів обходить його, тултіпи порівняння й назву та не виходить за екран. Без даних — «Гра не дала даних про реагенти» |
 | Пошук групи (вкладка під Usury) | `H.builders[8]` у [LFG.lua](../RaidManagerForever/LFG.lua). Картки груп гільдії: данжі, таймер старту (після нуля червоний мінус), лідер і учасники (тултіп і меню на ніку), вільні місця, коментар, Whisper і Want to join (вибір ролі, типово main). На власній картці — Edit, Close listing і заявки з Invite / Decline. Лічильник активних груп біля вкладки. Перша версія — лише 5-місні данжі |
 | Пошук групи: створення | `LFG.form`, `LFG.drawForm`: кілька данжів (`C_LFGList.GetAvailableActivities(2)`, типово за рівнем, All levels знімає фільтр), Weekly quest першим; лічильники TANK / HEAL / DPS (типово 1/1/3 мінус наявні в групі); старт через 0/5/10/15/30 чи своє число хвилин; коментар. Розміщує лише соло-гравець або лідер групи |
-| Пошук групи: значок і віконце | Нова чужа група — круглий значок із гербом гільдії (запасний — іконка аддона): 5 с блимає, клік відкриває вкладку, правий клік прибирає, перетягується. Settings → Alert icon for new groups вимикає. Віконце: заявка на вступ; «Розмістити і в гільдії?» після `LFG_LIST_ACTIVE_ENTRY_UPDATE` з новим оголошенням гри; пропозиція закрити, коли його зняли |
+| Пошук групи: значки й віконце | Нова чужа група — значок із гербом гільдії (запасний — іконка аддона); заявки й відповіді мають свої значки ([Сповіщення](#сповіщення)). Settings → Alert icon for new groups вимикає лише значок нових груп. Віконце: заявка на вступ; «Розмістити і в гільдії?» після `LFG_LIST_ACTIVE_ENTRY_UPDATE` з новим оголошенням гри; пропозиція закрити, коли його зняли |
 | Банк | `H.builders[5]` → `G.bankView` для живих даних. Request data, пошук за назвою або ID, 98 слотів, підказки й загальна сума золота. Вкладки банку горизонтальні в обох скінах |
 | Шрифти та піктограми | [Media](../RaidManagerForever/Media), `F.ui.font`, `H.symbol` |
 
 [Samples.lua](../RaidManagerForever/Samples.lua) містить приклади для перегляду макета. Перевірки ізоляції демонстраційних даних і локалізації є в `testGuildHub` у [smoke.lua](../tests/smoke.lua).
+
+## Сповіщення
+
+Усе, про що аддон повідомляє сам, дає значок ліворуч від мінікарти ([Notify.lua](../RaidManagerForever/Notify.lua)): 5 с блимає, далі висить. Лівий клік відкриває відповідне, правий прибирає значок. На кожен вид — один значок (із числом, якщо подій кілька), вони стоять рядком; перетягування будь-якого переносить увесь рядок, місце запам'ятовується. Значки без звуку. Прочитане чи прибране не повертається, нова подія повертає значок. Лише для боргів це пам'ятається після перезаходу.
+
+| Вид (`kind`), фрейм `RaidManagerForever…Alert` | Коли з'являється | Лівий клік | Віконце |
+| --- | --- | --- | --- |
+| `invite` (Invite) | РЛ збирає рейд, куди ви Confirmed | Відкриває віконце «Збір на рейд»; значок лишається, поки є куди приєднуватись | Лишилось: з'являється саме, з кнопкою Join |
+| `request` (Request) | Заявка у вашу LFG-групу | Вкладка пошуку групи; значок лишається, поки заявка без відповіді | Лишилось: Invite / Decline |
+| `loot` (Loot) | РЛу — знайдено лут; рейдеру — почалось голосування. Лише коли таблиця закрита | Таблиця луту | Лишились: Loot Table / Dismiss і картки відповідей |
+| `reply` (Reply) | Відповідь на вашу заявку (запрошує, повно, відмова, закрито) | Вкладка пошуку групи | Немає; рядок у чаті |
+| `lfg` (LFG) | Нова чужа група; вимикає Settings → Alert icon for new groups | Вкладка пошуку групи | Немає |
+| `debt` (Debt) | Борг чекає вашого підтвердження або отримання грошей; лічильник біля вкладки лишився | Вкладка Usury | Немає |
+| `sync` (Sync) | Автосинхронізація FLB знайшла зміни | Віконце зі списком, Sync / Not now; значок лишається до відповіді | Тільки за кліком (раніше відкривалося саме) |
+
+Без значка лишились запитання у відповідь на власну дію гравця («Розмістити і в гільдії?», «Закрити оголошення?»), смужка «Send answers» під час lockdown і повідомлення в чаті. Звичайний ігровий Invite без Start invites значка не дає: гра показує власний діалог.
 
 ## Рейди та вішліст
 
@@ -89,7 +105,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | All cached players / Current group / Current raid у Demand та Set Priority | `syncScope`, `render` | Поза рейдовою групою типово всі з кешу, у рейді лише його учасники. Вхід і вихід з рейду перемикають обидві вкладки, навіть відкриті; ручний вибір тримається до наступної зміни. Тестовий перегляд має власний стан |
 | Import FLB (Raid Browser і власний My Character, верхній ряд; ширина за підписом, притиснута до правого краю сторінки, поруч із Share in Chat зсувається лівіше; `win.moveImport` в UI.lua) | `render` → `win.import` → `F.flb.open` | [FLBImport.lua](../RaidManagerForever/FLBImport.lua). Кнопки немає без `ForeverLevelingBiS_API`; з API старішим за v2 вона неактивна з підказкою |
 | Прев'ю імпорту: Source, Spec, Raid, P1 / P1–P2 / P1–P3 (типово P1–P3), Fill empty / Replace all, Upgrades only (типово вимкнено), «Сет P1» (0 / 2 / 4 шматки, типово вимкнено); P1 автоматично лише для предметів, позначених як BiS у тултипі FLB, галочки, клік по P, Apply Import | `paint`, `restart`, `drawRow`, `drawMenu` | `F.flb.plan` → `F.flb.cycle` → `F.flb.apply`. Вішліст змінює лише Apply Import. Зміна фільтра скидає ручні правки. Replace all, який видаляє побажання, показує їх кількість і вимагає другого кліку |
-| Чекбокс «Offer to sync after my gear changes» у прев’ю, «Auto-sync with FLB» у Settings; віконце зі списком змін, Sync / Not now | `F.flbsync.setEnabled`, `remember`, `check` → `plan` → `show` → `apply` | [FLBSync.lua](../RaidManagerForever/FLBSync.lua). Вимкнено типово. Не питає до першого ручного імпорту, у бою та коли вішліст не змінився б. Правила — [Дані та протокол](DATA-AND-SYNC.md) |
+| Чекбокс «Offer to sync after my gear changes» у прев’ю, «Auto-sync with FLB» у Settings; значок, а за кліком віконце зі списком змін, Sync / Not now | `F.flbsync.setEnabled`, `remember`, `check` → `plan` → `show` → `apply` | [FLBSync.lua](../RaidManagerForever/FLBSync.lua). Вимкнено типово. Не питає до першого ручного імпорту, у бою та коли вішліст не змінився б. Правила — [Дані та протокол](DATA-AND-SYNC.md) |
 | Бейдж апгрейду `+14.2` у Raid Browser; Settings → Show FLB upgrade badges | `buildBrowser` → `row.gain`; `H.builders[7]` | `F.flb.badges`, `F.flb.upgrade` (основний спек), `F.flb.invalidate`. Чекбокс є лише з придатним FLB |
 | Set Priority, Bank, фільтри токенів і слотів | `buildSets`, `tierLabel`, `page.filters` | [Core.lua](../RaidManagerForever/Core.lua) → `F.scanTier`, `F.toggleBank`, `F.tierRow`, `F.tierRows` |
 | Share in Chat, коротка чернетка, вибір каналу | `render` → `win.share`: видима в будь-якій групі, неактивна під час chat lockdown | [Comms.lua](../RaidManagerForever/Comms.lua) → `F.share`, `defaultChannel`, `canSend`, `prepareShare`, `cancelShare`, `F.importCompact` |
@@ -129,7 +145,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | `GROUP_ROSTER_UPDATE`, `ZONE_CHANGED_NEW_AREA` | `roster`, `F.queueInspect`, `F.announceSoon` залежно від події | Група, вхід у рейд або зміна зони |
 | `PLAYER_EQUIPMENT_CHANGED`, `BAG_UPDATE_DELAYED` | `equipmentChanged` або `F.scanTier` → `F.changed` | Чи оновились `updatedAt` і `pendingSync` |
 | `GET_ITEM_INFO_RECEIVED`, `OnChanged` / `OnWishListChanged` від FLB | [FLBImport.lua](../RaidManagerForever/FLBImport.lua) → `refreshPreview`, `flb.invalidate`, `F.refresh` | Прев'ю перераховується з паузою 0,15 с, очікування предметів обмежене 2,5 с |
-| `PLAYER_EQUIPMENT_CHANGED`, `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED` / `ENABLED` (увімкнена автосинхронізація) | [FLBSync.lua](../RaidManagerForever/FLBSync.lua) → `schedule`, `check` | Пауза 3 с після останньої зміни (10 с після входу), у бою віконце ховається |
+| `PLAYER_EQUIPMENT_CHANGED`, `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED` / `ENABLED` (увімкнена автосинхронізація) | [FLBSync.lua](../RaidManagerForever/FLBSync.lua) → `schedule`, `check` | Пауза 3 с після останньої зміни (10 с після входу), у бою віконце ховається, значок лишається |
 | `CHAT_MSG_ADDON` | `F.receive` → `G.receive` для FGH1 або `L.receive` для луту FWL1 | Канал, склад, порядок частин, ревізія та права |
 | `GUILD_ROSTER_UPDATE`, `PLAYER_GUILD_UPDATE`, `CHAT_MSG_SYSTEM` | `G.events` → `G.scan` або обробник виходу з гільдії | Ранг, зміна гільдії, збереження офлайн-членів при частковому скануванні |
 | `CHAT_MSG_GUILD`, `CLUB_MESSAGE_ADDED` / `UPDATED`, `CLUB_MESSAGE_HISTORY_RECEIVED`, `CLUB_STREAMS_LOADED` та інші `CLUB_*` | [Chat.lua](../RaidManagerForever/Chat.lua) → `add`, `take`, `pull`, `channelsChanged` | Без дублів між живими й історичними рядками, секретні значення пропущені; `CLUB_STREAM_UNSUBSCRIBED` повертає підписку й перечитує кеш, `CLUB_STREAM_SUBSCRIBED` повторює запит історії, кожне перемальовування панелі перечитує кеш; після бою чи lockdown `PLAYER_REGEN_ENABLED` перечитує кеш клієнта |

@@ -513,6 +513,9 @@ local function tabSettings(s,y,w,rowWidth)
         checkbox(s,first,y+1,shown,function()
             G.settings.hiddenTabs=G.settings.hiddenTabs or {}
             G.settings.hiddenTabs[d]=shown or nil
+            -- A hidden tab takes its notification icons with it.
+            G.refresh()
+            F.lfg.refresh()
             H.draw()
         end,T("Show tab")..": "..T(title),showTip)
         checkbox(s,second,y+1,shares,function()

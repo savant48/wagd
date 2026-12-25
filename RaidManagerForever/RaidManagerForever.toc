@@ -18,6 +18,7 @@ Theme.lua
 FLBImport.lua
 FLBSync.lua
 UI.lua
+Notify.lua
 GearUI.lua
 Hub.lua
 Sync.lua
