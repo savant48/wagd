@@ -82,6 +82,7 @@ function methods:SetAttribute(k,v) self[k]=v end
 function methods:SetChecked(value) self.checked=value end
 function methods:GetAttribute(k) return self[k] end
 function methods:visible() return self.shown and (not self.parent or self.parent:visible()) end
+methods.IsVisible=methods.visible
 function CreateFrame(kind,name,p) local f=widget(p) if name then _G[name]=f end return f end
 local function click(label)
     for _,w in ipairs(frames) do
@@ -2457,3 +2458,87 @@ local function testGuildHub()
     print("Guild Hub: raid date picker, event loot, late sync, attendance, scrolling, native whisper, guild chat, professions, bank, resize and isolation OK")
 end
 testGuildHub()
+-- IsMouseOver is pure geometry in the client: it is true for hidden and covered
+-- frames too. Only OnEnter says that the mouse really is on a widget.
+local function testHiddenHover()
+    local H=F.hub
+    local over,owner=methods.IsMouseOver,GameTooltip.SetOwner
+    local owners={}
+    GameTooltip.SetOwner=function(_,f) owners[#owners+1]=f end
+    local function redraw()
+        F.resizeRaids(H.body.w,H.body.h)
+        F.refresh()
+        advance(1)
+        H.draw()
+    end
+    local function unused(surface)
+        for kind,pool in pairs(surface.pool) do
+            for i=(surface.used[kind] or 0)+1,#pool do
+                assert(not pool[i]:visible(),"leftover "..kind.." on section "..H.section)
+            end
+        end
+        for _,list in pairs(surface.scrolls or {}) do
+            if list.viewport:visible() then unused(list) end
+        end
+    end
+    local function quiet(where)
+        redraw()
+        assert(#owners==0,"a tooltip nobody hovered for: "..where)
+        assert(H.raids:visible()==(H.section==1) and H.body.frame:visible()==(H.section~=1))
+        unused(H.body) unused(H.shell)
+    end
+    H.go(1)
+    click("Raid Browser")
+    click("Chillhowl")
+    methods.IsMouseOver=function() return true end
+    quiet("Raid Browser")
+    for _,view in ipairs({"My Character","Demand","Set Priority","Raid Browser"}) do
+        click(view)
+        owners={}
+        quiet(view)
+        for i=2,7 do
+            H.go(i)
+            owners={}
+            quiet(view.." -> section "..i)
+            H.go(1)
+            owners={}
+        end
+    end
+    -- The item editor covers the browser rows.
+    itemClick(279493,"LeftButton")
+    owners={}
+    quiet("item editor")
+    click("Cancel")
+    -- A hovered row still follows the wheel, and stops when the mouse leaves.
+    local row
+    for _,w in ipairs(frames) do
+        if w.pic and w.gain and w:visible() then row=w break end
+    end
+    assert(row and row.id)
+    owners={}
+    row.scripts.OnEnter(row)
+    assert(owners[1]==row)
+    owners={}
+    row.parent.scripts.OnMouseWheel(row.parent,-1)
+    assert(owners[1]==row)
+    row.scripts.OnLeave(row)
+    owners={}
+    redraw()
+    assert(#owners==0)
+    -- Typing keeps the focused search box; boxes the new page lacks must not stay.
+    methods.IsMouseOver=over
+    H.go(4)
+    click("By player")
+    local fields=H.body.used.field
+    local people=F.samples.people
+    local saved={}
+    for i,p in ipairs(people) do saved[i],p.jobs=p.jobs,{} end
+    H.filter()
+    assert(H.body.used.field<fields)
+    unused(H.body)
+    for i,p in ipairs(people) do p.jobs=saved[i] end
+    H.go(1)
+    GameTooltip.SetOwner=owner
+    print("Hidden pages: no tooltips without hover, no leftover widgets between tabs OK")
+end
+testHiddenHover()

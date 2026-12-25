@@ -113,9 +113,11 @@ local function tooltip(b)
         GameTooltip:Show()
     end
 end
+-- IsMouseOver is pure geometry: it is also true on hidden pages and under dialogs.
+-- Only OnEnter tells that the mouse is really on a widget, so redraws rely on it.
 local function tipTarget(b)
-    b:SetScript("OnEnter",tooltip)
-    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    b:SetScript("OnEnter",function(self) self.hovered=true tooltip(self) end)
+    b:SetScript("OnLeave",function(self) self.hovered=nil GameTooltip:Hide() end)
 end
 
 local lower = strlower or string.lower
@@ -180,7 +182,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
             if entry then
                 row.entry = entry
                 draw(row,entry)
-                if row:IsMouseOver() and row.id then tooltip(row) end
+                if row.hovered and row.id and row:IsVisible() and row:IsMouseOver() then tooltip(row) end
             end
         end
         footer:SetText(#data == 0 and "" or color(("%d - %d  /  %d"):format(offset+1,math.min(offset+visible,#data),#data),muted))

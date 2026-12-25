@@ -326,6 +326,9 @@ function H.filter()
     H.body.filtering=true
     H.redraw()
     H.body.filtering=nil
+    -- begin() spared the edit boxes to keep focus; drop the ones not drawn again.
+    local fields=H.body.pool.field or {}
+    for i=(H.body.used.field or 0)+1,#fields do fields[i]:Hide() end
 end
 function H.redraw()
     local body=H.body
