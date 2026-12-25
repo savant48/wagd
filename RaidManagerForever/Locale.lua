@@ -467,6 +467,7 @@ local uk = {
     ["Start invites"] = "Почати збір",
     ["Stop invites"] = "Зупинити збір",
     ["Raid assembly"] = "Збір на рейд",
+    ["Raid loot"] = "Лут рейду",
     ["Join raid"] = "Вступити в рейд",
     ["Join"] = "Вступити",
     ["Waiting..."] = "Очікування...",
@@ -525,7 +526,7 @@ local uk = {
 
 -- English text normally is its own key; these keys are identifiers.
 local en={lfg_alert="Alert icon for new groups",
-    tip_lfg_alert="When someone in the guild starts looking for group members, a round icon appears on screen. It blinks for the first 5 seconds and makes no sound. Off: only the counter next to the tab remains.",
+    tip_lfg_alert="When someone in the guild starts looking for group members, a round icon appears next to the minimap. It blinks for the first 5 seconds and makes no sound. Off: only the counter next to the tab remains.",
     tip_show_LFG="The Looking for Group entry in the left menu. Off: the entry and the new group icon disappear. Data exchange is not affected.",
     tip_data_LFG="Send and receive guild group listings. Off: your listing is closed and others do not arrive.",
     theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern",slot_back="Back",
@@ -619,7 +620,7 @@ for key,value in pairs({
     ["Other"]="Інше",
     ["Click to open. Right click to dismiss."]="Клік — відкрити. Правий клік — прибрати.",
     lfg_alert="Значок про нові групи",
-    tip_lfg_alert="Коли хтось із гільдії починає шукати людей у групу, на екрані з’являється круглий значок. Перші 5 секунд він блимає, звуку немає. Якщо вимкнути, лишиться тільки лічильник біля вкладки.",
+    tip_lfg_alert="Коли хтось із гільдії починає шукати людей у групу, біля мінікарти з’являється круглий значок. Перші 5 секунд він блимає, звуку немає. Якщо вимкнути, лишиться тільки лічильник біля вкладки.",
     tip_show_LFG="Пункт «Пошук групи» в лівому меню. Якщо вимкнути, зникнуть пункт і значок про нові групи. На обмін даними це не впливає.",
     tip_data_LFG="Надсилати й отримувати оголошення про групи. Якщо вимкнути, ваше оголошення закриється, а чужих не буде.",
 }) do uk[key]=value end

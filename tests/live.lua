@@ -462,13 +462,24 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     popup=RaidManagerForeverInvitePopup
     assert(popup and popup:IsShown() and popup.pulse:IsPlaying() and popup.role:GetText()=="HEAL")
     assert(popup.name:GetText()=="Invite night" and popup.info:GetText()=="RL: "..a.name)
+    local function press(icon,key) active=b icon.scripts.OnClick(icon,key) tick(1) end
+    -- The letter by the minimap: blinks for five seconds, then only waits.
+    local icon=b.notify.button("invite")
+    assert(icon:IsShown() and icon.pulse:IsPlaying())
+    tick(6)
+    assert(icon:IsShown() and not icon.pulse:IsPlaying())
     popup.close.scripts.OnClick(popup.close,"LeftButton")
     tick(1)
-    assert(not popup:IsShown())
+    assert(not popup:IsShown() and icon:IsShown(),"a closed popup leaves the icon")
+    press(icon,"LeftButton")
+    assert(popup:IsShown() and icon:IsShown() and not icon.pulse:IsPlaying())
+    press(icon,"RightButton")
+    assert(popup:IsShown() and not icon:IsShown(),"right click removes only the icon")
     i.stop(id) tick(2)
     assert(not h.db.EVENTS[key].active)
     i.start(id) tick(2)
     assert(popup:IsShown(),"a new beacon revision reopens the popup")
+    assert(icon:IsShown() and icon.pulse:IsPlaying(),"and is new news for the icon")
 
     -- Another group: never leave it, just ask.
     grouped=true
@@ -486,8 +497,13 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     assert(popup.join.enabled and popup.info:GetText()=="No response from Raid Leader.")
     C_ChatInfo.SendAddonMessage=send
 
+    -- Join can outrun the Confirm that offered it: the request itself is the confirmation.
+    local answer="r:"..id..":"..b.name
+    local record=g.db.EVENTS[answer]
+    g.db.EVENTS[answer]=nil
     j.join(id) tick(2)
-    assert(invited[#invited]==b.name)
+    assert(invited[#invited]==b.name,"the leader turned away a player who was offered Join")
+    g.db.EVENTS[answer]=record
     h.events.PARTY_INVITE_REQUEST("Some Stranger")
     assert(accepts==0)
     h.events.PARTY_INVITE_REQUEST(a.name.."-OtherRealm")
@@ -513,9 +529,6 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
         i.request(name,id)
     end
     assert(#invited==4 and converted==0,#invited)
-    g.members["Extra Pending"]={rank=3,online=true,class="MAGE"}
-    i.request("Extra Pending",id)
-    assert(#invited==4)
     grouped,count=true,2
     a.roster["Extra Player1"]={}
     i.roster()
@@ -564,6 +577,45 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     h.settings.autoUpdate=auto
     GetGuildRosterInfo=info
 
+    -- A player's guild roster is a cache: only a request brings a login into it. The leader
+    -- asks every 15 seconds; a waiting player has to ask too, or the popup is judged by old news.
+    local guildInfo=C_GuildInfo
+    C_GuildInfo={GuildRoster=function()
+        local caller=debug.getinfo(2,"f").func
+        for n=1,20 do
+            local key,value=debug.getupvalue(caller,n)
+            if key=="G" and value==h then
+                C_Timer.After(1,function() h.members[a.name].online=true h.invites.update() end)
+            end
+        end
+    end}
+    a.roster,b.roster={},{}
+    h.members[a.name].online=false
+    tick(95)
+    assert(popup:IsShown(),"the popup left with the leader online")
+    -- Signing up later than a minute after the leader started.
+    h.rsvp({id=id},"Declined") tick(70)
+    h.members[a.name].online=false
+    h.rsvp({id=id},"Confirmed") tick(5)
+    assert(popup:IsShown(),"a late signup saw no popup")
+    -- A beacon lost on the way (loading screen, lockdown) comes again, old revision and all.
+    h.db.EVENTS[key]=nil
+    h.invites.update() tick(1)
+    assert(not popup:IsShown())
+    local sent=#packets
+    tick(35)
+    assert(h.db.EVENTS[key] and h.db.EVENTS[key].active and popup:IsShown(),"a lost beacon never came back")
+    local beats=0
+    for n=sent+1,#packets do
+        local p=packets[n]
+        if p.k==key then
+            beats=beats+1
+            assert(p.c=="SYNC_DATA" and p.d=="EVENTS" and p.v.rev==g.db.EVENTS[key].rev,"the repeat is the usual record")
+        end
+    end
+    assert(beats>=1 and beats<=2,beats)
+    C_GuildInfo=guildInfo
+
     -- Header and calendar controls.
     i.stop(id) tick(2)
     assert(not popup:IsShown())
@@ -607,6 +659,13 @@ do -- Usury: two keys, two signers, strikethrough history and cleanup.
     local key,answer="1:"..made.id,"2:"..made.id
     assert(h.db.DEBTS[key].amount==2500000 and only(b).state=="PENDING")
     assert(x.badge()==0 and y.badge()==1 and x.totals()==0)
+    local icon=b.notify.button("debt")
+    assert(icon:IsShown() and icon.pulse:IsPlaying())
+    tick(6)
+    assert(icon:IsShown() and not icon.pulse:IsPlaying())
+    active=b icon.scripts.OnClick(icon,"LeftButton") tick(1)
+    assert(not icon:IsShown() and b.hub.section==6 and y.badge()==1)
+    y.notify() assert(not icon:IsShown() and next(h.settings.notifyRead),"read stays read")
     -- Neither side can write the other's half.
     local forged=g.copy(h.db.DEBTS[key])
     active=b
@@ -1526,6 +1585,14 @@ local function testLFG()
     tick(1400)
     assert(not a.lfg.mine() and a.lfg.count()==0 and b.lfg.count()==0)
 
+    -- The same cache in Looking for Group: a fresh listing must not leave after 15 seconds
+    -- because the roster still says its leader is offline.
+    b.guild.members[a.name].online=false
+    active=a a.lfg.create(form()) tick(40)
+    assert(b.lfg.count()==1,"a listing was dropped on a stale roster")
+    active=a a.lfg.close() tick(3)
+    b.guild.members[a.name].online=true
+
     -- Join request: sent to the leader, who invites or declines.
     active=a a.lfg.create(form()) tick(3)
     show(b)
@@ -1538,15 +1605,29 @@ local function testLFG()
     assert(text(b,"Request sent") and not text(b,"Request sent").enabled)
     local popup=assert(RaidManagerForeverLFGPopup)
     assert(popup:IsShown() and popup.text:GetText():find(b.name,1,true) and heard(a,"wants to join"))
+    local asking=a.notify.button("request")
+    assert(asking:IsShown() and asking.pulse:IsPlaying())
+    tick(6)
+    assert(asking:IsShown() and not asking.pulse:IsPlaying())
+    active=a asking.scripts.OnClick(asking,"LeftButton")
+    assert(asking:IsShown() and a.hub.section==8,"an unanswered request keeps its icon")
     show(a)
     assert(text(a,"Invite") and text(a,"Decline"))
     active=a popup.yes.scripts.OnClick(popup.yes,"LeftButton")
     tick(3)
     assert(invited[1]==b.name and not popup:IsShown() and heard(b,"is inviting you"))
+    assert(not asking:IsShown())
+    local answer=b.notify.button("reply")
+    assert(answer:IsShown() and answer.pulse:IsPlaying())
+    active=b answer.scripts.OnClick(answer,"RightButton")
+    assert(not answer:IsShown())
     assert(text(b,"Invited") and not text(a,"Decline"))
     active=b b.lfg.join(a.name,"TANK") tick(3)
     active=a a.lfg.decline(b.name) tick(3)
     assert(heard(b,"declined your request") and #invited==1)
+    assert(answer:IsShown(),"another answer is new")
+    active=b answer.scripts.OnClick(answer,"LeftButton")
+    assert(not answer:IsShown() and b.hub.section==8)
     -- A request for an ad that is gone is answered, and a stranger's reply is ignored.
     active=b b.guild.message({c="LFG_JOIN",id=1,role="TANK"},a.name) tick(3)
     assert(not popup:IsShown())

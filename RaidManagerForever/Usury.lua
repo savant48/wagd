@@ -95,7 +95,8 @@ function Y.entries()
     for k,v in pairs(G.db.DEBTS) do
         if k:sub(1,2)=="1:" and not v.deleted then
             out[#out+1]={id=v.id,lender=v.lender,borrower=v.borrower,amount=v.amount,comment=v.comment,
-                createdAt=v.createdAt,settledAt=v.settledAt,state=state(v,response(v.id))}
+                createdAt=v.createdAt,settledAt=v.settledAt,state=state(v,response(v.id)),
+                answered=response(v.id) and response(v.id).updatedAt}
         end
     end
     return out
@@ -121,6 +122,30 @@ function Y.badge()
     if not G.active() or not G.db then return 0 end
     local _,_,waiting=Y.totals()
     return waiting
+end
+
+-- A debt that waits for my answer or my confirmation of the money.
+function Y.notify()
+    local waiting={}
+    if G.active() and G.db and G.shares("DEBTS") and H.tabShown(6) then
+        for _,e in ipairs(Y.entries()) do if needsMe(e) then waiting[#waiting+1]=e end end
+    end
+    local keys={}
+    for i,e in ipairs(waiting) do keys[i]=F.name..":"..e.id..":"..e.state..":"..(e.answered or 0) end
+    table.sort(keys)
+    F.notify.set("debt",keys,{title="Usury",icon="Interface\\Icons\\INV_Misc_Coin_01",persist=true,
+        lines=function()
+            local list={}
+            for _,e in ipairs(waiting) do
+                list[#list+1]=(e.state=="PENDING" and e.lender or e.borrower).."  -  "
+                    ..T(e.state=="PENDING" and "Awaiting approval" or "Money sent")
+            end
+            return list
+        end,
+        open=function()
+            if not F.mainVisible() then F.toggle() end
+            H.go(6)
+        end})
 end
 
 local function shown(e)

@@ -176,6 +176,7 @@ end
 
 function sync.hide()
     shown,resume=nil,false
+    F.notify.set("sync",{})
     if popup then popup.frame:Hide() end
 end
 
@@ -236,7 +237,6 @@ local function show(result)
     local H,U=F.hub,F.ui
     local s=state()
     popup=popup or build()
-    shown=result
     local lines={}
     local function add(id,sign,tint,slot,p)
         lines[#lines+1]={text=sign..flb.name(id).."  ("..F.slotName(slot)..", "..p..")",tint=tint}
@@ -277,6 +277,15 @@ local function show(result)
     popup.frame:Show()
 end
 
+-- Not urgent: the window waits behind the icon until the player opens it.
+local function offer(result)
+    shown=result
+    F.notify.set("sync",{result.signature},{title="Forever Leveling BiS",icon="Interface\\Icons\\INV_Scroll_03",
+        keep=true,lines=function() return {T("flb_sync_question")} end,
+        open=function() if shown and not InCombatLockdown() then show(shown) end end})
+    if popup and popup.frame:IsShown() then show(result) end
+end
+
 local function check()
     local s=state()
     if not (s and s.auto and s.options and F.me and flb.available()) then return sync.hide() end
@@ -308,7 +317,7 @@ local function check()
         s.gear=now
         return sync.hide()
     end
-    show(result)
+    offer(result)
 end
 
 -- Only the latest request runs, so a burst of equipment events asks once.

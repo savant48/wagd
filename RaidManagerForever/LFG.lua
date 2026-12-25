@@ -18,11 +18,11 @@ local roleVariant={TANK={"role_TANK","7dd3fc"},HEAL={"role_HEAL",green},DPS={"ro
 local gameRole={TANK="TANK",HEALER="HEAL",DAMAGER="DPS"}
 local mainRole={TANK="TANK",HEAL="HEAL",MDD="DPS",RDD="DPS"}
 
-local groups,requests,joined,unseen,known={}, {}, {}, {}, {}
-local sentState,sentAt,askedAt,answeredAt,blinkUntil=nil,0,-100,-100,0
+local groups,requests,joined,unseen,known,replies={}, {}, {}, {}, {}, {}
+local sentState,sentAt,askedAt,answeredAt=nil,0,-100,-100
 local beating,pendingRefresh,drawnCount,relogged
 local clocks={}
-local alert,popup,popupData
+local popup,popupData
 local draft
 
 local function now() return GetServerTime() end
@@ -139,7 +139,7 @@ function LFG.defaults()
 end
 
 -- Redraw and clock --------------------------------------------------------------
-local paintAlert,paintPopup,schedule
+local paintAlert,paintPopup,schedule,answers
 function LFG.count()
     if not LFG.on() then return 0 end
     local n=mine() and 1 or 0
@@ -274,7 +274,7 @@ function handlers.LFG_SET(p,n,ch)
     local key=n..":"..g.id
     if not known[key] then
         known[key]=true
-        if not visible() then unseen[n],blinkUntil=true,GetTime()+5 end
+        if not visible() then unseen[n]=true end
     end
     schedule()
     redraw()
@@ -306,12 +306,13 @@ function handlers.LFG_JOIN(p,n,ch)
     schedule()
     redraw()
 end
-local answers={INVITED="%s is inviting you.",FULL="%s has no free spots.",
+answers={INVITED="%s is inviting you.",FULL="%s has no free spots.",
     DECLINED="%s declined your request.",CLOSED="%s closed the listing."}
 function handlers.LFG_REPLY(p,n,ch)
     local asked=joined[n]
     if ch~="WHISPER" or not asked or asked.id~=p.id or not answers[p.r] then return end
     asked.state=p.r
+    replies[n]={id=p.id,r=p.r}
     F.say(string.format(T(answers[p.r]),n))
     redraw()
 end
@@ -347,6 +348,7 @@ end
 function LFG.join(leader,role)
     local g=groups[leader]
     if not g or not roleVariant[role] or not LFG.on() then return end
+    replies[leader]=nil
     joined[leader]={id=g.id,at=GetTime()}
     G.message({c="LFG_JOIN",id=g.id,role=role},leader)
     redraw()
@@ -368,7 +370,8 @@ local function prune()
     for leader,g in pairs(groups) do
         local member=G.members[leader]
         if not member or GetTime()-g.seen>=TTL or now()>g.at+GRACE
-            or member.online==false and GetTime()-g.seen>15 then
+            -- Offline is read from a cached roster: believe it only after a missed heartbeat.
+            or member.online==false and GetTime()-g.seen>BEAT+15 then
             changed=drop(leader) or changed
         end
     end
@@ -400,7 +403,6 @@ local function beat()
                 U.tint(line,tint)
             end
         end
-        if alert and alert:IsShown() and GetTime()>=blinkUntil then paintAlert() end
     end
     schedule()
 end
@@ -410,11 +412,8 @@ function schedule()
     C_Timer.After(1,beat)
 end
 
--- Alert icon --------------------------------------------------------------------------
+-- Notifications -----------------------------------------------------------------------
 local ICON="Interface\\AddOns\\RaidManagerForever\\Media\\Icon"
-local function wantsAlert()
-    return LFG.on() and G.settings.lfgAlert~=false and H.tabShown(SECTION) and next(unseen)~=nil
-end
 -- The guild's own crest when the client can draw it, else the addon icon.
 local function crest(f)
     local info
@@ -440,74 +439,49 @@ local function crest(f)
         f.icon:SetTexture(ICON)
     end
 end
-local function buildAlert()
-    local f=CreateFrame("Button","RaidManagerForeverLFGAlert",UIParent)
-    f:SetSize(44,44)
-    f:SetFrameStrata("HIGH")
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:RegisterForDrag("LeftButton")
-    f:RegisterForClicks("LeftButtonUp","RightButtonUp")
-    local at=G.settings.lfgIcon
-    if at then f:SetPoint(at.point,UIParent,at.relative,at.x,at.y)
-    else f:SetPoint("TOP",UIParent,"TOP",220,-130) end
-    f.back=f:CreateTexture(nil,"BACKGROUND")
-    f.back:SetSize(36,36)
-    f.back:SetPoint("CENTER")
-    f.icon=f:CreateTexture(nil,"ARTWORK")
-    f.icon:SetSize(28,28)
-    f.icon:SetPoint("CENTER")
-    if f.CreateMaskTexture and f.icon.AddMaskTexture then
-        local mask=f:CreateMaskTexture()
-        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
-        mask:SetAllPoints(f.icon)
-        f.icon:AddMaskTexture(mask)
-    end
-    local rim=f:CreateTexture(nil,"OVERLAY")
-    rim:SetTexture(136430)
-    rim:SetSize(73,73)
-    rim:SetPoint("TOPLEFT")
-    f.pulse=f:CreateAnimationGroup()
-    local fade=f.pulse:CreateAnimation("Alpha")
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(.15)
-    fade:SetDuration(.5)
-    f.pulse:SetLooping("BOUNCE")
-    f:SetScript("OnDragStart",function(self) GameTooltip:Hide() self:StartMoving() end)
-    f:SetScript("OnDragStop",function(self)
-        self:StopMovingOrSizing()
-        local point,_,relative,x,y=self:GetPoint()
-        G.settings.lfgIcon={point=point,relative=relative,x=x,y=y}
-    end)
-    f:SetScript("OnClick",function(_,key)
-        GameTooltip:Hide()
-        if key~="RightButton" then LFG.open() end
-        LFG.seen()
-    end)
-    f:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_BOTTOM")
-        GameTooltip:SetText(T("Looking for Group"))
-        for leader in pairs(unseen) do GameTooltip:AddLine(leader,1,1,1) end
-        GameTooltip:AddLine(T("Click to open. Right click to dismiss."),.6,.6,.6)
-        GameTooltip:Show()
-    end)
-    f:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    f:Hide()
-    return f
-end
+-- New listings (the setting), requests to my group and answers to my requests.
 function paintAlert()
-    if not wantsAlert() then
-        if alert then alert.pulse:Stop() alert:Hide() end
-        return
+    local on=LFG.on()
+    local listed={}
+    if on and G.settings.lfgAlert~=false and H.tabShown(SECTION) then
+        for leader in pairs(unseen) do listed[#listed+1]=leader..":"..groups[leader].id end
+        table.sort(listed)
     end
-    alert=alert or buildAlert()
-    if not alert:IsShown() then crest(alert) alert:Show() end
-    if GetTime()<blinkUntil then
-        if not alert.pulse:IsPlaying() then alert.pulse:Play() end
-    else
-        alert.pulse:Stop()
-        alert:SetAlpha(1)
+    F.notify.set("lfg",listed,{title="Looking for Group",paint=crest,
+        lines=function()
+            local list={}
+            for leader in pairs(unseen) do list[#list+1]=leader end
+            return list
+        end,
+        open=function() LFG.open() LFG.seen() end,
+        dismiss=function() LFG.seen() end})
+    local asked,ad={},on and mine()
+    if ad then
+        for name,request in pairs(requests) do asked[#asked+1]=name..":"..ad.id..":"..request.at end
+        table.sort(asked)
     end
+    F.notify.set("request",asked,{title="Join request",icon="Interface\\Icons\\Spell_Holy_PrayerOfSpirit",keep=true,
+        lines=function()
+            local list={}
+            for name,request in pairs(requests) do
+                list[#list+1]=string.format(T("%s wants to join your group (%s)."),name,request.role)
+            end
+            return list
+        end,
+        open=function() LFG.open() end})
+    local answered={}
+    if on then
+        for leader,answer in pairs(replies) do answered[#answered+1]=leader..":"..answer.id..":"..answer.r end
+        table.sort(answered)
+    end
+    F.notify.set("reply",answered,{title="Looking for Group",icon="Interface\\Icons\\INV_Misc_Note_01",
+        lines=function()
+            local list={}
+            for leader,answer in pairs(replies) do list[#list+1]=string.format(T(answers[answer.r]),leader) end
+            return list
+        end,
+        open=function() replies={} LFG.open() end,
+        dismiss=function() replies={} end})
 end
 
 -- Small window: post in the guild too, close with the game listing, a join request ------
@@ -838,7 +812,7 @@ end
 -- Lifecycle -----------------------------------------------------------------------------
 -- A guild change or a new login: nothing from before may stay.
 function LFG.reset()
-    groups,requests,joined,unseen,known={}, {}, {}, {}, {}
+    groups,requests,joined,unseen,known,replies={}, {}, {}, {}, {}, {}
     sentState,askedAt,answeredAt,popupData=nil,-100,-100,nil
     paintPopup()
     paintAlert()
@@ -877,7 +851,13 @@ function LFG.shares(on)
 end
 LFG.events={
     PLAYER_ENTERING_WORLD=entered,
-    GROUP_ROSTER_UPDATE=LFG.changed,
+    GROUP_ROSTER_UPDATE=function()
+        -- Already in their group: the answer is old news.
+        for leader in pairs(replies) do
+            if F.roster[leader] then replies[leader]=nil paintAlert() end
+        end
+        LFG.changed()
+    end,
     PLAYER_ROLES_ASSIGNED=LFG.changed,
     ROLE_CHANGED_INFORM=LFG.changed,
     PARTY_LEADER_CHANGED=LFG.changed,

@@ -48,6 +48,7 @@ function G.refresh()
     G.redrawing=true
     C_Timer.After(.08,function()
         G.redrawing=nil
+        if G.db and F.usury then F.usury.notify() end
         if G.active() and H.win and H.win:IsShown() then
             -- The guild arrives after login and can change; the header is sized to it.
             if H.titleShown~=H.title() then H.draw() end
@@ -402,6 +403,7 @@ function G.setShares(d,on)
         for _,row in ipairs(rows) do row.held,row.queued=true,nil end
         status()
     end
+    G.refresh()
 end
 function G.profile(cmd)
     if not G.key then return end
