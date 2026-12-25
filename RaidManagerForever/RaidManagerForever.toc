@@ -21,6 +21,7 @@ UI.lua
 GearUI.lua
 Hub.lua
 Sync.lua
+Alts.lua
 Live.lua
 Chat.lua
 Collection.lua

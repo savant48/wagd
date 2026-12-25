@@ -762,6 +762,19 @@ local function settingsPage(s,view)
     end
     y=y+50
 
+    if G.active() and G.key then
+        heading(s,0,y,w,"Main character")
+        local main=G.mainName()
+        if main==F.name then
+            s:label(0,y+18,w,M.btnH,T("This character is your main."),white,12)
+        else
+            s:button(0,y+18,260,M.btnH,T("Make this character main"),function() G.makeMain() H.redraw() end)
+            s:label(272,y+18,w-272,M.btnH,T("Main: %s"):format(main),muted,12)
+        end
+        y=y+48
+        y=y+wrapped(s,0,y,w,T("Your other characters in this guild are listed on your main's card."))+8
+    end
+
     -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.
     local errorWidth,errorHeight=250,56
     local beside=w>=720

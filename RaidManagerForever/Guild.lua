@@ -604,6 +604,17 @@ local function guildRow(list,id,g,y)
         if reserve>0 and w-8-reserve<10+roles+6 then buttonY=y+73 end
         base=buttonY-y+26
     end
+    -- Alts take their own row under the class line; what lies below moves down.
+    local extra=0
+    if p.alts then
+        local line=list:label(10,y+47,w-20,19,T("Alts")..": "..table.concat(p.alts,", "),muted,11)
+        line:SetWordWrap(true)
+        line:SetHeight(0)
+        extra=math.ceil(line:GetStringHeight())+2
+        line:SetHeight(extra)
+        base=base+extra
+        if narrow then buttonY=buttonY+extra end
+    end
     local right=w-8
     if bench then
         right=right-54
@@ -617,7 +628,7 @@ local function guildRow(list,id,g,y)
     local name=list:label(20,y+5,available,23,H.name(p),white,11,true)
     list:playerHover(20,y+5,math.min(available,name:GetStringWidth()),23,p.name)
     local rx=narrow and 10 or math.min(available+20,33+name:GetStringWidth())
-    local roleY=narrow and y+49 or y+9
+    local roleY=narrow and y+49+extra or y+9
     list:role(rx,roleY,p.main)
     list:role(rx+40,roleY,p.off,true)
     list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(p.note and "   •   "..p.note or ""),muted,11)

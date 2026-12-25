@@ -26,6 +26,9 @@ function G.view()
     end
     person(F.name)
     for _,n in ipairs(sorted(G.members)) do person(n) end
+    for main,others in pairs(G.alts()) do
+        if s.index[main] then s.people[s.index[main]].alts=others end
+    end
     local idx={}
     for _,id in ipairs(sorted(db.ROSTERS)) do
         local a=db.ROSTERS[id]
