@@ -141,9 +141,18 @@ local function byPlayer(s)
         search=v s.scrolls.players.offset=0 H.filter()
     end)
     local list=s:scroll("players",14,118,left-20,s.h-130)
-    list:rows(people,68,function(id,y)
+    local function jobLabel(v) return v.name.." ("..v.skill..")" end
+    -- One row height for the whole list, so scrolling stays virtual.
+    local lines=1
+    for _,id in ipairs(people) do
+        local total=11
+        for _,v in ipairs(S.people[id].jobs) do total=total+H.measure(jobLabel(v),11,true)+21 end
+        if total-5>list.w-8 and #S.people[id].jobs>1 then lines=2 break end
+    end
+    local extra=(lines-1)*21
+    list:rows(people,68+extra,function(id,y)
         local p=S.people[id]
-        local row=list:card(0,y,list.w,62,player==id,function()
+        local row=list:card(0,y,list.w,62+extra,player==id,function()
             player=id personal=""
             if s.scrolls.personal then s.scrolls.personal.offset=0 end
             H.redraw()
@@ -151,16 +160,17 @@ local function byPlayer(s)
         local shared=#p.jobs>0
         if not shared and id~=player then F.ui.style(row,"cardDim") end
         person(list,10,y+6,list.w-92,p)
-        local x=11
-        if not shared then list:badge(x,y+33,100,19,T("Not shared"),"69788f","badge") end
+        local x,top=11,y+36
+        if not shared then list:badge(x,top,100,19,T("Not shared"),"69788f","badge") end
         for _,v in ipairs(p.jobs) do
-            local label=v.name.." ("..v.skill..")"
+            local label=jobLabel(v)
             local width=H.measure(label,11,true)+16
-            list:badge(x,y+33,width,19,label,green,"good")
+            if x>11 and x+width>list.w-8 then x,top=11,top+21 end
+            list:badge(x,top,width,19,label,green,"good")
             x=x+width+5
         end
-        list:button(list.w-72,y+16,28,28,"",function() H.whisper(p) end,"plain",7)
-        favorite(list,list.w-38,y+16,id)
+        list:button(list.w-72,y+5,28,28,"",function() H.whisper(p) end,"plain",7)
+        favorite(list,list.w-38,y+5,id)
     end)
     local p,x,w=S.people[player],left+16,s.w-left-16
     s:box(x,60,w,s.h-60)
@@ -265,7 +275,9 @@ local function byProfession(s)
     for r in pairs(recipes) do if r:lower():find(query,1,true) then names[#names+1]=r end end
     table.sort(names)
     local active=recipes[recipe] and recipe:lower():find(query,1,true) and recipe or names[1]
-    local left,mid=math.floor((s.w-32)/4),math.floor((s.w-32)*5/12)
+    local left=math.max(150,math.floor((s.w-32)/4))
+    -- The crafter column keeps enough room for a full name.
+    local mid=math.min(math.floor((s.w-32)*5/12),s.w-32-left-180)
     local x=left+16
     s:box(0,60,left,s.h-60)
     for i,name in ipairs(professions) do
@@ -273,7 +285,7 @@ local function byProfession(s)
         s:button(10,y,left-20,34,name,function()
             job=name recipe=nil craft="" s.scrolls.crafts.offset=0 H.redraw()
         end,job==name and "on" or "dark",nil,true)
-        s:button(left-52,y+7,32,20,tostring(data.counts[name]),nil,"plain",nil,false,10,true)
+        s:button(left-36,y+7,24,20,tostring(data.counts[name]),nil,"plain",nil,false,10,true)
     end
     s:box(x,60,mid,s.h-60)
     s:label(x+14,71,mid-64,25,job,gold,13,true)
@@ -284,15 +296,16 @@ local function byProfession(s)
     end)
     local list=s:scroll("crafts",x+14,160,mid-20,s.h-172)
     if #names==0 then list:label(0,28,list.w,30,T("No recipes"),muted,12,false,"CENTER") end
-    list:rows(names,43,function(r,y)
+    local rowHeight=list.w<180 and 56 or 43
+    list:rows(names,rowHeight,function(r,y)
         local online=0
         local makers=recipes[r]
         for _,c in ipairs(makers) do if S.people[c.id].online then online=online+1 end end
-        local b=list:button(0,y,list.w,37,r,function() recipe=r H.redraw() end,active==r and "on" or "dark",nil,true,12)
+        local b=list:button(0,y,list.w,rowHeight-6,r,function() recipe=r H.redraw() end,active==r and "on" or "dark",nil,true,12)
         recipeButton(b,r,G.recipeID(makers[1].job,r),function() recipe=r H.redraw() end)
         b.label:SetWidth(list.w-70)
         b.label:SetWordWrap(true)
-        list:button(list.w-52,y+8,43,21,F.ui.color(online,green).."/"..#makers,nil,"plain",nil,false,10,true)
+        list:button(list.w-52,y+math.floor((rowHeight-27)/2),43,21,F.ui.color(online,green).."/"..#makers,nil,"plain",nil,false,10,true)
     end)
     x=x+mid+16
     local width=s.w-x
@@ -309,13 +322,15 @@ local function byProfession(s)
     -- A variable of its own, or the recipe rows would paint into this pane.
     local crew=s:scroll("makers",x+12,119,width-18,s.h-132)
     if #crafters==0 then crew:label(0,28,crew.w,30,T("No crafters"),muted,12,false,"CENTER") end
-    crew:rows(crafters,63,function(c,y)
+    local narrow=crew.w<230
+    crew:rows(crafters,narrow and 90 or 63,function(c,y)
         local p=S.people[c.id]
-        crew:box(0,y,crew.w,57,"card")
-        person(crew,9,y+6,crew.w-87,p)
-        crew:label(23,y+28,crew.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
-        favorite(crew,crew.w-72,y+14,c.id)
-        crew:button(crew.w-38,y+14,28,28,"",function() H.whisper(p) end,purple,7)
+        crew:box(0,y,crew.w,narrow and 84 or 57,"card")
+        person(crew,9,y+6,narrow and crew.w-15 or crew.w-87,p)
+        crew:label(23,y+28,narrow and crew.w-29 or crew.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
+        local buttonY=y+(narrow and 52 or 14)
+        favorite(crew,crew.w-72,buttonY,c.id)
+        crew:button(crew.w-38,buttonY,28,28,"",function() H.whisper(p) end,purple,7)
     end)
 end
 local checking

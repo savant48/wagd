@@ -107,21 +107,24 @@ function G.manage(s)
     if not G.admin(F.name) then return end
     local list=s:scroll("rights",0,53,s.w,s.h-58)
     local y=0
+    -- Narrow panels put the role buttons on a line of their own.
+    local wide=list.w>=905
+    local height=wide and 35 or 66
     for _,n in ipairs(sorted(G.members)) do
         local role=G.role(n)
-        list:box(0,y,list.w,35)
+        list:box(0,y,list.w,height)
         list:label(10,y,300,35,n,H.white,12,true)
         list:label(319,y,140,35,T(role),H.gold)
         if role~="Guild Master" and (G.role(F.name)=="Guild Master" or role~="Officer") then
             for i,r in ipairs({"Raider","Raid Leader","Officer"}) do
                 if i<3 or G.role(F.name)=="Guild Master" then
-                    list:button(470+(i-1)*145,y+4,139,27,T(r),function()
+                    list:button((wide and 470 or 10)+(i-1)*145,y+(wide and 4 or 34),139,27,T(r),function()
                         G.put("ROSTERS","@"..n,{role=r},"ROSTER_UPD")
                     end,r==role and "on" or "plain")
                 end
             end
         end
-        y=y+39
+        y=y+height+4
     end
     list:finish(y)
 end

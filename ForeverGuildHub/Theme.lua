@@ -262,14 +262,8 @@ function M.skin(f,variant,mark)
 end
 
 -- Named entry points for the widget kinds.
-function M.skinBackdrop(f,kind) M.skin(f,kind) end
-function M.skinButton(b,variant) M.skin(b,variant or "plain") end
-function M.skinNavTab(b,on) M.skin(b,on and "tabActive" or "tab") end
 function M.skinSubTab(b,on) M.skin(b,on and "subtabActive" or "subtab") end
-function M.skinInput(f) M.skin(f,"input") end
-M.skinDropdown=M.skinInput
 function M.skinScroll(rail,thumb) M.skin(rail,"scrollTrack") M.skin(thumb,"scrollThumb") end
-function M.skinDivider(f) M.skin(f,"divider") end
 
 function M.restyle()
     for f in pairs(M.widgets) do M.skin(f,f.variant,f.mark) end

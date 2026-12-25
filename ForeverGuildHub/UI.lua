@@ -1115,6 +1115,7 @@ function F.refresh()
     end)
 end
 
+local backToLoot
 local function build()
     win = CreateFrame("Frame","ForeverGuildHubWindow",UIParent)
     win:SetSize(F.hub.width(),580)
@@ -1208,6 +1209,11 @@ local function build()
         GameTooltip:Hide()
         F.Loot.showSurface(true)
         if test then F.closeTestView() end
+        -- OnHide also fires when the whole interface is hidden.
+        if backToLoot and not win:IsShown() then
+            backToLoot=nil
+            F.Loot.open()
+        end
     end)
 end
 
@@ -1261,6 +1267,7 @@ function F.mainVisible()
 end
 
 function F.hideForLoot()
+    backToLoot=nil
     if F.mainVisible() then win:Hide() end
 end
 
@@ -1274,9 +1281,11 @@ function F.showCharacter(name)
     viewed = name
     selectTab(2)
 end
-function F.openSettings()
+-- Opened from the loot table, Settings returns to it when the window closes.
+function F.openSettings(fromLoot)
     if dialog then dialog:Hide() end
     if not F.mainVisible() then F.toggle() end
+    if fromLoot then backToLoot=true end
     F.hub.go(7)
 end
 function F.toggle()

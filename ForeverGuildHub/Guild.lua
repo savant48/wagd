@@ -144,9 +144,12 @@ local function eventDatePicker(s,height)
             local normal={"dark",white}
             local rows=math.ceil((calendarDate(page.year,page.month+1,0).day-first+1)/7)
             -- Leave the form actions visible even in a six-week month at minimum height.
-            local rowHeight=math.min(32,math.floor((height-54-8-223-118)/rows))
+            -- A short dialog raises the calendar over the fields rather than
+            -- squeezing the days below a clickable height.
+            local rowHeight=math.max(24,math.min(32,math.floor((height-54-8-223-118)/rows)))
             local footer=72+rows*rowHeight
-            cal.frame:SetHeight(footer+46)
+            cal.frame:ClearAllPoints()
+            F.ui.place(cal.frame,18,math.max(8,math.min(223,height-62-118-rows*rowHeight)),318,footer+46)
             for k=0,rows*7-1 do
                 local d=calendarDate(page.year,page.month,first+k)
                 local col=k%7
@@ -409,9 +412,12 @@ local function coreGrid(s,g)
         table.insert(groups[p.main],p)
     end
     local top=126
-    local width=math.floor((s.w-10)/2)
-    for _,pair in ipairs({{"TANK","HEAL"},{"MDD","RDD"}}) do
-        local rows=math.max(1,#groups[pair[1]],#groups[pair[2]])
+    -- Two columns only while they leave room for a full name.
+    local two=s.w>=520
+    local width=two and math.floor((s.w-10)/2) or s.w
+    local layout=two and {{"TANK","HEAL"},{"MDD","RDD"}} or {{"TANK"},{"HEAL"},{"MDD"},{"RDD"}}
+    for _,pair in ipairs(layout) do
+        local rows=math.max(1,#groups[pair[1]],pair[2] and #groups[pair[2]] or 0)
         local height=36+rows*33
         for col,r in ipairs(pair) do
             local x=(col-1)*(width+10)
@@ -436,7 +442,7 @@ local function roster(s,g)
     s:button(heart,0,25,25,"",function() favorites[group]=not favorites[group] if live then G.db.favorites[g.id]=favorites[group] end H.redraw() end,
         favorites[group] and "bad" or "nav",12)
     s:badge(heart+32,3,86,20,T("Format").." "..g.size,gold,"badgeGold")
-    s:label(0,28,w-10,20,T("RL").."   "..S.people[g.leader].name,white,12,true)
+    s:label(0,28,w-155,20,T("RL").."   "..S.people[g.leader].name,white,12,true)
     s:label(0,49,w-155,21,T(times[group]),muted,12)
     if live and canEdit() then s:button(w-146,36,146,26,T("Edit roster"),function() rosterModal(g.id) end) end
     if canEdit() then s:button(w-146,0,146,29,T("Create event"),eventModal,"primary",3,true) end
@@ -480,25 +486,36 @@ local function guildRow(list,id,g,y)
     local p,w=S.people[id],list.w
     local offset=filter~="All" and p.main~=filter
     local card=list:box(0,y,w,50,offset and "rowAlt" or "card")
-    local right=w-8
-    if g and canEdit() then
-        if not has(g.bench,id) then
-            right=right-54
-            list:button(right,y+7,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
-        end
-        if not has(g.core,id) then
-            right=right-59
-            list:button(right,y+7,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
-        end
+    local bench=g and canEdit() and not has(g.bench,id)
+    local core=g and canEdit() and not has(g.core,id)
+    local reserve=(bench and 54 or 0)+(core and 59 or 0)
+    local roles=p.off and 81 or 40
+    -- A narrow list gives the name a full line and moves roles and buttons down.
+    local narrow=w-8-reserve-roles-22<120
+    local available=narrow and w-28 or w-8-reserve-roles-22
+    local base,buttonY=50,y+7
+    if narrow then
+        buttonY=y+47
+        if reserve>0 and w-8-reserve<10+roles+6 then buttonY=y+73 end
+        base=buttonY-y+26
     end
-    local available=right-(p.off and 81 or 40)-22
+    local right=w-8
+    if bench then
+        right=right-54
+        list:button(right,buttonY,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
+    end
+    if core then
+        right=right-59
+        list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
+    end
     list:label(8,y+5,10,23,"•",p.online and green or "475569",15,true)
     local name=list:label(20,y+5,available,23,H.name(p),white,11,true)
-    local rx=math.min(available+20,33+name:GetStringWidth())
-    list:role(rx,y+9,p.main)
-    list:role(rx+40,y+9,p.off,true)
+    local rx=narrow and 10 or math.min(available+20,33+name:GetStringWidth())
+    local roleY=narrow and y+49 or y+9
+    list:role(rx,roleY,p.main)
+    list:role(rx+40,roleY,p.off,true)
     list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec,muted,11)
-    local x,top=10,y+52
+    local x,top=10,y+base+2
     for i,r in ipairs(S.groups) do
         if has(r.core,id) or has(r.bench,id) then
             local text=T(names[i])
@@ -508,7 +525,7 @@ local function guildRow(list,id,g,y)
             x=x+width+5
         end
     end
-    local height=x==10 and 50 or top-y+25
+    local height=x==10 and base or top-y+25
     card:SetHeight(height)
     return y+height+8
 end
@@ -529,8 +546,9 @@ H.builders[2]=function(s)
     end
     if not live or G.edit() then s:button(5*step,0,w-5*step,#S.groups<=5 and 52 or F.ui.M.btnH,"+   "..T("Create roster"),rosterModal,"soft") end
     if #S.groups>5 then
-        s:button(5*step,32,50,21,"‹",function() firstCard=math.max(1,firstCard-1) H.redraw() end)
-        s:button(5*step+54,32,50,21,"›",function() firstCard=firstCard+1 H.redraw() end)
+        local arrow=math.min(50,math.floor((w-5*step-4)/2))
+        s:button(5*step,32,arrow,21,"‹",function() firstCard=math.max(1,firstCard-1) H.redraw() end)
+        s:button(5*step+arrow+4,32,arrow,21,"›",function() firstCard=firstCard+1 H.redraw() end)
     end
     local left=math.floor((w-15)*7/12)
     local x=left+15
@@ -637,31 +655,39 @@ local function eventCard(list,index,y)
     if fav then list:button(8,y+8,21,21,"",nil,"bad",12) end
     list:label(x,y+7,w-x-48,31,eventTitle(e),gold,12,true):SetWordWrap(true)
     list:badge(w-39,y+11,28,18,e.size,gold,"badgeGold")
+    -- A narrow day panel stacks everything that otherwise shares a line.
+    local narrow=w<250
     list:label(11,y+39,96,18,e.time,white,11)
-    list:label(107,y+39,w-118,18,T("RL").."  "..S.people[S.groups[e.group].leader].name,white,10,true,"RIGHT")
-    list:label(11,y+59,w-125,20,T("Confirmed").."  "..count(e),muted,11)
+    local leader=T("RL").."  "..S.people[S.groups[e.group].leader].name
+    if narrow then list:label(11,y+57,w-22,18,leader,white,10,true)
+    else list:label(107,y+39,w-118,18,leader,white,10,true,"RIGHT") end
+    list:label(11,y+(narrow and 75 or 59),narrow and w-22 or w-125,20,T("Confirmed").."  "..count(e),muted,11)
+    local rule=y+85
     local run,drops=lootSummary(e)
     displayed[e]={run=run,drops=drops,count=run and #run.bosses}
     local lock=e.lock or (e.lockID and "Raid ID #"..e.lockID)
     if lock then
         local open=(run or S.lockouts[lock]) and function() eventHistory(e) end
-        list:button(w-121,y+59,110,20,lock,open,"on",nil,false,10)
+        list:button(narrow and 11 or w-121,y+(narrow and 97 or 59),narrow and w-22 or 110,20,lock,open,"on",nil,false,10)
     end
-    list:box(11,y+85,w-22,1,"divider")
+    if narrow then rule=y+(lock and 123 or 99) end
+    list:box(11,rule,w-22,1,"divider")
+    local action,below=rule+10,rule+46
     local mine=invited(e)
     if run then
         local title=T("Loot Table").."    •    "..string.format(T("Bosses %d   /   Items %d"),#run.bosses,drops)
-        list:button(11,y+95,w-22,27,title,function() eventHistory(e) end,"on",nil,false,11)
+        list:button(11,action,w-22,27,title,function() eventHistory(e) end,"on",nil,false,11)
     elseif mine and mine.origin~="OUTSIDE" then
-        local half=(w-29)/2
-        list:button(11,y+95,half,27,T("Confirm"),live and function() G.rsvp(e,"Confirmed") end or H.demo,mine.status=="Confirmed" and "goodActive" or "good")
-        list:button(18+half,y+95,half,27,T("Decline"),live and function() G.rsvp(e,"Declined") end or H.demo,mine.status=="Declined" and "badActive" or "bad")
+        local half=narrow and w-22 or (w-29)/2
+        list:button(11,action,half,27,T("Confirm"),live and function() G.rsvp(e,"Confirmed") end or H.demo,mine.status=="Confirmed" and "goodActive" or "good")
+        list:button(narrow and 11 or 18+half,narrow and action+31 or action,half,27,T("Decline"),live and function() G.rsvp(e,"Declined") end or H.demo,mine.status=="Declined" and "badActive" or "bad")
     else
-        list:button(11,y+95,w-22,27,T(mine and "Cancel signup" or "Sign up"),live and function() G.rsvp(e,mine and "Cancelled" or "Confirmed") end or H.demo,mine and "bad" or "soft")
+        list:button(11,action,w-22,27,T(mine and "Cancel signup" or "Sign up"),live and function() G.rsvp(e,mine and "Cancelled" or "Confirmed") end or H.demo,mine and "bad" or "soft")
     end
     local inside,outside={},{}
     for _,a in ipairs(e.sign) do table.insert(a.origin=="OUTSIDE" and outside or inside,a) end
-    local top=y+131
+    if narrow and not run and mine and mine.origin~="OUTSIDE" then below=below+31 end
+    local top=below
     if live then
         top=G.invites.card(list,e.id,top,w)
         if e.comment and e.comment~="" then
@@ -683,12 +709,13 @@ local function eventCard(list,index,y)
         list:label(11,top,w-22,20,T(label).."  ("..#rows..")",guests and gold or muted,11,true)
         top=top+24
         for _,a in ipairs(rows) do
-            list:box(11,top,w-22,25,guests and "rowGuest" or "inset")
-            local name=list:label(18,top,w-156,25,H.name(a),white,11,true)
-            list:role(math.min(w-137,30+name:GetStringWidth()),top+4,a.role)
+            list:box(11,top,w-22,narrow and 46 or 25,guests and "rowGuest" or "inset")
+            local name=list:label(18,top,narrow and w-32 or w-156,25,H.name(a),white,11,true)
+            if narrow then list:role(18,top+23,a.role)
+            else list:role(math.min(w-137,30+name:GetStringWidth()),top+4,a.role) end
             local tint=a.status=="Confirmed" and green or a.status=="Declined" and "fb7185" or gold
-            list:label(w-100,top,82,25,T(guests and "Outside roster" or a.status=="Confirmed" and "Accepted" or a.status),guests and gold or tint,10,false,"RIGHT")
-            top=top+29
+            list:label(narrow and 60 or w-100,narrow and top+21 or top,narrow and w-78 or 82,25,T(guests and "Outside roster" or a.status=="Confirmed" and "Accepted" or a.status),guests and gold or tint,10,false,"RIGHT")
+            top=top+(narrow and 50 or 29)
         end
         top=top+6
     end
@@ -778,13 +805,13 @@ H.builders[3]=function(s)
             end
             if #entries>2 then
                 s:button(x+4,y+cellH-18,cellW-8,15,"+"..(#entries-2).." "..T("more"),
-                    function() choose(entries[3]) end,{base,base,gold},nil,false,10,true)
+                    function() choose(entries[3]) end,{"dark",gold},nil,false,10,true)
             end
         end
     end
     local entries=selected and byDay[day] or {}
     s:box(x0,66,right,h-66)
-    s:label(x0+13,66,right-56,40,T("Day events").."   •   "..string.format("%04d-%02d-%02d",selectedYear,selectedMonth,day),gold,13,true)
+    s:label(x0+13,66,right-56,40,T("Day events").."   •   "..string.format("%04d-%02d-%02d",selectedYear,selectedMonth,day),gold,13,true):SetWordWrap(true)
     s:label(w-43,66,30,40,#entries,muted,11,true,"RIGHT")
     s:box(x0,106,right,1,"divider")
     local list=s:scroll("day",x0+10,117,right-14,h-125)

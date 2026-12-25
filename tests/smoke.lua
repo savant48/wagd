@@ -776,6 +776,22 @@ local function testDemand()
     GetNumSubgroupMembers=partyCount
     click("Raid Browser")
     assert(not visible("Loot settings") and not visible("Raid Loot"))
+    -- Settings opened from the loot table returns to it on close.
+    F.Loot.open()
+    local main,loot=ForeverGuildHubWindow,ForeverGuildHubLootWindow
+    local settings
+    for _,w in ipairs(frames) do
+        if w.parent==loot and w.label and w.label.value=="Settings" then settings=w end
+    end
+    settings.scripts.OnClick(settings,"LeftButton")
+    assert(main:IsShown() and not loot:IsShown())
+    F.toggle()
+    assert(loot:IsShown() and not main:IsShown())
+    loot:Hide()
+    F.toggle()
+    assert(main:IsShown() and not loot:IsShown())
+    F.hub.go(1)
+    click("Raid Browser")
     print("Demand filters, name search, raid candidates and browser handoff OK")
 end
 testDemand()

@@ -523,6 +523,18 @@ function flb.cycle(rows,row,mode,overrides)
 end
 
 -- One transaction: the wishlist changes in place and F.changed runs once.
+-- Wishes that Replace all would drop: everything the preview does not write back.
+function flb.removed(rows,unchecked)
+    local keep,count={},0
+    for _,row in ipairs(rows) do
+        if not row.status and not unchecked[row.id] then keep[row.id]=true end
+    end
+    for id in pairs(F.me.wishlist) do
+        if not keep[id] then count=count+1 end
+    end
+    return count
+end
+
 function flb.apply(rows,mode,unchecked)
     local chosen={}
     for _,row in ipairs(rows) do
@@ -834,14 +846,31 @@ paint=function()
         summary=summary.."     "..T("flb_non_raid_skipped"):format(plan.ignored)
     end
     m:label(18,447,300,24,summary,H.white,12,true)
-    if loading then m:label(312,447,200,24,loading,H.muted,11) end
+    local removed=o.mode=="replace" and flb.removed(plan.rows,session.unchecked) or 0
+    -- Any change to what would be written asks for the confirmation again.
+    local signature
+    if removed>0 then
+        local ids={removed}
+        for _,row in ipairs(plan.rows) do
+            if not row.status and not session.unchecked[row.id] then ids[#ids+1]=row.id..":"..row.p end
+        end
+        signature=table.concat(ids," ")
+    end
+    local confirmed=signature and session.confirm==signature
+    if loading then m:label(312,447,200,24,loading,H.muted,11)
+    elseif removed>0 then m:label(312,447,200,24,T("flb_removes"):format(removed),"fb7185",11) end
     m:button(516,447,96,24,T("Cancel"),H.close,"plain")
-    local apply=m:button(618,447,124,24,T("flb_apply"),function()
+    local apply=m:button(618,447,124,24,confirmed and T("flb_replace_confirm"):format(removed) or T("flb_apply"),function()
+        if signature and not confirmed then
+            session.confirm=signature
+            paint()
+            return
+        end
         flb.apply(session.plan.rows,o.mode,session.unchecked)
         session=nil
         H.close()
         F.refresh()
-    end,"primary")
+    end,confirmed and "bad" or "primary")
     apply:SetEnabled(selected>0)
 
     local entries={}

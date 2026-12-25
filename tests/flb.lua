@@ -418,6 +418,15 @@ assert(modalHas("Non-raid: 1") and not modalHas("Upgrades only"))
 listChanged() advance(1)
 assert(F.hub.overlay.frame:visible())
 click("Cancel")
+-- Replace all asks twice when it would drop wishes.
+F.me.wishlist={[279493]={slot="HANDS",p=1}}
+click("Import FLB")
+click("Replace all")
+assert(modalHas("Will be removed from wishlist: 1"))
+click("Apply Import")
+assert(F.me.wishlist[279493] and F.hub.overlay.frame:visible() and modalHas("Remove 1?"))
+click("Remove 1?")
+assert(not F.me.wishlist[279493] and next(F.me.wishlist) and not F.hub.overlay.frame:visible())
 -- An empty result has a short state.
 wipeItems()
 click("Import FLB")
