@@ -1,4 +1,4 @@
-"""Build the ForeverGuild Hub release ZIP from the TOC and bundled assets."""
+"""Build the RaidManagerForever release ZIP from the TOC and bundled assets."""
 
 import io
 import re
@@ -8,8 +8,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 def build_archive(repo: Path) -> Path:
-    addon = repo / "ForeverGuildHub"
-    toc = addon / "ForeverGuildHub.toc"
+    addon = repo / "RaidManagerForever"
+    toc = addon / "RaidManagerForever.toc"
     lines = toc.read_text(encoding="utf-8-sig").splitlines()
     version = next(
         (line.partition(":")[2].strip() for line in lines if line.startswith("## Version:")),

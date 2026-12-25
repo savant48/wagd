@@ -1,6 +1,6 @@
 local addon, F = ...
 -- Local error journal. Loads first, so it must not depend on any other module.
--- Records stay in ForeverGuildHubDB.errorLog: never synced, never sent to chat.
+-- Records stay in RaidManagerForeverDB.errorLog: never synced, never sent to chat.
 local E={}
 F.ErrorLog=E
 
@@ -43,7 +43,7 @@ local function stackAt(level,top)
 end
 
 local function location(text)
-    for dev,file,line in text:gmatch('ForeverGuildHub([_%w]*)[/\\]([^:"%]\n]+%.lua)["%]]*:(%d+)') do
+    for dev,file,line in text:gmatch('RaidManagerForever([_%w]*)[/\\]([^:"%]\n]+%.lua)["%]]*:(%d+)') do
         if file~="ErrorLog.lua" then return (dev=="_Dev" and "Dev/" or "")..file..":"..line end
     end
 end
@@ -119,10 +119,10 @@ local function capture(err)
     local message,stack
     if readable(err) then
         message,stack=tostring(err),stackAt(2,14)
-        if not message:find("ForeverGuildHub",1,true) and not stack:find("ForeverGuildHub",1,true) then return end
+        if not message:find("RaidManagerForever",1,true) and not stack:find("RaidManagerForever",1,true) then return end
     else
         stack=stackAt(2,12)
-        if not stack:find("ForeverGuildHub",1,true) then return end
+        if not stack:find("RaidManagerForever",1,true) then return end
         message="<Secret Value Lua Error>"
     end
     -- A second hook in the chain reports the same error within one frame.
@@ -147,7 +147,7 @@ function F.captureError(err)
 end
 
 local function blocked(culprit,func)
-    if not readable(culprit) or culprit~="ForeverGuildHub" and culprit~="ForeverGuildHub_Dev" then return end
+    if not readable(culprit) or culprit~="RaidManagerForever" and culprit~="RaidManagerForever_Dev" then return end
     if not allow() then return end
     save("BLOCKED","Protected action blocked: "..(readable(func) and tostring(func) or "?"),stackAt(2,10))
 end
@@ -173,8 +173,8 @@ end
 
 -- SavedVariables exist only after all files have run.
 function E.attach()
-    ForeverGuildHubDB=ForeverGuildHubDB or {}
-    local db=ForeverGuildHubDB
+    RaidManagerForeverDB=RaidManagerForeverDB or {}
+    local db=RaidManagerForeverDB
     db.errorLog=type(db.errorLog)=="table" and db.errorLog or {}
     if store==db.errorLog then return end
     local pending=early
@@ -185,7 +185,7 @@ end
 
 local function stamp(t) return date("%Y-%m-%d %H:%M:%S",t) end
 function E.report(list)
-    local out={"=== ForeverGuild Hub Error Report ===",
+    local out={"=== RaidManagerForever Error Report ===",
         "Exported: "..stamp(now()).." | Addon: v"..version().." | Client: "..client()
             .." | Lang: "..tostring(F.language or "?").." ("..tostring(GetLocale and GetLocale() or "?")..")",
         "Entries: "..#list,""}
@@ -204,7 +204,7 @@ end
 -- Emergency window: plain widgets only, for when the Hub itself cannot be built.
 local function showFallback(text)
     if not fallback then
-        local f=CreateFrame("Frame","ForeverGuildHubErrorFallback",UIParent)
+        local f=CreateFrame("Frame","RaidManagerForeverErrorFallback",UIParent)
         f:SetSize(620,400)
         f:SetPoint("CENTER")
         f:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -214,7 +214,7 @@ local function showFallback(text)
         back:SetColorTexture(0.05,0.06,0.09,0.98)
         local hint=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
         hint:SetPoint("TOPLEFT",f,"TOPLEFT",14,-12)
-        hint:SetText("ForeverGuild Hub  -  Ctrl+C")
+        hint:SetText("RaidManagerForever  -  Ctrl+C")
         local close=CreateFrame("Button",nil,f,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT",f,"TOPRIGHT",-2,-2)
         close:SetScript("OnClick",function() f:Hide() end)
@@ -233,7 +233,7 @@ local function showFallback(text)
         end)
         scroll:SetScrollChild(box)
         f.box=box
-        if UISpecialFrames then table.insert(UISpecialFrames,"ForeverGuildHubErrorFallback") end
+        if UISpecialFrames then table.insert(UISpecialFrames,"RaidManagerForeverErrorFallback") end
         fallback=f
     end
     fallback:Show()
@@ -246,7 +246,7 @@ end
 function F.showErrors()
     E.purge()
     if #entries()==0 then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aForeverGuild Hub|r  "..(F.T and F.T("No errors recorded.") or "No errors recorded."))
+        DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aRaidManagerForever|r  "..(F.T and F.T("No errors recorded.") or "No errors recorded."))
         return
     end
     local ok=F.openErrorDialog and xpcall(function() F.openErrorDialog() end,F.captureError)
@@ -254,9 +254,9 @@ function F.showErrors()
 end
 
 hook()
--- Core replaces this at login; it keeps "/fgh errors" alive if login crashes.
-SLASH_FOREVERGUILDHUB1="/fgh"
-SlashCmdList.FOREVERGUILDHUB=function() F.showErrors() end
+-- Core replaces this at login; it keeps "/rmf errors" alive if login crashes.
+SLASH_RAIDMANAGERFOREVER1="/rmf"
+SlashCmdList.RAIDMANAGERFOREVER=function() F.showErrors() end
 
 local frame=CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")

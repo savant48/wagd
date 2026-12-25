@@ -49,7 +49,7 @@ local function style(frame,variant,mark) F.ThemeManager.skin(frame,variant,mark)
 local function font(line,size,bold)
     local manager=F.ThemeManager
     manager.fonts[line]={size,bold}
-    line:SetFont("Interface\\AddOns\\ForeverGuildHub\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    line:SetFont("Interface\\AddOns\\RaidManagerForever\\Media\\NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
     local shadow=manager.tokens().shadow
     line:SetShadowColor(0,0,0,1)
     line:SetShadowOffset(shadow,-shadow)
@@ -1093,6 +1093,7 @@ render = function()
     -- Import writes the player's own list, so it is offered only there.
     local importing=F.flb.api()~=nil and not test and (tab==1 or tab==2 and viewed==F.name)
     win.import:SetShown(importing)
+    win.moveImport()
     if importing then
         win.import:SetEnabled(F.flb.available())
         F.flb.subscribe()
@@ -1117,7 +1118,7 @@ end
 
 local backToLoot
 local function build()
-    win = CreateFrame("Frame","ForeverGuildHubWindow",UIParent)
+    win = CreateFrame("Frame","RaidManagerForeverWindow",UIParent)
     win:SetSize(F.hub.width(),580)
     win:SetPoint("CENTER")
     win:SetFrameStrata("DIALOG")
@@ -1128,7 +1129,7 @@ local function build()
     win:SetScript("OnDragStart",function(self) if not test then self:StartMoving() end end)
     win:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
     win:Hide()
-    table.insert(UISpecialFrames,"ForeverGuildHubWindow")
+    table.insert(UISpecialFrames,"RaidManagerForeverWindow")
     local area=F.hub.build(win)
     local geometry,lists={},{}
     placements,raidLists=geometry,lists
@@ -1152,7 +1153,7 @@ local function build()
     tint(win.share.label,gold)
     win.share.label:ClearAllPoints()
     pin(place(win.share.label,27,0,166,M.btnH))
-    win.import=button(area,652,0,120,M.btnH,"flb_import_btn",function() F.flb.open() end)
+    win.import=button(area,864,0,120,M.btnH,"flb_import_btn",function() F.flb.open() end)
     if win.import.SetMotionScriptsWhileDisabled then win.import:SetMotionScriptsWhileDisabled(true) end
     win.import:SetScript("OnEnter",function(self)
         if F.flb.available() then return end
@@ -1177,7 +1178,26 @@ local function build()
     buildCharacter(pages[2])
     buildLoot(pages[3])
     buildSets(pages[4])
+    -- Import FLB is as wide as its caption and stays on the right edge, so the
+    -- proportional layout leaves it alone.
+    for i=#placements,1,-1 do
+        local f=placements[i].frame
+        if f==win.import or f==win.import.label then table.remove(placements,i) end
+    end
     placements,raidLists=nil,nil
+    function win.moveImport(areaW)
+        local ratio=(areaW or F.hub.body.w or 984)/984
+        local label=win.import.label
+        label:ClearAllPoints()
+        place(label,0,0,1000,M.btnH)
+        local width=math.ceil(label:GetStringWidth())+24
+        -- Share in Chat owns the corner while it is shown.
+        local right=win.share:IsShown() and 772*ratio or 984*ratio
+        win.import:ClearAllPoints()
+        place(win.import,right-width,0,width,M.btnH)
+        label:ClearAllPoints()
+        place(label,0,0,width,M.btnH)
+    end
     function F.resizeRaids(w,h)
         local ratio=w/984
         local delta=h-raidAreaHeight
@@ -1199,6 +1219,7 @@ local function build()
 
         end
         for _,entry in ipairs(lists) do entry.layout(ratio,delta) end
+        win.moveImport(w)
         for _,page in ipairs(pages) do if page.resize then page.resize(w,pageHeight) end end
         if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
     end
@@ -1322,8 +1343,8 @@ function F.closeTestView()
 end
 
 function F.createMinimapButton()
-    if not Minimap or ForeverGuildHubMinimapButton then return end
-    local b = CreateFrame("Button","ForeverGuildHubMinimapButton",Minimap)
+    if not Minimap or RaidManagerForeverMinimapButton then return end
+    local b = CreateFrame("Button","RaidManagerForeverMinimapButton",Minimap)
     b:SetSize(32,32)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel(Minimap:GetFrameLevel()+10)
@@ -1333,7 +1354,7 @@ function F.createMinimapButton()
     base:SetSize(25,25)
     base:SetPoint("CENTER")
     b.icon = b:CreateTexture(nil,"ARTWORK")
-    b.icon:SetTexture("Interface\\AddOns\\ForeverGuildHub\\Media\\Icon")
+    b.icon:SetTexture("Interface\\AddOns\\RaidManagerForever\\Media\\Icon")
     b.icon:SetSize(20,20)
     b.icon:SetPoint("CENTER")
     local rim = b:CreateTexture(nil,"OVERLAY")
@@ -1344,7 +1365,7 @@ function F.createMinimapButton()
     local function position()
         -- Button collectors own the layout after reparenting.
         if b:GetParent() ~= Minimap then return end
-        local angle = ForeverGuildHubDB.minimapAngle or math.rad(225)
+        local angle = RaidManagerForeverDB.minimapAngle or math.rad(225)
         local x, y = math.cos(angle), math.sin(angle)
         if GetMinimapShape and GetMinimapShape() == "SQUARE" then
             local edge = math.max(math.abs(x),math.abs(y))
@@ -1358,7 +1379,7 @@ function F.createMinimapButton()
         if not cx or not cy then return end
         local x, y = GetCursorPosition()
         local scale = Minimap:GetEffectiveScale()
-        ForeverGuildHubDB.minimapAngle = math.atan2(y/scale-cy,x/scale-cx)
+        RaidManagerForeverDB.minimapAngle = math.atan2(y/scale-cy,x/scale-cx)
         position()
     end
     local function stop() b:SetScript("OnUpdate",nil) end
@@ -1373,7 +1394,7 @@ function F.createMinimapButton()
     b:SetScript("OnClick",function() GameTooltip:Hide() F.toggle() end)
     b:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_LEFT")
-        GameTooltip:SetText("ForeverGuild Hub")
+        GameTooltip:SetText("RaidManagerForever")
         GameTooltip:AddLine(T("Click to open or close."),1,1,1)
         if self:GetParent() == Minimap then GameTooltip:AddLine(T("Drag to move around the minimap."),1,1,1) end
         GameTooltip:Show()

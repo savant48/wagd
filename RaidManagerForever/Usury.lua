@@ -280,7 +280,7 @@ local function row(list,e,y,width)
     local card=list:box(0,y,width,54,needsMe(e) and "cardAttention" or "card")
     card:SetAlpha(alpha)
     local left=width-386
-    local names=person(e.borrower).."  "..U.color("→",muted).."  "..person(e.lender)
+    local names=person(e.borrower).."  "..U.color("›",muted).."  "..person(e.lender)
     local title=list:label(8,y+7,left,18,names,white,M.fontMd,true)
     title:SetAlpha(alpha)
     local note=date("%d.%m %H:%M",e.createdAt)..(e.comment and "  •  "..e.comment or "")
@@ -290,7 +290,7 @@ local function row(list,e,y,width)
     value:SetAlpha(alpha)
     if settled then
         -- Forever FontStrings have no strikethrough, so the lines are drawn on top.
-        local plain=e.borrower.."  →  "..e.lender
+        local plain=e.borrower.."  ›  "..e.lender
         list:rule(8,y+16,math.min(left,H.measure(plain,M.fontMd,true)),line)
         local w=math.min(112,H.measure(sum,M.fontMd,true))
         list:rule(width-260-w,y+27,w,line)
@@ -302,7 +302,7 @@ local function row(list,e,y,width)
     if e.state=="ACTIVE" then badge,tint=T("Approved"),white
     elseif e.state=="SENT" then badge,tint=T("Money sent"),amber
     elseif e.state=="DECLINED" then badge,tint=T("Rejected"),"fda4af"
-    elseif settled then badge,tint="✓ "..T("Settled").." "..date("%d.%m",e.settledAt),green end
+    elseif settled then badge,tint=T("Settled").." "..date("%d.%m",e.settledAt),green end
     list:label(width-248,y+5,240,18,badge,tint,M.fontSm,true,"RIGHT")
 
     local buttons={}

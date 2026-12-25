@@ -1,8 +1,8 @@
 local addon, F = ...
--- The load-on-demand ForeverGuildHub_Dev module has its own private table.
-_G.ForeverGuildHub = F
+-- The load-on-demand RaidManagerForever_Dev module has its own private table.
+_G.RaidManagerForever = F
 
-local DEV = "ForeverGuildHub_Dev"
+local DEV = "RaidManagerForever_Dev"
 function F.developerWidth() return F.dev and F.dev.width() or 0 end
 function F.refreshDeveloper() if F.dev and F.dev.refresh then F.dev.refresh() end end
 function F.exitPreview() if F.dev and F.dev.exit then F.dev.exit() end end
@@ -149,8 +149,19 @@ function F.unitName(unit)
     return name
 end
 
+-- One list for the slash handler's help in Settings; the prefix is defined once.
+F.slash = "/rmf"
+F.commands = {
+    {"", "Open or close the window"},
+    {"loot", "Raid Loot table"},
+    {"settings", "Settings"},
+    {"lootsettings", "Loot buttons (raid leader)"},
+    {"errors", "Error log"},
+    {"dev", "Dev simulator", dev=true},
+}
+
 function F.say(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aForeverGuild Hub|r  "..F.T(text))
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aRaidManagerForever|r  "..F.T(text))
 end
 
 function F.equipment(unit)
@@ -494,18 +505,18 @@ function events.PLAYER_LOGIN()
         end)
         return
     end
-    ForeverGuildHubDB = ForeverGuildHubDB or {}
-    F.language = ForeverGuildHubDB.language == "en" and "en" or "uk"
-    ForeverGuildHubDB.playerDB = ForeverGuildHubDB.playerDB or {}
+    RaidManagerForeverDB = RaidManagerForeverDB or {}
+    F.language = RaidManagerForeverDB.language == "en" and "en" or "uk"
+    RaidManagerForeverDB.playerDB = RaidManagerForeverDB.playerDB or {}
     local _,class=UnitClass("player")
-    F.migrateLocalName(ForeverGuildHubDB,name,class)
-    F.db, F.name = ForeverGuildHubDB.playerDB, name
+    F.migrateLocalName(RaidManagerForeverDB,name,class)
+    F.db, F.name = RaidManagerForeverDB.playerDB, name
     F.me = F.db[F.name] or {updatedAt=0, equip={}, wishlist={}}
     F.db[F.name] = F.me
     F.me.class = class
-    ForeverGuildHubDB.tierBank = ForeverGuildHubDB.tierBank or {}
-    F.bank = ForeverGuildHubDB.tierBank[F.name] or {}
-    ForeverGuildHubDB.tierBank[F.name] = F.bank
+    RaidManagerForeverDB.tierBank = RaidManagerForeverDB.tierBank or {}
+    F.bank = RaidManagerForeverDB.tierBank[F.name] or {}
+    RaidManagerForeverDB.tierBank[F.name] = F.bank
     roster()
     F.Loot.init()
     F.guild.init()
@@ -514,8 +525,8 @@ function events.PLAYER_LOGIN()
     equipmentChanged()
     F.scanTier()
     C_Timer.NewTicker(0.6, inspectTick)
-    SLASH_FOREVERGUILDHUB1 = "/fgh"
-    SlashCmdList.FOREVERGUILDHUB = function(msg)
+    SLASH_RAIDMANAGERFOREVER1 = F.slash
+    SlashCmdList.RAIDMANAGERFOREVER = function(msg)
         local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
         if cmd=="loot" then F.Loot.open()
         elseif cmd=="settings" then F.openSettings()

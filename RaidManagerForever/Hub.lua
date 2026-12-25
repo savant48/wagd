@@ -124,7 +124,7 @@ local function symbol(owner,id,x,y,size,tint)
     if not t then t=owner:CreateTexture(nil,"ARTWORK") owner.glyph=t end
     t:ClearAllPoints()
     U.place(t,x,y,size,size)
-    t:SetTexture("Interface\\AddOns\\ForeverGuildHub\\Media\\Symbols.tga")
+    t:SetTexture("Interface\\AddOns\\RaidManagerForever\\Media\\Symbols.tga")
     local l,r=(id%4)*.25,math.floor(id/4)*.25
     t:SetTexCoord(l+.016,l+.234,r+.016,r+.234)
     t:SetVertexColor(U.rgb(F.ThemeManager.text(tint)))
@@ -310,7 +310,7 @@ end
 function Surface:search(x,y,w,placeholder,value,change)
     self:box(x,y,w,M.inputH,"input")
     local mark=self:get("image",x+9,y+5,15,15)
-    mark:SetTexture("Interface\\AddOns\\ForeverGuildHub\\Media\\Symbols.tga")
+    mark:SetTexture("Interface\\AddOns\\RaidManagerForever\\Media\\Symbols.tga")
     mark:SetTexCoord(.266,.484,.516,.734)
     mark:SetVertexColor(U.rgb(muted))
     local e=self:get("field",x+30,y,w-58,M.inputH)
@@ -332,13 +332,21 @@ function H.redraw()
     body:begin()
     if H.section~=1 then H.builders[H.section](body) end
 end
+-- A dialog that changed something temporary undoes it here.
+local function dialogClosed()
+    local undo=H.onClose
+    H.onClose=nil
+    if undo then undo() end
+end
 function H.close()
+    dialogClosed()
     H.modalID=(H.modalID or 0)+1
     H.overlay.frame:Hide()
     H.dialog:begin()
     H.overlay:begin()
 end
 function H.modal(w,h,title,anchorX,anchorY)
+    dialogClosed()
     H.modalID=(H.modalID or 0)+1
     local s=H.overlay
     s:begin()
@@ -353,6 +361,24 @@ function H.modal(w,h,title,anchorX,anchorY)
     m:label(18,8,w-65,32,title,gold,15,true)
     m:button(w-40,8,30,30,"",H.close,"plain",13)
     return m
+end
+-- Chat commands, pinned to the bottom of Settings in two columns.
+local function commandList(s,top)
+    local list={}
+    for _,c in ipairs(F.commands) do
+        if not c.dev or F.hasDevModule() then list[#list+1]=c end
+    end
+    local rows=math.ceil(#list/2)
+    local half=math.floor(s.w/2)
+    local y=math.max(top,s.h-24-rows*16)
+    s:box(0,y,s.w,1,"divider")
+    s:label(0,y+5,s.w,18,T("Chat commands"),white,M.fontMd,true)
+    for i,c in ipairs(list) do
+        local x=(i>rows and half or 0)
+        local row=y+24+((i-1)%rows)*16
+        s:label(x,row,108,16,c[1]=="" and F.slash or F.slash.." "..c[1],gold,M.fontSm,true)
+        s:label(x+112,row,half-116,16,T(c[2]),muted,M.fontSm)
+    end
 end
 local managing=false
 H.onOpen[7]=function() managing=false end
@@ -369,23 +395,25 @@ H.builders[7]=function(s)
             return G.manage(s)
         end
     end
-    s:label(0,0,s.w-245,32,T("Settings"),gold,M.fontLg,true)
+    local leaders=G.active() and G.admin(F.name)
+    if leaders then s:button(s.w-423,0,180,33,T("Add raid leader"),G.raidLeaders,"soft") end
+    s:label(0,0,s.w-(leaders and 431 or 245),32,T("Settings"),gold,M.fontLg,true)
     s:box(0,38,s.w,1,"divider")
-    s:label(0,48,s.w,M.btnH,T("Interface language"),white,M.fontLg,true)
+    s:label(0,44,s.w,18,T("Interface language"),white,M.fontLg,true)
     for i,lang in ipairs({"uk","en"}) do
         local selected=F.language==lang
-        s:button((i-1)*172,78,164,M.btnH,i==1 and "Українська" or "English",function()
+        s:button((i-1)*172,64,164,M.btnH,i==1 and "Українська" or "English",function()
             if F.language==lang then return end
-            F.language,ForeverGuildHubDB.language=lang,lang
+            F.language,RaidManagerForeverDB.language=lang,lang
             F.relabel()
             H.draw()
             F.refresh()
         end,selected and "on" or "plain")
     end
     if F.ThemeManager.allowSwitch then
-        s:label(0,117,s.w,M.btnH,T("Appearance"),gold,M.fontLg,true)
+        s:label(0,94,s.w,18,T("Appearance"),gold,M.fontLg,true)
         for i,k in ipairs({"hybrid","modern"}) do
-            s:button((i-1)*172,148,164,M.btnH,T("theme_"..k),
+            s:button((i-1)*172,114,164,M.btnH,T("theme_"..k),
                 function() F.ThemeManager.apply(k) end,F.ThemeManager.theme==k and "on" or "plain")
         end
     end
@@ -398,27 +426,36 @@ H.builders[7]=function(s)
     end
     local scaleWidth=math.min(56,math.floor((s.w-60)/11))
     local scaleRowWidth=11*scaleWidth+60
-    s:label(0,194,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
+    s:label(0,146,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
     for scale=65,115,5 do
         local x=(scale-65)/5*(scaleWidth+6)
-        s:button(x,223,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
+        s:button(x,172,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
             G.settings.uiScale==scale and "on" or "plain")
     end
-    s:button(scaleRowWidth-148,194,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
-    if H.errorRow then H.errorRow(s,312) end
+    s:button(scaleRowWidth-148,146,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
+    if H.errorRow then H.errorRow(s,232) end
     if F.flb.available() then
-        local on=ForeverGuildHubDB.flbBadges~=false
+        local on=RaidManagerForeverDB.flbBadges~=false
         local function toggle()
-            ForeverGuildHubDB.flbBadges=not on
+            RaidManagerForeverDB.flbBadges=not on
             H.redraw()
             F.refresh()
         end
-        local check=s:button(0,349,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
+        local check=s:button(0,263,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
         if on then symbol(check,15,1,1,16,"0b0e16") end
-        s:button(24,346,s.w-24,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
+        local split=math.floor(s.w*.56)
+        s:button(24,260,split-30,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
+        local auto=F.flbsync.enabled()
+        local function toggleAuto()
+            F.flbsync.setEnabled(not auto)
+            H.redraw()
+        end
+        local box=s:button(split,263,18,18,"",toggleAuto,auto and {"checked","100f09"} or {"check",white})
+        if auto then symbol(box,15,1,1,16,"0b0e16") end
+        s:button(split+24,260,s.w-split-24,M.btnH,T("flb_auto"),toggleAuto,"nav",nil,true)
     end
     if H.configShown then
-        local y=F.flb.available() and 380 or 346
+        local y=F.flb.available() and 288 or 260
         s:label(0,y,200,M.btnH,T("Response buttons"),white,M.fontMd,true)
         for i=2,3 do
             local on=L.enabled(L.options.responses,i)
@@ -427,13 +464,14 @@ H.builders[7]=function(s)
                 H.redraw()
             end,on and "on" or "plain")
         end
-        s:label(0,y+28,s.w,22,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
+        s:label(0,y+28,s.w,16,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
     end
-    local autoY=272
+    local autoY=204
     local auto=G.settings.autoUpdate~=false
     s:button(0,autoY,241,M.btnH,T("Auto Sync"),function()
         G.settings.autoUpdate=not auto H.draw()
     end,auto and "on" or "plain",auto and 15 or nil,true)
+    commandList(s,336)
 end
 local function setRoles()
     if F.guild.active() then
@@ -558,7 +596,7 @@ local function layout(w,h,c)
     H.chatW=clamp(math.floor(c+.5),190,math.min(380,H.w-760))
 end
 local function saveSize()
-    ForeverGuildHubDB.layout={width=H.w,height=H.h,chat=H.chatW}
+    RaidManagerForeverDB.layout={width=H.w,height=H.h,chat=H.chatW}
 end
 local function grip(kind)
     local handle=CreateFrame("Frame",nil,H.win)
@@ -645,6 +683,11 @@ end
 function H.refreshNav()
     if H.usuryNav then H.usuryNav.label:SetText(H.navTitle(6,"Usury")) end
 end
+-- The current guild; the addon name when there is none.
+function H.title()
+    local key=F.guild.key
+    return key and key:match(":(.+)$") or "RaidManagerForever"
+end
 function H.draw()
     local G=F.guild
     local s,w,h=H.shell,H.w,H.h
@@ -677,16 +720,38 @@ function H.draw()
     s:box(0,0,w,h,"window")
     s:box(0,0,w,M.headerH,"header")
     s:button(12,7,24,M.btnH,"",nil,"primary",0)
-    s:label(47,0,137,M.headerH,"ForeverGuild Hub",gold,M.fontLg,true)
-    local y,px=7,172
+    -- Guild name and player plate are as wide as their text, measured on the widgets
+    -- themselves: a ruler at another scale comes out short and the client cuts the
+    -- name. The title is never cut, only set smaller when a narrow header is full.
+    local y=7
+    local nameW=H.measure(F.name,M.fontMd,true)+2
+    local rolesW=M.roleW+(H.off and M.roleW+8 or 0)
+    local plateW=10+nameW+12+rolesW+8+15+8
+    local room=(G.active() and w-495 or w-198)-8-47-16-plateW
+    local title=H.title()
+    H.titleShown=title
+    local heading=s:label(47,0,1000,M.headerH,title,gold,M.fontLg,true)
+    -- No width of its own: the client cannot cut it, whatever the measurement says.
+    heading:SetWidth(0)
+    local function wide()
+        local measure=heading.GetUnboundedStringWidth or heading.GetStringWidth
+        return math.ceil(measure(heading))
+    end
+    local titleW=wide()
+    if titleW>room then
+        U.font(heading,M.fontMd,true)
+        titleW=wide()
+    end
+    local px=47+titleW+16
     local c=RAID_CLASS_COLORS[F.me.class]
     local name=c and string.format("%02x%02x%02x",c.r*255,c.g*255,c.b*255) or "3fc7eb"
-    local player=s:button(px,y,290,M.btnH,U.color(F.name,name),rolePicker,"plain",nil,true,M.fontMd)
-    player.label:SetWidth(162)
+    local player=s:button(px,y,plateW,M.btnH,U.color(F.name,name),rolePicker,"plain",nil,true,M.fontMd)
+    player.label:SetWidth(nameW)
     U.font(player.label,M.fontMd,true)
-    symbol(player,11,269,4,15,muted)
-    s:button(px+176,y+4,M.roleW,M.roleH,H.main,rolePicker,roleStyles[H.main],nil,false,M.fontXs,true)
-    if H.off then s:button(px+220,y+4,M.roleW,M.roleH,H.off,rolePicker,roleStyles.off,nil,false,M.fontXs,true) end
+    symbol(player,11,plateW-23,4,15,muted)
+    local rx=px+10+nameW+12
+    s:button(rx,y+4,M.roleW,M.roleH,H.main,rolePicker,roleStyles[H.main],nil,false,M.fontXs,true)
+    if H.off then s:button(rx+M.roleW+8,y+4,M.roleW,M.roleH,H.off,rolePicker,roleStyles.off,nil,false,M.fontXs,true) end
     if G.active() then
         H.indicator=s:button(w-495,y,131,M.btnH,"",nil,"soft",0,true)
         H.indicator.enter=function()
@@ -717,7 +782,7 @@ function H.draw()
         end
         H.rankBadge=s:button(w-228,y,140,M.btnH,"",nil,"plain",8,true)
         H.guildRank()
-        if G.invites then G.invites.header(s,w,y,px) end
+        if G.invites then G.invites.header(s,w,y,px+plateW) end
     else
         H.indicator=nil
         s:button(w-198,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
@@ -740,7 +805,7 @@ function H.draw()
 end
 function H.build(win)
     H.win=win
-    local saved=ForeverGuildHubDB.layout or {}
+    local saved=RaidManagerForeverDB.layout or {}
     local w,h=tonumber(saved.width),tonumber(saved.height)
     if w==1466 and h==666 then w,h=nil,nil end
     layout(w or 1180,h or 580,w and tonumber(saved.chat) or 236)

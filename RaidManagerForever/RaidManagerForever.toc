@@ -1,10 +1,10 @@
 ## Interface: 16001
-## Title: ForeverGuild Hub
-## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /fgh.
+## Title: RaidManagerForever
+## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /rmf.
 ## Version: 0.8.6
-## SavedVariables: ForeverGuildHubDB
+## SavedVariables: RaidManagerForeverDB
 ## OptionalDeps: ForeverLevelingBiS
-## IconTexture: Interface\AddOns\ForeverGuildHub\Media\Icon
+## IconTexture: Interface\AddOns\RaidManagerForever\Media\Icon
 
 ErrorLog.lua
 Locale.lua
@@ -16,6 +16,7 @@ Core.lua
 Comms.lua
 Theme.lua
 FLBImport.lua
+FLBSync.lua
 UI.lua
 Hub.lua
 Sync.lua

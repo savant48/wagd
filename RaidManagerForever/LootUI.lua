@@ -288,7 +288,7 @@ local function paintTable(win,state,live)
     win.previous=d
     win.empty:SetText(#rows>0 and "" or history and T(d and "No player responses recorded" or "No drops recorded") or (b and T("No drops yet. Open the boss loot.") or
         (F.preview and T("Select drops and click Kill boss.")
-            or T(F.hasDevModule() and "No kills recorded yet. Use /fgh dev to simulate a boss." or "No kills recorded yet."))))
+            or T(F.hasDevModule() and "No kills recorded yet. Use /rmf dev to simulate a boss." or "No kills recorded yet."))))
 end
 -- Event history reuses the loot table but never selects a live run or opens a ballot.
 local function paintEvent()
@@ -343,7 +343,7 @@ function L.openEvent(run,attendance)
 end
 
 local function build()
-    win=window("ForeverGuildHubLootWindow",tableW,tableH)
+    win=window("RaidManagerForeverLootWindow",tableW,tableH)
     -- Header buttons end where the drop field and rows end (x=952), 8px apart.
     win.close:ClearAllPoints()
     win.close:SetPoint("TOPLEFT",win,"TOPLEFT",tableW-48,-11)
@@ -389,7 +389,7 @@ local function showEditor(card,open)
 end
 
 local function buildCard(index)
-    local name="ForeverGuildHubLootVote"..(index==1 and "" or index)
+    local name="RaidManagerForeverLootVote"..(index==1 and "" or index)
     local card=window(name,voteW,voteH)
     card.title=text(card,12,8,385,25,"","GameFontNormal")
     card.icon=u.icon(card,12,40,46)
@@ -494,7 +494,7 @@ end
 
 local function offerTable()
     if not notice then
-        notice=window("ForeverGuildHubLootNotice",280,56,true)
+        notice=window("RaidManagerForeverLootNotice",280,56,true)
         notice.open=button(notice,10,12,132,34,"Loot Table",function() L.open() end)
         u.active(notice.open,true)
         notice.dismiss=button(notice,150,12,120,34,"Dismiss",function() notice:Hide() end)
@@ -507,7 +507,7 @@ end
 local function showSync()
     if F.preview or not F.locked() then return end
     if not sync then
-        sync=window("ForeverGuildHubLootSync",voteW,70)
+        sync=window("RaidManagerForeverLootSync",voteW,70)
         sync.note=text(sync,12,6,390,22,"","GameFontHighlightSmall")
         sync.send=button(sync,146,33,155,28,"Send answers",function() L.sendVotes(ballot,true) end)
         sync:SetScript("OnHide",F.refresh)

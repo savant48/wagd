@@ -1,6 +1,10 @@
-# ForeverGuild Hub
+# RaidManagerForever
 
-Аддон для WoW Forever. Користувач спілкується українською, інтерфейс підтримує українську й англійську, ігрові назви залишаються англійською. Джерело версії, Interface і порядку завантаження — [ForeverGuildHub.toc](ForeverGuildHub/ForeverGuildHub.toc).
+Аддон для WoW Forever. Користувач спілкується українською, інтерфейс підтримує українську й англійську, ігрові назви залишаються англійською. Джерело версії, Interface і порядку завантаження — [RaidManagerForever.toc](RaidManagerForever/RaidManagerForever.toc).
+
+## Назва
+
+Аддон і SavedVariables називаються RaidManagerForever. Префікси `FGH1`, `FWL1` та маркери `!FWL` — частина протоколу: не змінюй їх.
 
 ## Правила WoW Forever
 
@@ -21,19 +25,19 @@
 Починай з пошуку за написом у грі або назвою функції. Команди виконуються в PowerShell з кореня проєкту.
 
 ```powershell
-rg -n -F 'Share in Chat' ForeverGuildHub tests
-rg -n 'F\.showLoot|LOOT_OPENED|F\.recordLoot' ForeverGuildHub tests
+rg -n -F 'Share in Chat' RaidManagerForever tests
+rg -n 'F\.showLoot|LOOT_OPENED|F\.recordLoot' RaidManagerForever tests
 python tests/run.py
 ```
 
 ## Що варто знати до редагування
 
-- `/fgh loot` відкриває окреме вікно з [LootUI.lua](ForeverGuildHub/LootUI.lua). Історія КД, відповіді, рол і видача живуть у [Loot.lua](ForeverGuildHub/Loot.lua), локальне ім’я модуля — `L`. Старий `F.showLoot` показує попит за wishlist усередині браузера.
+- `/rmf loot` відкриває окреме вікно з [LootUI.lua](RaidManagerForever/LootUI.lua). Історія КД, відповіді, рол і видача живуть у [Loot.lua](RaidManagerForever/Loot.lua), локальне ім’я модуля — `L`. Старий `F.showLoot` показує попит за wishlist усередині браузера.
 
-- Інтеграція з Forever Leveling BiS живе у [FLBImport.lua](ForeverGuildHub/FLBImport.lua) (`F.flb`). Використовуй лише глобальний `ForeverLevelingBiS_API`; аддон має працювати без нього, а вішліст імпорт змінює тільки після Apply Import з одним `F.changed()`.
-- Редагуй `ForeverGuildHub/`. На цьому ПК ігрова папка веде сюди через junction. Папки старого прототипу `ForeverWishlist/` і `ForeverWishlistBack/` збережено без змін. Архіви в корені — попередні релізи. У `.work/` лежать локальні залежності й копії джерел для довідки.
-- Файли Lua ділять приватну таблицю `F`, яку WoW передає через `...`. Ініціалізація персонажа й команд починається в `events.PLAYER_LOGIN` у [Core.lua](ForeverGuildHub/Core.lua).
-- Для тестів без групи є `/fgh dev` з окремого аддону `ForeverGuildHub_Dev/` (LoadOnDemand, не входить у реліз; основний код звертається до нього лише через `F.dev`). Дані симуляції живуть у `F.preview`. Справжні події, SavedVariables та мережа працюють із живим станом `F`.
+- Інтеграція з Forever Leveling BiS живе у [FLBImport.lua](RaidManagerForever/FLBImport.lua) (`F.flb`). Використовуй лише глобальний `ForeverLevelingBiS_API`; аддон має працювати без нього, а вішліст імпорт змінює тільки після Apply Import з одним `F.changed()`. Автосинхронізація — [FLBSync.lua](RaidManagerForever/FLBSync.lua) (`F.flbsync`): пише тільки після Sync у віконці й не чіпає ручні побажання. Фейковий API в тестах має повторювати семантику справжнього (`GetGain` без `later` та з ним взаємовиключні).
+- Редагуй `RaidManagerForever/`. На цьому ПК ігрова папка має вести сюди через junction ([Перевірка та реліз](docs/TESTING.md)). Папки старого прототипу `ForeverWishlist/` і `ForeverWishlistBack/` збережено без змін. Архіви в корені — попередні релізи. У `.work/` лежать локальні залежності й копії джерел для довідки.
+- Файли Lua ділять приватну таблицю `F`, яку WoW передає через `...`. Ініціалізація персонажа й команд починається в `events.PLAYER_LOGIN` у [Core.lua](RaidManagerForever/Core.lua).
+- Для тестів без групи є `/rmf dev` з окремого аддону `RaidManagerForever_Dev/` (LoadOnDemand, не входить у реліз; основний код звертається до нього лише через `F.dev`). Дані симуляції живуть у `F.preview`. Справжні події, SavedVariables та мережа працюють із живим станом `F`.
 - Після змін логіки додай сценарій у [smoke.lua](tests/smoke.lua) або [live.lua](tests/live.lua) для обміну між клієнтами та запусти тести. Вказуй окремо, що перевірено в клієнті, а що лише в Lua.
 
 ## Супровід документації

@@ -128,6 +128,65 @@ function G.manage(s)
     end
     list:finish(y)
 end
+-- Officers and the Guild Master pick raid leaders from the whole guild roster.
+-- Only a role record is written, so the member does not need the addon yet.
+function G.raidLeaders()
+    if not G.active() or not G.key or not G.admin(F.name) then return end
+    local m=H.modal(500,420,T("Raid leaders"))
+    -- A guild window that hides offline members also hides them from the roster.
+    -- Show them while the list is open, then put the player's choice back.
+    local hidden=GetGuildRosterShowOffline and SetGuildRosterShowOffline and not GetGuildRosterShowOffline()
+    local query,fill="",nil
+    H.onClose=function()
+        G.picker=nil
+        if hidden then SetGuildRosterShowOffline(false) end
+    end
+    if hidden then SetGuildRosterShowOffline(true) G.scan() end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+    local heading=m:label(18,44,464,22,"",H.muted)
+    m:box(18,170,464,1,"divider")
+    m:label(18,178,464,22,T("Add raid leader"),H.white,13,true)
+    local function set(n,role)
+        G.put("ROSTERS","@"..n,{role=role},"ROSTER_UPD")
+        fill()
+    end
+    local function row(list,n,y,role,label,variant,nextRole)
+        local member=G.members[n]
+        local rank=role=="Raider" and member.rankName or T(role)
+        list:box(0,y,list.w,30)
+        list:label(8,y,214,30,n,member.online and H.white or H.muted,12,true)
+        list:label(228,y,116,30,rank,role=="Raider" and H.muted or H.gold,11)
+        if label then list:button(list.w-100,y+2,96,26,T(label),function() set(n,nextRole) end,variant) end
+    end
+    fill=function()
+        if not G.admin(F.name) then return H.close() end
+        local leaders,found={},{}
+        local q=query:match("^%s*(.-)%s*$"):lower()
+        for _,n in ipairs(sorted(G.members)) do
+            if G.role(n)=="Raid Leader" then leaders[#leaders+1]=n end
+            if n:lower():find(q,1,true) then found[#found+1]=n end
+        end
+        heading:SetText(string.format(T("Current raid leaders (%d)"),#leaders))
+        local current=m:scroll("leaders",18,68,464,96)
+        current:rows(leaders,32,function(n,y) row(current,n,y,"Raid Leader","Remove","plain","Raider") end)
+        if #leaders==0 then current:label(8,0,current.w-16,30,T("No raid leaders yet."),H.muted,12) end
+        local list=m:scroll("candidates",18,238,464,170)
+        list:rows(found,32,function(n,y)
+            local role=G.role(n)
+            -- Officers and the Guild Master already have every raid leader right.
+            row(list,n,y,role,role=="Raider" and "Add","good","Raid Leader")
+        end)
+        if #found==0 then list:label(8,0,list.w-16,30,T("Nobody found."),H.muted,12) end
+    end
+    m:search(18,202,464,T("Search the guild..."),query,function(value)
+        if value==query then return end
+        query=value
+        m.scrolls.candidates.offset=0
+        fill()
+    end)
+    G.picker=fill
+    fill()
+end
 function G.events.CHAT_MSG_GUILD(msg,sender)
     if not F.readable(msg) or not F.readable(sender) then return end
     local n=G.name(sender)

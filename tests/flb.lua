@@ -4,7 +4,7 @@ function UnitLevel() return level end
 event("PLAYER_LOGIN")
 local flb=F.flb
 local function reset() F.me.wishlist={} end
-local function window() if not F.mainVisible() then SlashCmdList.FOREVERGUILDHUB("") end F.hub.go(1) advance(1) end
+local function window() if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end F.hub.go(1) advance(1) end
 local function settingsHas(text)
     F.openSettings() advance(1)
     for _,w in ipairs(F.hub.body.pool.button) do
@@ -16,7 +16,7 @@ end
 assert(not flb.api() and not flb.available() and not flb.supportsSpecLines() and not flb.supportsWishLists())
 window()
 click("Raid Browser") advance(1)
-local win=ForeverGuildHubWindow
+local win=RaidManagerForeverWindow
 assert(not win.import:visible())
 click("My Character") advance(1)
 assert(not win.import:visible())
@@ -36,7 +36,7 @@ click("Raid Browser") advance(1)
 assert(win.import:visible() and not win.import.enabled and not flb.available())
 win.import.scripts.OnEnter(win.import)
 
-local scores,offScores,gains,loading,calls,lists={},{},{},{},{},{}
+local scores,offScores,gains,loading,calls,lists,locked={},{},{},{},{},{},{}
 local specs={{line=1,spec="Fire",setup="held",label="Fire"},{line=2,spec="Frost",setup="twohand",label="Frost"}}
 local changed,listChanged
 local api={version=6,UPGRADE_GAIN=.05,
@@ -47,8 +47,13 @@ local api={version=6,UPGRADE_GAIN=.05,
         if offHand then return offScores[id] or scores[id],loading[id] end
         return scores[id],loading[id]
     end,
+    -- As in FLB: a plain call answers for wearable gear only, `later` for the rest.
     GetGain=function(id,line,opts)
         calls.gain={id,line,opts}
+        if (locked[id]==true)~=(opts~=nil and opts.later==true) then
+            if loading[id] then return nil,true end
+            return nil
+        end
         return gains[id],loading[id]
     end,
     GetWishLists=function() return lists end,
@@ -119,7 +124,15 @@ assert(calls.gain[2]==1 and calls.gain[3]==nil)
 valid(p)
 assert(not next(F.me.wishlist))
 assert(levels(plan({depth=1}),"HEAD")=="1/0/0" and levels(plan({depth=2}),"HEAD")=="1/2/0")
-level=55 plan() assert(calls.gain[3].later==true) level=60
+-- Below the cap both wearable items and higher-level ones are planned.
+level=55
+for id in pairs(gains) do locked[id]=nil end
+locked[heads[1]]=true
+p=plan({depth=1})
+assert(find(p,heads[1]).p==1 and find(p,rings[1]).p==1)
+level=60
+assert(not find(plan({depth=1}),heads[1]))
+locked[heads[1]]=nil
 
 -- Quality cutoff: weak items never fill P2/P3.
 wipeItems()
@@ -331,6 +344,27 @@ C_Item.RequestLoadItemDataByID=function(id) requested[id]=(requested[id] or 0)+1
 window()
 click("Raid Browser") advance(1)
 assert(win.import:visible() and win.import.enabled and win.import.height==24 and changed and listChanged)
+do
+    local grouped,instance=IsInGroup,F.instanceGroup
+    local function regroup(on)
+        IsInGroup=function() return on end
+        F.instanceGroup=function() return false end
+        F.refresh() advance(1)
+    end
+    local function onEdge()
+        return math.abs(win.import.relativeTo+win.import.width-F.hub.body.w)<=1
+    end
+    regroup(false)
+    assert(not win.share:visible() and onEdge())
+    assert(win.import.width==math.ceil(win.import.label:GetStringWidth())+24)
+    F.resizeRaids(1100,600)
+    assert(math.abs(win.import.relativeTo+win.import.width-1100)<=1)
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+    regroup(true)
+    assert(win.share:visible() and win.import.relativeTo+win.import.width<=win.share.relativeTo)
+    IsInGroup,F.instanceGroup=grouped,instance
+    F.refresh() advance(1)
+end
 local function modalHas(text)
     local surfaces={F.hub.dialog,F.hub.dialog.scrolls and F.hub.dialog.scrolls.flbPreview}
     for _,s in pairs(surfaces) do
@@ -391,7 +425,7 @@ assert(commits==1 and F.me.wishlist[heads[1]].p==1 and F.me.wishlist[heads[3]].p
 assert(not F.hub.overlay.frame:visible())
 -- Everything exists now, so there is nothing to apply.
 click("Import FLB")
-assert(modalHas("Exists") and not modalHas("Apply Import"):GetParent().enabled)
+assert(modalHas("Exists") and not modalHas("Apply Import").enabled)
 click("Upgrades only")
 click("Cancel")
 -- A passed-over set token is listed in the preview with its reason.
@@ -456,10 +490,10 @@ changed() advance(1)
 assert(badge("+14.3"))
 assert(settingsHas("Show FLB upgrade badges"))
 click("Show FLB upgrade badges") advance(1)
-assert(ForeverGuildHubDB.flbBadges==false)
+assert(RaidManagerForeverDB.flbBadges==false)
 window() click("Raids & Wishlist") click("Raid Browser") advance(1)
 assert(not badge("+14.3"))
-ForeverGuildHubDB.flbBadges=true
+RaidManagerForeverDB.flbBadges=true
 
 -- Ukrainian labels and both skins.
 F.language="uk" F.relabel()
@@ -472,3 +506,269 @@ for _,theme in ipairs({"modern","hybrid"}) do
     F.hub.close()
 end
 print("FLB import: adapter, plan limits, tier tokens, weapons, merge, batch apply, preview and badges OK")
+
+-- Auto-sync after gear changes ----------------------------------------------
+do
+local sync=F.flbsync
+F.language="en" F.relabel()
+F.ThemeManager.apply("hybrid")
+local worn,combat,said=0,false,nil
+local realItem,realCombat,realSay=GetInventoryItemID,InCombatLockdown,F.say
+GetInventoryItemID=function(unit,slot)
+    if unit=="player" then return 100+slot+(slot==1 and worn or 0) end
+    return 200+slot
+end
+InCombatLockdown=function() return combat end
+F.say=function(msg) said=msg end
+local function popup() return RaidManagerForeverSyncPopup end
+local function open() return popup()~=nil and popup():visible() end
+local function inPopup(w)
+    while w do
+        if w==popup() then return true end
+        w=w.parent
+    end
+end
+local function popupWidget(text,clickable)
+    for _,w in ipairs(frames) do
+        local value=w.label and w.label.value or w.value
+        if inPopup(w) and w:visible() and tostring(value):find(text,1,true)
+            and (not clickable or w.scripts.OnClick) then return w end
+    end
+end
+local function press(text)
+    local w=assert(popupWidget(text,true),text)
+    w.scripts.OnClick(w,"LeftButton")
+end
+local function change()
+    worn=worn+1
+    event("PLAYER_EQUIPMENT_CHANGED",1,true)
+end
+local function swap() change() advance(10) end
+local function count(fn)
+    local n,original=0,F.changed
+    F.changed=function() n=n+1 original() end
+    fn()
+    F.changed=original
+    return n
+end
+local function wish(id) local w=F.me.wishlist[id] return w and w.p end
+local heads,rings=plain("HEAD"),plain("FINGER")
+local function fresh(hand)
+    window() F.hub.close() sync.hide()
+    reset() wipeItems()
+    if hand then F.me.wishlist[hand]={slot="FINGER",p=1} end lists={} for k in pairs(locked) do locked[k]=nil end
+    give(heads[1],100) give(heads[2],90) give(heads[3],80) give(heads[4],70)
+    flb.open() advance(1)
+    click("Apply Import")
+end
+specs={{spec="Fire",setup="held",weights="model",label="|TInterface\\Icons\\x:14|t Fire"},
+    {spec="Frost",setup="twohand",weights="model",label="Frost"}}
+
+-- Nothing is offered before a first manual import.
+RaidManagerForeverDB.flbSync=nil
+reset() wipeItems() give(heads[1],100)
+sync.setEnabled(true)
+assert(sync.enabled() and said=="flb_auto_first")
+swap()
+assert(not open() and not next(F.me.wishlist))
+
+-- The import stores its settings; the same answer asks nothing.
+fresh(rings[3])
+assert(F.me.wishlist[rings[3]].p==1)
+local saved=sync.state()
+assert(saved.options.spec=="Fire" and saved.options.mode=="fill" and saved.options.depth==2
+    and saved.options.upgrades and saved.options.set==2 and saved.options.source=="score")
+assert(saved.imported[heads[1]].p==1 and saved.imported[heads[2]].p==2 and saved.imported[heads[3]].p==2)
+assert(not saved.imported[rings[3]] and sync.enabled())
+swap()
+assert(not open())
+
+-- A changed item: the diff is shown and nothing moves until confirmed.
+give(heads[1],100,0)
+change() advance(2)
+assert(not open())
+event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(2)
+assert(not open(),"the settle delay restarts")
+advance(2)
+assert(open() and popupWidget("Add: 1   Change: 1   Remove: 1") and popupWidget("- "..flb.name(heads[1])))
+assert(popupWidget("+ "..flb.name(heads[4])) and popupWidget("P2 > P1") and popupWidget("Fire · All Raids · P1–P2 · Fill empty"))
+assert(wish(heads[1])==1 and wish(heads[2])==2 and not wish(heads[4]))
+local first=popup()
+-- Another swap updates the one popup.
+swap()
+assert(open() and popup()==first)
+press("Not now")
+assert(not open() and wish(heads[1])==1)
+swap()
+assert(not open(),"a declined change is not offered again")
+give(heads[2],90,0)
+swap()
+assert(open())
+assert(count(function() press("Sync") end)==1)
+assert(not open() and not wish(heads[1]) and not wish(heads[2]) and wish(heads[3])==1 and wish(heads[4])==2)
+assert(F.me.wishlist[rings[3]].p==1)
+swap()
+assert(not open())
+
+-- Combat postpones the question, and hides an open one.
+give(heads[2],90,1)
+combat=true
+swap()
+assert(not open())
+combat=false
+event("PLAYER_REGEN_ENABLED") advance(4)
+assert(open())
+event("PLAYER_REGEN_DISABLED")
+assert(not open())
+event("PLAYER_REGEN_ENABLED") advance(4)
+assert(open())
+-- Swapping back removes the question.
+worn=tonumber(saved.gear:match("^(%d+)"))-101
+event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(4)
+assert(not open())
+
+-- A wishlist edited while the popup is open is worked out again, not overwritten.
+fresh()
+give(heads[1],100,0)
+swap()
+assert(open())
+F.me.wishlist[rings[4]]={slot="FINGER",p=1}
+assert(count(function() press("Sync") end)==0)
+advance(1)
+assert(open() and wish(heads[1])==1)
+press("Sync")
+assert(not wish(heads[1]) and wish(rings[4])==1)
+
+-- Unticked rows stay out; wishes moved or removed by hand stay as the player left them.
+F.hub.close() reset() wipeItems()
+give(heads[1],100) give(rings[1],50) give(rings[2],40)
+flb.open() advance(1)
+do
+    local boxes={}
+    for _,w in ipairs(F.hub.dialog.scrolls.flbPreview.pool.button) do
+        if w:visible() and w.width==18 then boxes[#boxes+1]=w end
+    end
+    assert(#boxes==3)
+    boxes[1].scripts.OnClick(boxes[1],"LeftButton")
+end
+click("Apply Import")
+assert(not wish(heads[1]) and wish(rings[1])==1 and wish(rings[2])==1)
+swap()
+assert(not open(),"an unticked row is no reason to ask")
+F.me.wishlist[rings[1]].p=3
+F.me.wishlist[rings[2]]=nil
+give(rings[1],50,0)
+swap()
+assert(not open() and wish(rings[1])==3 and not wish(rings[2]) and not wish(heads[1]))
+
+-- Replace all: the removed wishes are listed; hand-made ones added later survive.
+F.me.wishlist={[rings[3]]={slot="FINGER",p=1}}
+reset() F.hub.close() wipeItems()
+give(heads[1],100) give(heads[2],90)
+F.me.wishlist[rings[3]]={slot="FINGER",p=1}
+flb.open() advance(1)
+click("Replace all") click("Apply Import") click("Remove 1?")
+assert(not wish(rings[3]) and wish(heads[1])==1 and sync.state().options.mode=="replace")
+F.me.wishlist[rings[4]]={slot="FINGER",p=2}
+give(heads[1],100,0)
+swap()
+assert(open() and popupWidget("Remove: 1") and popupWidget("- "..flb.name(heads[1])))
+press("Sync")
+assert(not wish(heads[1]) and wish(heads[2])==1 and wish(rings[4])==2)
+
+-- Items still loading are never treated as gone.
+fresh()
+loading[heads[1]]=true gains[heads[1]],scores[heads[1]]=nil,nil
+change() advance(20)
+assert(not open() and wish(heads[1])==1)
+loading[heads[1]]=nil give(heads[1],100,0)
+swap()
+assert(open())
+press("Not now")
+
+-- A broken API never proposes removing everything.
+fresh()
+local working=api.GetGain
+api.GetGain=function() error("boom") end
+swap()
+assert(not open())
+api.GetGain=working
+F.ErrorLog.clear()
+
+-- The saved spec line is found again after FLB renumbers its lines.
+fresh()
+specs={specs[2],specs[1]}
+give(heads[1],100,0)
+swap()
+assert(open() and calls.gain[2]==2)
+press("Not now")
+specs={specs[2],specs[1]}
+
+-- Turned off, or without FLB, nothing happens.
+fresh()
+sync.setEnabled(false)
+give(heads[1],100,0)
+swap()
+assert(not open())
+sync.setEnabled(true)
+advance(4)
+assert(open())
+sync.setEnabled(false)
+assert(not open())
+sync.setEnabled(true)
+ForeverLevelingBiS_API=nil
+swap()
+assert(not open())
+ForeverLevelingBiS_API=api
+
+-- An import that adds nothing still records the settings once auto-sync is on.
+fresh()
+RaidManagerForeverDB.flbSync[F.name].options=nil
+flb.open() advance(1)
+assert(modalHas("Exists") and modalHas("Apply Import").enabled)
+assert(count(function() click("Apply Import") end)==0)
+assert(sync.state().options and wish(heads[1])==1)
+
+-- Both checkboxes, and Settings at the minimum window with Response buttons.
+fresh()
+flb.open() advance(1)
+click("Offer to sync after my gear changes")
+assert(not sync.enabled())
+click("Offer to sync after my gear changes")
+assert(sync.enabled())
+F.hub.close()
+local H,L=F.hub,F.Loot
+local size,can={H.w,H.h,H.chat},L.canConfigure
+L.canConfigure=function() return true end
+for _,language in ipairs({"en","uk"}) do
+    F.language=language
+    F.openSettings()
+    H.w,H.h,H.chat=980,500,true
+    H.draw()
+    local bottom=0
+    for _,l in ipairs(H.body.pool.label) do
+        if l:visible() then bottom=math.max(bottom,-l.relative+l.height) end
+    end
+    assert(bottom<=H.body.h,"settings page overflows: "..bottom)
+    click(F.T("flb_auto"))
+    assert(not sync.enabled())
+    click(F.T("flb_auto"))
+    assert(sync.enabled())
+end
+L.canConfigure=can
+H.w,H.h,H.chat=size[1],size[2],size[3]
+H.draw() H.win:Hide()
+
+-- Ukrainian popup.
+F.language="en" F.relabel()
+fresh()
+F.language="uk" F.relabel()
+give(heads[1],100,0)
+swap()
+assert(open() and popupWidget("Спорядження змінилося") and popupWidget("Видалити: 1"))
+press("Синхронізувати")
+assert(not wish(heads[1]))
+
+GetInventoryItemID,InCombatLockdown,F.say=realItem,realCombat,realSay
+print("FLB auto-sync: first import, diff, confirm, decline, combat, hand-made wishes, loading and errors OK")
+end

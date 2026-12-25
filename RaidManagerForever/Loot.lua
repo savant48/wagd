@@ -158,7 +158,7 @@ function L.eventRun(event)
 end
 
 function L.init()
-    local db=ForeverGuildHubDB
+    local db=RaidManagerForeverDB
     db.raidHistory=db.raidHistory or {}
     db.raidHistory[F.name]=db.raidHistory[F.name] or {}
     L.history=db.raidHistory[F.name]

@@ -262,7 +262,7 @@ end
 
 -- Popup ----------------------------------------------------------------------
 local function buildPopup()
-    local f=CreateFrame("Frame","ForeverGuildHubInvitePopup",UIParent)
+    local f=CreateFrame("Frame","RaidManagerForeverInvitePopup",UIParent)
     f:SetSize(284,86)
     f:SetPoint("TOP",UIParent,"TOP",0,-130)
     f:SetFrameStrata("DIALOG")
@@ -384,12 +384,12 @@ local function tooltip(button,id)
     GameTooltip:Show()
 end
 
-function I.header(surface,w,y,px)
+function I.header(surface,w,y,edge)
     local action,id=headerAction()
     headerKey=action and action..id
     if not action then return end
     local x,width=w-629,128
-    if x<px+262 then
+    if x<edge+6 then
         -- Narrow window: take the free Sync slot, else the rank badge.
         if G.settings.autoUpdate~=false then x,width=w-359,126
         else x,width=w-228,140 if H.rankBadge then H.rankBadge:Hide() H.rankBadge=nil end end

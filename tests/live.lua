@@ -46,7 +46,7 @@ C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
 end
 local function client(n)
     local c={name=n,me={main="RDD",updatedAt=GetServerTime(),class="MAGE",equip={},wishlist={},tier="000000"},roster={}}
-    ForeverGuildHubDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
+    RaidManagerForeverDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
     for file in io.lines(addon.."/"..addon..".toc") do
         file=file:gsub("\r","")
         if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,c) end
@@ -66,7 +66,7 @@ local function tick(seconds)
         for fn in pairs(pumps) do
             for j=1,20 do
                 local k,v=debug.getupvalue(fn,j)
-                if k=="G" then active=v==g and a or b break end
+                if k=="G" then for _,c in ipairs(clients) do if c.guild==v then active=c end end break end
             end
             fn()
         end
@@ -317,11 +317,11 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     tick(2)
     local beacon=h.db.EVENTS[key]
     assert(beacon and beacon.active and beacon.rl==a.name)
-    local popup=ForeverGuildHubInvitePopup
+    local popup=RaidManagerForeverInvitePopup
     assert(not popup or not popup:IsShown(),"pending players see nothing")
     h.rsvp({id=id},"Confirmed")
     tick(2)
-    popup=ForeverGuildHubInvitePopup
+    popup=RaidManagerForeverInvitePopup
     assert(popup and popup:IsShown() and popup.pulse:IsPlaying() and popup.role:GetText()=="HEAL")
     assert(popup.name:GetText()=="Invite night" and popup.info:GetText()=="RL: "..a.name)
     popup.close.scripts.OnClick(popup.close,"LeftButton")
@@ -585,4 +585,111 @@ denied=false
 guild="Beta"
 g.scan()
 assert(not g.db.ROSTERS[id] and not g.db.BANK.snapshot)
+do -- Raid leaders: officers grant from the whole roster, others cannot.
+    local saved={GetGuildRosterInfo,GetNumGuildMembers,GetGuildRosterShowOffline,SetGuildRosterShowOffline}
+    local ranks={[a.name]=0,[b.name]=1,[names.raid3]=3}
+    local order={a.name,b.name,names.raid3}
+    for i=1,900 do order[#order+1]="Filler Member"..i ranks[order[#order]]=4 end
+    local showOffline=false
+    -- raid3 is offline and has no addon.
+    local function listed()
+        local out={}
+        for _,n in ipairs(order) do
+            if showOffline or n==a.name or n==b.name then out[#out+1]=n end
+        end
+        return out
+    end
+    GetNumGuildMembers=function() local n=#listed() return #order,n,n end
+    GetGuildRosterInfo=function(i)
+        local n=listed()[i]
+        if n then return n,"Rank "..ranks[n],ranks[n],60,nil,nil,nil,nil,n==a.name or n==b.name,nil,"MAGE" end
+    end
+    GetGuildRosterShowOffline=function() return showOffline end
+    SetGuildRosterShowOffline=function(v) showOffline=v end
+    active=a g.scan() active=b h.scan() tick(2)
+    assert(h.role(b.name)=="Officer" and not h.members[names.raid3])
+
+    local function open(c)
+        active=c
+        if not c.mainVisible() then c.toggle() end
+        c.openSettings()
+    end
+    local function button(surface,label)
+        for _,w in ipairs(surface.pool.button or {}) do
+            if w:visible() and w.label:GetText()==label then return w end
+        end
+    end
+    local function press(w) w.scripts.OnClick(w,"LeftButton") end
+    open(b)
+    local H=b.hub
+    press(assert(button(H.body,"Add raid leader"),"an officer has the button"))
+    assert(showOffline,"offline members are shown while picking")
+    assert(h.members[names.raid3] and h.members["Filler Member900"])
+    local list,current=H.dialog.scrolls.candidates,H.dialog.scrolls.leaders
+    assert(list.limit>28000 and #list.pool.button<10,"only visible rows are built")
+    local search
+    for _,w in ipairs(H.dialog.pool.field) do if w:visible() then search=w end end
+    list:scrollTo(list.limit)
+    search:SetText("amber LI")
+    assert(list.offset==0 and list.limit==0)
+    press(assert(button(list,"Add")))
+    assert(h.role(names.raid3)=="Raid Leader" and button(current,"Remove") and not button(list,"Add"))
+    tick(2)
+    assert(g.role(names.raid3)=="Raid Leader")
+    -- Officers and the Guild Master are listed but offer nothing to grant.
+    search:SetText(a.name)
+    assert(not button(list,"Add"))
+    H.close()
+    assert(not showOffline and not h.picker,"the guild window setting is restored")
+    h.scan()
+    assert(h.members[names.raid3] and h.role(names.raid3)=="Raid Leader")
+
+    -- The member installs the addon after the officer has logged off: the
+    -- Guild Master holds the officer's record and may vouch for it.
+    showOffline=true
+    local function install()
+        RaidManagerForeverDB={language="en",settings={}}
+        local myName=names.player
+        names.player=names.raid3
+        local c=client(names.raid3)
+        names.player=myName
+        return c
+    end
+    local c=install()
+    local all=clients
+    clients={a,c}
+    assert(c.guild.role(c.name)=="Raider")
+    active=c assert(c.guild.sync()) tick(20)
+    assert(c.guild.role(c.name)=="Raid Leader" and c.guild.edit())
+    clients=all
+    table.remove(clients)
+
+    -- Removal travels the same way.
+    open(b)
+    press(button(H.body,"Add raid leader"))
+    press(assert(button(H.dialog.scrolls.leaders,"Remove")))
+    tick(2)
+    assert(h.role(names.raid3)=="Raider" and g.role(names.raid3)=="Raider")
+
+    -- Losing the officer rank closes the list and removes the button.
+    ranks[b.name]=2
+    active=a g.scan() active=b h.scan() tick(2)
+    assert(not h.picker and not H.overlay.frame:IsShown())
+    open(b)
+    assert(not button(H.body,"Add raid leader"))
+    h.raidLeaders()
+    assert(not h.picker)
+    assert(not h.put("ROSTERS","@"..names.raid3,{role="Raid Leader"},"ROSTER_UPD"))
+    -- A hand-made packet from a member without the right is refused.
+    local function forge(by,who)
+        active=b
+        h.message({c="ROSTER_UPD",d="ROSTERS",k="@"..who,v={role="Raid Leader",rev=GetServerTime()*1000+1,by=by}})
+        tick(2)
+        assert(g.role(who)=="Raider",by.." was accepted")
+    end
+    forge(b.name,names.raid3)
+    forge(a.name,names.raid3)
+    print("Raid leaders: officer grant and removal, offline member without the addon, late install, refused grants OK")
+    GetGuildRosterInfo,GetNumGuildMembers,GetGuildRosterShowOffline,SetGuildRosterShowOffline=unpack(saved,1,4)
+end
 print("Live Hub: two peers, access, queued changes, failover codes, RSVP, loot, partial bank, professions, pull sync, themes and guild isolation OK")

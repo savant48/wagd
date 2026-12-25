@@ -1,4 +1,4 @@
-local F = _G.ForeverGuildHub
+local F = _G.RaidManagerForever
 if not F then return end
 local T=F.T
 local dev={}
@@ -144,7 +144,7 @@ end
 
 local developer
 local function buildDeveloper(ui)
-    local panel=CreateFrame("Frame","ForeverGuildHubDeveloper",UIParent)
+    local panel=CreateFrame("Frame","RaidManagerForeverDeveloper",UIParent)
     panel:SetSize(318,730)
     panel:SetScale(math.min(1,(UIParent:GetHeight()-20)/730,(UIParent:GetWidth()-20)/318))
     panel:SetPoint("LEFT",UIParent,"LEFT",10,0)
@@ -156,7 +156,7 @@ local function buildDeveloper(ui)
     panel:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
     panel:Hide()
     panel:SetScript("OnHide",function() dev.exit() end)
-    table.insert(UISpecialFrames,"ForeverGuildHubDeveloper")
+    table.insert(UISpecialFrames,"RaidManagerForeverDeveloper")
     panel:EnableMouse(true)
     ui.background(panel,0.043,0.059,0.087,0.99)
     ui.background(ui.panel(panel,0,0,318,3),0.94,0.55,0.22)

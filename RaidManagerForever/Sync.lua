@@ -41,8 +41,11 @@ function G.refresh()
     C_Timer.After(.08,function()
         G.redrawing=nil
         if G.active() and H.win and H.win:IsShown() then
+            -- The guild arrives after login and can change; the header is sized to it.
+            if H.titleShown~=H.title() then H.draw() end
             H.guildRank()
             H.refreshNav()
+            if G.picker then G.picker() end
             if not H.overlay.frame:IsShown() then
                 H.redraw()
                 F.refresh()
@@ -425,7 +428,10 @@ local function request(p,n)
     if #ds==0 then return end
     local db=G.db
     claims[p.id]=n
-    C_Timer.After(.5+math.random()*1.5,function()
+    -- Only an officer can pass on a role whose author is offline. If this one holds
+    -- a role for the asker, it claims the request before anyone else.
+    local vouch=db.ROSTERS["@"..n] and G.admin(F.name) and p.h.ROSTERS and digest("ROSTERS")~=p.h.ROSTERS
+    C_Timer.After(vouch and .1+math.random()*.3 or .5+math.random()*1.5,function()
         if db~=G.db or claims[p.id]~=n then return end
         claims[p.id]=nil
         local count=0
@@ -659,7 +665,7 @@ local function switch(key)
     G.started=nil
     G.pausedUntil=nil
     H.officer=false
-    local root=ForeverGuildHubDB
+    local root=RaidManagerForeverDB
     root.guilds=root.guilds or {}
     local db=key and root.guilds[key] or nil
     db=db or {log={},dirty={},favorites={},crafters={}}
@@ -792,7 +798,7 @@ function G.scan()
     end
 end
 function G.init()
-    local root=ForeverGuildHubDB
+    local root=RaidManagerForeverDB
     root.settings=root.settings or {autoUpdate=true}
     G.settings=root.settings
     local scale=tonumber(G.settings.uiScale) or 85

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: RaidManagerForever [Dev]
+## Notes: Boss kill, loot table, voting, rolls and award simulator for RaidManagerForever.
+## Author: RaidManagerForever
+## Version: 0.8.6
+## Dependencies: RaidManagerForever
+## LoadOnDemand: 1
+
+Developer.lua

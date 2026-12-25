@@ -12,7 +12,7 @@ local SLOTS={"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LE
     "FINGER","TRINKET","WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
 local SLOT_INDEX={}
 for i,slot in ipairs(SLOTS) do SLOT_INDEX[slot]=i end
-local SETUPS={twohand="Two-Hand",dualwield="Dual Wield",shield="Shield",held="Off-hand"}
+local SETUPS={twohand="Two-Hand",dualwield="Dual Wield",shield="Shield",held="Off-hand",onehand="One-hander"}
 local QUALITY={epic="a335ee",rare="0070dd",uncommon="1eff00",common="ffffff"}
 local TIER_COLORS={"fbbf24","38bdf8","cbd5e1"}
 
@@ -39,13 +39,16 @@ function flb.supportsWishLists()
 end
 
 local logged={}
+-- Counts failed calls, so that auto-sync never mistakes an API error for "nothing to wish".
+flb.failures=0
 local function report(name,ok,...)
     if ok then return ... end
+    flb.failures=flb.failures+1
     if not logged[name] then
         logged[name]=true
         local err=...
         if not F.readable(err) then err="<secret>" end
-        if F.captureError then F.captureError("ForeverGuildHub: FLB "..name..": "..tostring(err)) end
+        if F.captureError then F.captureError("RaidManagerForever: FLB "..name..": "..tostring(err)) end
     end
 end
 local function safeCall(name,...)
@@ -68,12 +71,6 @@ local function threshold()
     return number(type(api)=="table" and api.UPGRADE_GAIN) or .05
 end
 
--- Below the cap, gear is planned for level 60.
-local function gainOptions()
-    local level=UnitLevel and number(UnitLevel("player"))
-    if level and level<60 then return {later=true} end
-end
-
 local function score(id,offHand,line)
     local value,loading
     if version()>=4 then value,loading=safeCall("ScoreItem",id,offHand,line)
@@ -81,9 +78,16 @@ local function score(id,offHand,line)
     return number(value),flag(loading)
 end
 
+-- GetGain answers only for gear wearable now; `later` answers only for gear that
+-- is not wearable yet. Below the cap both are needed, one after the other.
 local function gain(id,line)
     local value,loading
-    if version()>=4 then value,loading=safeCall("GetGain",id,line,gainOptions())
+    if version()>=4 then
+        value,loading=safeCall("GetGain",id,line)
+        local level=UnitLevel and number(UnitLevel("player"))
+        if number(value)==nil and not flag(loading) and level and level<60 then
+            value,loading=safeCall("GetGain",id,line,{later=true})
+        end
     else value,loading=safeCall("GetGain",id) end
     return number(value),flag(loading)
 end
@@ -96,7 +100,7 @@ function flb.specLines()
         for i,v in ipairs(type(list)=="table" and list or {}) do
             if type(v)=="table" then
                 local spec=str(v.spec)
-                lines[#lines+1]={line=number(v.line) or i,spec=spec,setup=str(v.setup),
+                lines[#lines+1]={line=number(v.line) or i,spec=spec,setup=str(v.setup),weights=str(v.weights),
                     label=str(v.label) or spec or "Spec "..i,icon=number(v.icon) or str(v.icon)}
             end
         end
@@ -106,6 +110,23 @@ function flb.specLines()
         lines[1]={line=1,spec=str(spec),setup=str(setup),label=str(spec) or "Spec"}
     end
     return lines
+end
+
+-- Line numbers move when the player edits or swaps spec lines in FLB, so a
+-- remembered line is found again by its spec, weights and weapon setup.
+function flb.findLine(saved,lines)
+    local same={}
+    for _,v in ipairs(lines) do
+        if v.spec==saved.spec then same[#same+1]=v end
+    end
+    for _,keys in ipairs({{"setup","weights"},{"weights"},{"setup"}}) do
+        for _,v in ipairs(same) do
+            local match=true
+            for _,key in ipairs(keys) do match=match and v[key]==saved[key] end
+            if match then return v end
+        end
+    end
+    if #same==1 then return same[1] end
 end
 
 -- Tier tokens ----------------------------------------------------------------
@@ -121,6 +142,11 @@ end
 
 -- A token is rated as the best set piece this class can turn it into.
 -- Returns the piece, its score, gain and whether anything is still loading.
+local function equipLoc(id)
+    local loc=select(4,C_Item.GetItemInfoInstant(id))
+    return str(loc)
+end
+
 local function rate(id,line,pending)
     local slot=tokenSlot[id]
     local queries={}
@@ -131,7 +157,8 @@ local function rate(id,line,pending)
     else queries[1]=id end
     local best,bestScore,bestGain
     for _,query in ipairs(queries) do
-        local value,loadingScore=score(query,false,line)
+        -- A weapon that only goes in the off hand is worth its off-hand score.
+        local value,loadingScore=score(query,equipLoc(query)=="INVTYPE_WEAPONOFFHAND",line)
         local plus,loadingGain=gain(query,line)
         if loadingScore or loadingGain then pending[query]=true end
         if value and plus and (not bestScore or value>bestScore) then
@@ -141,12 +168,14 @@ local function rate(id,line,pending)
     return best,bestScore,bestGain
 end
 
--- Catalog and wish lists ----------------------------------------------------
-local function equipLoc(id)
-    local loc=select(4,C_Item.GetItemInfoInstant(id))
-    return str(loc)
+-- True while FLB cannot rate the item yet.
+function flb.loading(id,line)
+    local pending={}
+    rate(id,line,pending)
+    return next(pending)~=nil
 end
 
+-- Catalog and wish lists ----------------------------------------------------
 function flb.name(id)
     local data=F.englishItems[id]
     if data then return data[1] end
@@ -235,13 +264,14 @@ end
 -- Hands an item may take with this setup.
 local function hands(id,kind,setup)
     if kind=="TWO" then
-        if setup=="dualwield" or setup=="shield" then return {} end
+        if setup=="dualwield" or setup=="shield" or setup=="onehand" then return {} end
         return {"WEAPON_MAIN"}
     end
     if kind=="ONE" or kind=="WEAPON_MAIN" or kind=="WEAPON_OFF" then
         if setup=="twohand" then return {} end
         if kind=="WEAPON_MAIN" then return {"WEAPON_MAIN"} end
         if kind=="WEAPON_OFF" then
+            if setup=="onehand" then return {} end
             local loc=equipLoc(id)
             if setup=="dualwield" and (loc=="INVTYPE_SHIELD" or loc=="INVTYPE_HOLDABLE") then return {} end
             return {"WEAPON_OFF"}
@@ -406,10 +436,11 @@ local function allocateList(entries,base,options,overrides)
 end
 
 -- options: source ("score" or a wish list), line, setup, raid, depth, mode,
--- upgrades, set (pieces that take P1), overrides, waiting. Never writes to the wishlist.
+-- upgrades, set (pieces that take P1), overrides, waiting, base (wishes to plan
+-- around, instead of what the mode implies). Never writes to the wishlist.
 function flb.plan(options)
     local pending,overrides={},options.overrides or {}
-    local base=options.mode=="replace" and {} or F.me.wishlist
+    local base=options.base or (options.mode=="replace" and {} or F.me.wishlist)
     local rows,used,ideal,top,tokens
     local ignored=0
     if options.source=="score" then
@@ -540,7 +571,8 @@ function flb.apply(rows,mode,unchecked)
     for _,row in ipairs(rows) do
         if not row.status and not (unchecked and unchecked[row.id]) then chosen[#chosen+1]=row end
     end
-    if #chosen==0 then return 0 end
+    local written={}
+    if #chosen==0 then return 0,written end
     table.sort(chosen,function(a,b)
         if a.p~=b.p then return a.p<b.p end
         return a.id<b.id
@@ -554,11 +586,12 @@ function flb.apply(rows,mode,unchecked)
         if not list[row.id] and F.index[row.id] and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
             and #F.conflicts(list,row.id,row.slot,row.p)==0 then
             list[row.id]={slot=row.slot,p=row.p}
+            written[row.id]={slot=row.slot,p=row.p}
             count=count+1
         end
     end
     if count>0 or mode=="replace" then F.changed() end
-    return count
+    return count,written
 end
 
 -- Raid Browser badges: the main-spec gain, cached until FLB reports a change.
@@ -570,7 +603,7 @@ local function request(id)
 end
 
 function flb.badges()
-    return flb.available() and (not ForeverGuildHubDB or ForeverGuildHubDB.flbBadges~=false)
+    return flb.available() and (not RaidManagerForeverDB or RaidManagerForeverDB.flbBadges~=false)
 end
 
 function flb.upgrade(id)
@@ -652,10 +685,13 @@ local function refreshPreview()
     C_Timer.After(DEBOUNCE,function()
         scheduled=false
         if not alive() then return end
-        session.lines=flb.specLines()
+        local old
         for _,v in ipairs(session.lines) do
-            if v.line==session.options.line then session.options.setup=v.setup end
+            if v.line==session.options.line then old=v end
         end
+        session.lines=flb.specLines()
+        local current=old and flb.findLine(old,session.lines) or session.lines[1]
+        if current then session.options.line,session.options.setup=current.line,current.setup end
         compute()
         paint()
     end)
@@ -698,7 +734,8 @@ local function sourceLabel(source,lists)
 end
 
 local function specLabel(v)
-    local icon=v.icon and "|T"..v.icon..":14|t " or ""
+    -- FLB's own labels already start with the spec icon.
+    local icon=v.icon and not v.label:find("|T",1,true) and "|T"..v.icon..":14|t " or ""
     local setup=v.setup and SETUPS[v.setup]
     return icon..v.label..(setup and " · "..setup or "")
 end
@@ -816,8 +853,16 @@ paint=function()
             o.set>0 and "on" or "plain",nil,true)
     end
 
-    m:box(14,104,732,336,"inset")
-    local preview=m:scroll("flbPreview",18,108,724,328)
+    m:box(14,104,732,310,"inset")
+    local preview=m:scroll("flbPreview",18,108,724,302)
+    local auto=F.flbsync.enabled()
+    local function toggleAuto()
+        F.flbsync.setEnabled(not auto)
+        paint()
+    end
+    local autoBox=m:button(18,421,18,18,"",toggleAuto,auto and {"checked","100f09"} or {"check","e2e8f0"})
+    if auto then H.symbol(autoBox,15,1,1,16,"0b0e16") end
+    m:button(42,418,520,24,T("flb_auto_long"),toggleAuto,"nav",nil,true)
     local loading=session.left>0 and not session.timedOut
         and T("flb_loading"):format(session.total-session.left,session.total)
     local y,slot=0,nil
@@ -866,12 +911,14 @@ paint=function()
             paint()
             return
         end
-        flb.apply(session.plan.rows,o.mode,session.unchecked)
+        local _,written=flb.apply(session.plan.rows,o.mode,session.unchecked)
+        F.flbsync.remember(o,session.lines,session.plan.rows,session.unchecked,written)
         session=nil
         H.close()
         F.refresh()
     end,confirmed and "bad" or "primary")
-    apply:SetEnabled(selected>0)
+    -- With auto-sync on, an import that adds nothing still records the settings.
+    apply:SetEnabled(selected>0 or auto and o.mode=="fill" and #plan.rows>0)
 
     local entries={}
     if session.menu=="source" then
@@ -897,6 +944,8 @@ paint=function()
         drawMenu(m,542,200,entries)
     end
 end
+
+function flb.previewOpen() return alive() and true or false end
 
 function flb.open()
     if not flb.available() or not F.me then return end

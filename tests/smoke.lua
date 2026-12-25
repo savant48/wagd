@@ -121,9 +121,9 @@ IsInGuild,UnitIsGroupLeader=IsInRaid,IsInRaid
 -- The Dev module is a separate load-on-demand addon; tests/nodev.lua runs without it.
 local devLoaded
 C_AddOns={
-    DoesAddOnExist=function(name) return name=="ForeverGuildHub_Dev" end,
+    DoesAddOnExist=function(name) return name=="RaidManagerForever_Dev" end,
     LoadAddOn=function(name)
-        assert(name=="ForeverGuildHub_Dev")
+        assert(name=="RaidManagerForever_Dev")
         if not devLoaded then
             devLoaded=true
             for file in io.lines(name.."/"..name..".toc") do
@@ -207,8 +207,8 @@ C_ChatInfo={RegisterAddonMessagePrefix=noop,InChatMessagingLockdown=function() r
 C_Item={GetItemInfoInstant=function(id) return id,nil,nil,"" end,
     GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end}
 local F={}
-local addon="ForeverGuildHub"
-ForeverGuildHubDB={language="en"}
+local addon="RaidManagerForever"
+RaidManagerForeverDB={language="en"}
 for file in io.lines(addon.."/"..addon..".toc") do
     file=file:gsub("\r","")
     if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,F) end
@@ -219,7 +219,7 @@ local function event(e,...)
     end
 end
 local function testForeverNames()
-    local db=ForeverGuildHubDB
+    local db=RaidManagerForeverDB
     local full=names.player
     local function record()
         return {class="MAGE",updatedAt=12,tier="000000",equip=F.equipment("player"),
@@ -293,10 +293,10 @@ end
 for i,id in ipairs(F.catalog) do assert(ids[id] and F.index[id]==i) end
 assert(bosses==23 and #F.catalog<683)
 print("catalog",bosses,#F.catalog)
-SlashCmdList.FOREVERGUILDHUB()
+SlashCmdList.RAIDMANAGERFOREVER()
 click("Raid Browser")
-assert(ForeverGuildHubWindow.share:visible() and ForeverGuildHubWindow.share.enabled)
-assert(ForeverGuildHubWindow:GetScale()<.92)
+assert(RaidManagerForeverWindow.share:visible() and RaidManagerForeverWindow.share.enabled)
+assert(RaidManagerForeverWindow:GetScale()<.92)
 for _,w in ipairs(frames) do
     if w:visible() and w.label then assert(not w.label:GetText():match("^P[123]$")) end
 end
@@ -310,7 +310,7 @@ itemClick(279493,"LeftButton")
 assert(not F.me.wishlist[279493])
 click("P1|r     ")
 assert(F.me.wishlist[279493].p==1)
-assert(not ForeverGuildHubWindow.export:visible())
+assert(not RaidManagerForeverWindow.export:visible())
 click("My Character")
 do
     local function checkPaperDoll()
@@ -409,7 +409,7 @@ click("Done")
 locked=true
 sent={}
 advance(4)
-assert(#sent==0 and F.me.pendingSync and ForeverGuildHubWindow.share:visible())
+assert(#sent==0 and F.me.pendingSync and RaidManagerForeverWindow.share:visible())
 click("Share in Chat")
 chatFrameUpdate()
 local preview="[FWL: Wishlist + gear + Tier 1]"
@@ -498,7 +498,7 @@ assert(not hidden and link:find("Updated Wishlist: Summer Rain",1,true))
 assert(F.pack(F.db[names.raid2])==payload)
 assert(F.db[names.raid2].tier=="100200")
 linkHandler(nil,link:match("|H(.-)|h"))
-assert(ForeverGuildHubWindow:IsShown())
+assert(RaidManagerForeverWindow:IsShown())
 click("Export Wish List")
 assert(F.hub.dialog.scrolls.wishlistCSV.editor.highlighted:find("\nSummer Rain,P1,",1,true))
 click("Done")
@@ -511,15 +511,15 @@ assert(#sent==0)
 denied=false
 nextCode=11
 advance(1)
-assert(F.me.pendingSync and #sent==1 and ForeverGuildHubWindow.share:visible())
+assert(F.me.pendingSync and #sent==1 and RaidManagerForeverWindow.share:visible())
 advance(5)
-assert(not F.me.pendingSync and ForeverGuildHubWindow.share.enabled)
+assert(not F.me.pendingSync and RaidManagerForeverWindow.share.enabled)
 denied=true
 advance(1)
-assert(ForeverGuildHubWindow.share:visible() and not ForeverGuildHubWindow.share.enabled)
+assert(RaidManagerForeverWindow.share:visible() and not RaidManagerForeverWindow.share.enabled)
 denied=false
 advance(1)
-assert(ForeverGuildHubWindow.share.enabled)
+assert(RaidManagerForeverWindow.share.enabled)
 
 -- All six group events accept both formats and strip the realm suffix.
 local packed=F.pack(F.me,true)
@@ -580,10 +580,10 @@ F.me.wishlist[ring].p=3
 function GetNumLootItems() return 1 end
 function GetLootSlotLink() return "|Hitem:"..ring..":0|h[Item]|h" end
 event("LOOT_OPENED")
-assert(not ForeverGuildHubLootWindow and not F.mainVisible())
-assert(ForeverGuildHubLootNotice:IsShown() and not ForeverGuildHubLootVote)
+assert(not RaidManagerForeverLootWindow and not F.mainVisible())
+assert(RaidManagerForeverLootNotice:IsShown() and not RaidManagerForeverLootVote)
 click("Dismiss")
-assert(not ForeverGuildHubLootNotice:IsShown() and not ForeverGuildHubLootVote)
+assert(not RaidManagerForeverLootNotice:IsShown() and not RaidManagerForeverLootVote)
 advance(1)
 assert(inspection=="raid2")
 event("INSPECT_READY",UnitGUID("raid2"))
@@ -601,7 +601,7 @@ local original=F.db[names.raid2]
 original.updatedAt=original.updatedAt+1
 filter(nil,nil,"!FWL:"..payload,names.raid2)
 assert(original==F.db[names.raid2])
-assert(F.me==ForeverGuildHubDB.playerDB[names.player])
+assert(F.me==RaidManagerForeverDB.playerDB[names.player])
 local cold,loads=true,0
 local cached=C_Item.GetItemInfo
 C_Item.GetItemInfo=function(id)
@@ -616,8 +616,8 @@ Item={CreateFromItemID=function(_,id)
     end}
 end}
 assert(not F.mainVisible() and not F.Loot.visible())
-SlashCmdList.FOREVERGUILDHUB("")
-assert(ForeverGuildHubWindow:IsShown() and not F.Loot.visible())
+SlashCmdList.RAIDMANAGERFOREVER("")
+assert(RaidManagerForeverWindow:IsShown() and not F.Loot.visible())
 click("Raid Browser")
 advance(1)
 assert(loads==1 and not cold)
@@ -629,11 +629,11 @@ assert(found)
 IsShiftKeyDown=function() return true end
 itemClick(279493,"LeftButton")
 assert(F.lootVisible())
-SlashCmdList.FOREVERGUILDHUB()
-assert(not ForeverGuildHubWindow:IsShown())
+SlashCmdList.RAIDMANAGERFOREVER()
+assert(not RaidManagerForeverWindow:IsShown())
 print("stale snapshot, saved state, async load, shift-click and toggle OK")
 
-SlashCmdList.FOREVERGUILDHUB()
+SlashCmdList.RAIDMANAGERFOREVER()
 click("Raid Browser")
 local search
 for _,w in ipairs(frames) do
@@ -778,7 +778,7 @@ local function testDemand()
     assert(not visible("Loot settings") and not visible("Raid Loot"))
     -- Settings opened from the loot table returns to it on close.
     F.Loot.open()
-    local main,loot=ForeverGuildHubWindow,ForeverGuildHubLootWindow
+    local main,loot=RaidManagerForeverWindow,RaidManagerForeverLootWindow
     local settings
     for _,w in ipairs(frames) do
         if w.parent==loot and w.label and w.label.value=="Settings" then settings=w end
@@ -845,19 +845,19 @@ local function testRaidResize()
 end
 testRaidResize()
 
-local mini=ForeverGuildHubMinimapButton
+local mini=RaidManagerForeverMinimapButton
 assert(mini:visible() and mini.x<0 and mini.y<0)
 mini.scripts.OnEnter(mini)
-assert(GameTooltip.value=="ForeverGuild Hub")
+assert(GameTooltip.value=="RaidManagerForever")
 mini.scripts.OnClick(mini,"LeftButton")
-assert(not ForeverGuildHubWindow:IsShown())
+assert(not RaidManagerForeverWindow:IsShown())
 mini.scripts.OnClick(mini,"LeftButton")
-assert(ForeverGuildHubWindow:IsShown())
+assert(RaidManagerForeverWindow:IsShown())
 mini.scripts.OnDragStart(mini)
 mini.scripts.OnUpdate(mini)
 mini.scripts.OnDragStop(mini)
 assert(not mini.scripts.OnUpdate and math.abs(mini.x)<0.001 and mini.y==85)
-assert(math.abs(ForeverGuildHubDB.minimapAngle-math.pi/2)<0.001)
+assert(math.abs(RaidManagerForeverDB.minimapAngle-math.pi/2)<0.001)
 Minimap.GetHeight=function() return 200 end
 Minimap.scripts.OnSizeChanged()
 assert(mini.y==105)
@@ -906,7 +906,7 @@ local own=F.tierRow(F.name)
 assert(own.count==4 and own.cells[1].source=="Worn" and own.cells[2].source=="Worn")
 assert(own.cells[4].source=="Bag" and own.cells[5].source=="Token")
 click("[ ] Bank")
-assert(ForeverGuildHubDB.tierBank[F.name].HEAD and F.tierRow(F.name).count==4)
+assert(RaidManagerForeverDB.tierBank[F.name].HEAD and F.tierRow(F.name).count==4)
 advance(1)
 click("[x] Bank")
 assert(not F.bank.HEAD)
@@ -967,7 +967,7 @@ event("BAG_UPDATE_DELAYED")
 assert(F.tierRow(F.name).count==5 and F.tierRow(F.name).cells[4].source=="Token")
 bags[0]={}
 event("BAG_UPDATE_DELAYED")
-assert(F.tierRow(F.name).count==3 and ForeverGuildHubDB.tierBank[F.name].CHEST)
+assert(F.tierRow(F.name).count==3 and RaidManagerForeverDB.tierBank[F.name].CHEST)
 advance(5)
 local old="Legacy Player"
 F.db[old].tier=nil
@@ -981,7 +981,7 @@ print("complete set, bag removals, bank persistence and missing set sync recover
 
 local function testDeveloper()
     assert(not F.dev)
-    C_AddOns.LoadAddOn("ForeverGuildHub_Dev")
+    C_AddOns.LoadAddOn("RaidManagerForever_Dev")
     assert(F.dev)
     local bossesTested,itemsTested=0,0
     for _,raid in ipairs(F.raids) do
@@ -1009,7 +1009,7 @@ local function testDeveloper()
     print("boss previews",bossesTested,"item sources",itemsTested)
     local function control(x,y)
         for _,w in ipairs(frames) do
-            if w:visible() and w.scripts.OnClick and w.parent==ForeverGuildHubDeveloper and
+            if w:visible() and w.scripts.OnClick and w.parent==RaidManagerForeverDeveloper and
                w.relativeTo==x and w.relative==-y then
                 w.scripts.OnClick(w,"LeftButton")
                 return
@@ -1019,31 +1019,31 @@ local function testDeveloper()
     end
     local snapshot=F.pack(F.me,true)
     local saved,me=F.db,F.me
-    local normalScale=ForeverGuildHubWindow:GetScale()
+    local normalScale=RaidManagerForeverWindow:GetScale()
     sent={}
     inspection=nil
     local leader=UnitIsGroupLeader
     UnitIsGroupLeader=function() return false end
-    if F.mainVisible() then SlashCmdList.FOREVERGUILDHUB("") end
-    SlashCmdList.FOREVERGUILDHUB("dev")
-    local dev=ForeverGuildHubDeveloper
+    if F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    SlashCmdList.RAIDMANAGERFOREVER("dev")
+    local dev=RaidManagerForeverDeveloper
     assert(F.preview and dev:visible() and dev.parent==UIParent and not F.mainVisible())
-    SlashCmdList.FOREVERGUILDHUB("")
+    SlashCmdList.RAIDMANAGERFOREVER("")
     assert(dev:visible() and F.mainVisible())
-    SlashCmdList.FOREVERGUILDHUB("")
+    SlashCmdList.RAIDMANAGERFOREVER("")
     assert(dev:visible() and not F.mainVisible() and not F.preview.killed)
     click("Kill boss")
     assert(F.preview.killed and #F.preview.items==3)
-    local notice=ForeverGuildHubLootNotice
-    assert(not ForeverGuildHubLootVote and notice:visible())
+    local notice=RaidManagerForeverLootNotice
+    assert(not RaidManagerForeverLootVote and notice:visible())
     notice.open.scripts.OnClick()
-    assert(F.Loot.visible() and not ForeverGuildHubLootVote)
+    assert(F.Loot.visible() and not RaidManagerForeverLootVote)
     click("Start item")
     assert(F.Loot.boss.drops[1].started and not F.Loot.boss.drops[2].started)
     click("Start all")
-    ForeverGuildHubLootWindow:Hide()
+    RaidManagerForeverLootWindow:Hide()
     F.Loot.refresh()
-    local vote,second,third=ForeverGuildHubLootVote,ForeverGuildHubLootVote2,ForeverGuildHubLootVote3
+    local vote,second,third=RaidManagerForeverLootVote,RaidManagerForeverLootVote2,RaidManagerForeverLootVote3
     local test=F.preview
     assert(dev:visible() and not F.mainVisible() and not F.Loot.visible() and not notice:visible())
     assert(vote:visible() and second:visible() and third:visible())
@@ -1059,8 +1059,8 @@ local function testDeveloper()
     vote.actions[2].scripts.OnClick()
     assert(firstDrop.rows[test.name].note=="first item" and not F.Loot.visible())
     assert(test.run.bosses[1].drops[2].rows[test.name].note=="second item")
-    SlashCmdList.FOREVERGUILDHUB("loot")
-    local tableWin=ForeverGuildHubLootWindow
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
+    local tableWin=RaidManagerForeverLootWindow
     assert(tableWin:visible() and dev:visible() and not F.mainVisible() and third:visible())
     assert(tableWin.relativeTo==third.relativeTo and third.x>=968)
     tableWin:Hide()
@@ -1142,21 +1142,21 @@ local function testDeveloper()
     assert(not F.db[winner] and not F.tierLoot[winner] and not F.acquired[winner])
     click("Exit test")
     assert(not F.preview and not dev:visible() and not F.mainVisible())
-    SlashCmdList.FOREVERGUILDHUB("")
+    SlashCmdList.RAIDMANAGERFOREVER("")
     assert(not visible("SIMULATION"))
     assert(visible("Most pieces first"))
     assert(F.db==saved and F.me==me and F.pack(F.me,true)==snapshot)
-    assert(ForeverGuildHubWindow:GetScale()==normalScale)
+    assert(RaidManagerForeverWindow:GetScale()==normalScale)
     click("Dev")
-    SlashCmdList.FOREVERGUILDHUB("")
+    SlashCmdList.RAIDMANAGERFOREVER("")
     assert(F.preview and dev:visible() and not F.mainVisible())
     UnitIsGroupLeader=leader
-    SlashCmdList.FOREVERGUILDHUB("dev")
+    SlashCmdList.RAIDMANAGERFOREVER("dev")
     event("LOOT_OPENED")
     assert(not F.preview and not F.Loot.visible() and not F.mainVisible())
     -- Two copies of one token are separate drops with separate awards.
-    SlashCmdList.FOREVERGUILDHUB("dev")
-    dev=ForeverGuildHubDeveloper
+    SlashCmdList.RAIDMANAGERFOREVER("dev")
+    dev=RaidManagerForeverDeveloper
     click("Clear")
     click("+ Copy")
     assert(F.preview and not F.preview.killed)
@@ -1180,9 +1180,9 @@ local function testDeveloper()
     assert(not F.Loot.start(F.Loot.boss))
     click("Start vote (RL)")
     assert(F.preview.asRaider and drops[1].started and drops[4].started)
-    assert(ForeverGuildHubLootVote:visible())
-    SlashCmdList.FOREVERGUILDHUB("loot")
-    assert(visible("Live   /   Read only") and not ForeverGuildHubLootWindow.give:IsShown())
+    assert(RaidManagerForeverLootVote:visible())
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
+    assert(visible("Live   /   Read only") and not RaidManagerForeverLootWindow.give:IsShown())
     -- The roll goes to the drop the loot table shows, not the one picked in the Dev panel.
     F.Loot.select(F.preview.run,F.Loot.boss,drops[3])
     click("Roll (RL)")
@@ -1200,9 +1200,9 @@ local function testDeveloper()
     click("View as: Raider")
     assert(not F.preview.asRaider and F.Loot.leader(F.Loot.boss))
     -- As raid leader the table has its own Roll button for the shown drop.
-    SlashCmdList.FOREVERGUILDHUB("loot")
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
     F.Loot.select(F.preview.run,F.Loot.boss,drops[2])
-    local table_=ForeverGuildHubLootWindow
+    local table_=RaidManagerForeverLootWindow
     drops[2].rolled=nil F.Loot.refresh()
     assert(table_.roll:IsShown() and table_.roll.enabled and not drops[2].rolled)
     table_.roll.scripts.OnClick(table_.roll,"LeftButton")
@@ -1271,17 +1271,17 @@ local function testRaidLoot()
         chatBox:Hide()
         return msg
     end
-    assert(#b.drops==3 and L.boss==b and not ForeverGuildHubLootVote:IsShown())
+    assert(#b.drops==3 and L.boss==b and not RaidManagerForeverLootVote:IsShown())
     local d,d2=b.drops[1],b.drops[2]
     local me=d.rows[F.name]
     assert(not me.roll and not me.answer and not L.vote(b,d,1))
-    local council=ForeverGuildHubLootWindow
-    local popup=ForeverGuildHubLootVote
+    local council=RaidManagerForeverLootWindow
+    local popup=RaidManagerForeverLootVote
     assert(not council:IsShown() and not L.canAnswer(b,d))
     click("Dismiss")
     event("LOOT_OPENED")
-    assert(not ForeverGuildHubLootNotice:visible() and not council:visible() and not popup:visible())
-    SlashCmdList.FOREVERGUILDHUB("loot")
+    assert(not RaidManagerForeverLootNotice:visible() and not council:visible() and not popup:visible())
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
     assert(council.dropIcon.id==same and council.start:visible())
     assert(L.options.scale==nil and council:GetScale()<=F.guild.settings.uiScale/100)
     chatBox:Hide()
@@ -1293,9 +1293,9 @@ local function testRaidLoot()
     assert(chatBox:GetText()=="" and not d.started and not L.start(b,d))
     chatBox:Hide()
     leader=true
-    SlashCmdList.FOREVERGUILDHUB("lootsettings")
+    SlashCmdList.RAIDMANAGERFOREVER("lootsettings")
     local H=F.hub
-    assert(F.mainVisible() and H.section==7 and not ForeverGuildHubSettings)
+    assert(F.mainVisible() and H.section==7 and not RaidManagerForeverSettings)
     assert(visible("Response buttons") and not visible("Loot popup scale"))
     click("[x]   Upgrade")
     assert(L.options.responses==2 and visible("[ ]   Upgrade"))
@@ -1313,7 +1313,7 @@ local function testRaidLoot()
     for _,key in ipairs({"All cached players","Current group","Current raid"}) do assert(F.T(key)~=key) end
     F.language=language H.redraw()
     H.win:Hide()
-    SlashCmdList.FOREVERGUILDHUB("loot")
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
     local one=draft(function() L.start(b,d2) assert(not d2.started) end)
     assert(d2.started and not d.started and popup.drop==d2 and not popup.actions[2]:IsShown())
     assert(not L.vote(b,d2,2) and L.canAnswer(b,d2))
@@ -1324,11 +1324,11 @@ local function testRaidLoot()
     click("[ ]   Upgrade")
     assert(L.options.responses==3)
     H.win:Hide()
-    SlashCmdList.FOREVERGUILDHUB("loot")
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
     local share=draft(function() L.start(b) end)
     assert(d.started and b.drops[3].started and popup.drop==d)
-    assert(not ForeverGuildHubLootVote2:visible() and not L.canAnswer(b,b.drops[3]))
-    assert(ForeverGuildHubLootSync:visible())
+    assert(not RaidManagerForeverLootVote2:visible() and not L.canAnswer(b,b.drops[3]))
+    assert(RaidManagerForeverLootSync:visible())
     popup.actions[1].scripts.OnClick()
     assert(not me.answer and popup.actions[2]:IsShown() and not L.vote(b,d2,2))
     assert(b.drops[3].rows[F.name].auto and b.drops[3].rows[F.name].answer==4)
@@ -1378,12 +1378,12 @@ local function testRaidLoot()
     assert(L.cleanNote(long.."й")==long and L.cleanNote("  ")==nil)
     assert(L.vote(b,d,1,long) and L.vote(b,d2,3,long))
     L.refresh()
-    assert(ForeverGuildHubLootSync.send.label:GetText()=="Send 1/2")
+    assert(RaidManagerForeverLootSync.send.label:GetText()=="Send 1/2")
     for page=1,2 do
         local part=draft(function() L.sendVotes(b,true) end)
         filter(nil,"CHAT_MSG_RAID",part,names.raid2)
         L.refresh()
-        assert(ForeverGuildHubLootSync.send.label:GetText()==(page==1 and "Send 2/2" or "Send 1/2"))
+        assert(RaidManagerForeverLootSync.send.label:GetText()==(page==1 and "Send 2/2" or "Send 1/2"))
     end
     assert(d.rows[names.raid2].note==long and d2.rows[names.raid2].note==long)
     assert(L.vote(b,d,1,"") and L.vote(b,d2,3," "))
@@ -1489,7 +1489,7 @@ local function testRaidLoot()
     assert(not received.rolled)
     filter(nil,"CHAT_MSG_RAID_LEADER",rolls,remote)
     assert(received.rows[F.name].roll==before and received.roller==remote)
-    SlashCmdList.FOREVERGUILDHUB("loot")
+    SlashCmdList.RAIDMANAGERFOREVER("loot")
     assert(L.visible() and not L.leader(L.boss))
     L.select(run,b,d)
     L.refresh()
@@ -1510,7 +1510,7 @@ local function testRaidLoot()
     L.start(third,third.drops[1])
     advance(1)
     assert(third.drops[1].started and not third.drops[2].started)
-    assert(not ForeverGuildHubLootVote:visible() and not ForeverGuildHubLootSync:visible())
+    assert(not RaidManagerForeverLootVote:visible() and not RaidManagerForeverLootSync:visible())
     local published
     for _,out in ipairs(sent) do
         if out[1]:sub(1,4)=="L:P:" then published=out[1] end
@@ -1520,7 +1520,7 @@ local function testRaidLoot()
     local key=228166
     local oldWish=F.me.wishlist[key]
     F.me.wishlist[key]={slot="OTHER",p=1}
-    ForeverGuildHubLootWindow:Hide()
+    RaidManagerForeverLootWindow:Hide()
     event("BOSS_KILL",104,"Fourth")
     loot={key}
     event("LOOT_OPENED")
@@ -1531,7 +1531,7 @@ local function testRaidLoot()
     advance(1)
     local card
     for i=1,#fourth.drops+4 do
-        local c=_G["ForeverGuildHubLootVote"..(i==1 and "" or i)]
+        local c=_G["RaidManagerForeverLootVote"..(i==1 and "" or i)]
         if c and c.drop==wished then card=c end
     end
     assert(card and card.actions[1].enabled and card.wish:GetText():find("P1",1,true))
@@ -1546,7 +1546,7 @@ testRaidLoot()
 
 local function testVoteGrid()
     local L=F.Loot
-    SlashCmdList.FOREVERGUILDHUB("dev")
+    SlashCmdList.RAIDMANAGERFOREVER("dev")
     local boss=F.raids[1].bosses[1]
     local wished=boss.items[1]
     local oldWish=F.me.wishlist[wished]
@@ -1560,28 +1560,28 @@ local function testVoteGrid()
     L.simulate(F.preview)
     assert(L.start(L.boss))
     assert(#boss.items==11 and not L.visible() and not F.mainVisible())
-    assert(ForeverGuildHubLootVote.drop.id==wished and ForeverGuildHubLootVote.actions[1].enabled)
+    assert(RaidManagerForeverLootVote.drop.id==wished and RaidManagerForeverLootVote.actions[1].enabled)
     assert(L.vote(L.boss,L.boss.drops[1],1) and F.me.wishlist[wished]==real and #sent==packets)
     L.refresh()
     F.preview=F.dev.newPreview(boss,boss.items,true)
     L.simulate(F.preview)
     assert(L.start(L.boss))
-    local first=ForeverGuildHubLootVote
+    local first=RaidManagerForeverLootVote
     first.edit:SetText("Keep this draft")
-    SlashCmdList.FOREVERGUILDHUB("")
-    assert(not first:visible() and ForeverGuildHubDeveloper:visible())
-    SlashCmdList.FOREVERGUILDHUB("")
+    SlashCmdList.RAIDMANAGERFOREVER("")
+    assert(not first:visible() and RaidManagerForeverDeveloper:visible())
+    SlashCmdList.RAIDMANAGERFOREVER("")
     assert(first:visible() and first.edit:GetText()=="Keep this draft")
     local function checkGrid()
         L.refresh()
         local dock=first.relativeTo
         local frames={}
         for i=1,#boss.items do
-            local card=_G["ForeverGuildHubLootVote"..(i==1 and "" or i)]
+            local card=_G["RaidManagerForeverLootVote"..(i==1 and "" or i)]
             assert(card:visible() and card.drop.index==i and card.relativeTo==dock)
             frames[i]=card
         end
-        frames[#frames+1]=L.visible() and ForeverGuildHubLootWindow or ForeverGuildHubLootNotice
+        frames[#frames+1]=L.visible() and RaidManagerForeverLootWindow or RaidManagerForeverLootNotice
         -- Centred; shifted right only when the centre would cover the Developer panel.
         local dev,screen=F.developerWidth(),UIParent:GetWidth()
         local centred=(screen-dock.width*dock.scale)/2
@@ -1605,7 +1605,7 @@ local function testVoteGrid()
     checkGrid()
     UIParent.GetWidth=function() return 1024 end
     checkGrid()
-    ForeverGuildHubLootNotice.open.scripts.OnClick()
+    RaidManagerForeverLootNotice.open.scripts.OnClick()
     checkGrid()
     UIParent.GetWidth=nil
     checkGrid()
@@ -1627,24 +1627,24 @@ local function testErrorLog()
     E.clear()
     advance(2)
     local savedStack,savedSecret=debugstack,issecretvalue
-    local trace="Interface/AddOns/ForeverGuildHub/ErrorLog.lua:9: in function <ErrorLog>\n"
-        .."[Interface/AddOns/ForeverGuildHub/Sync.lua]:397: in function <Sync>\n[C]: in function 'xpcall'"
+    local trace="Interface/AddOns/RaidManagerForever/ErrorLog.lua:9: in function <ErrorLog>\n"
+        .."[Interface/AddOns/RaidManagerForever/Sync.lua]:397: in function <Sync>\n[C]: in function 'xpcall'"
     debugstack=function() return trace end
-    ADDON_PATH="Interface/AddOns/ForeverGuildHub/"
+    ADDON_PATH="Interface/AddOns/RaidManagerForever/"
     local ours="["..ADDON_PATH.."Sync.lua]:397: attempt to index local 'v' (a nil value)"
     local seen=#foreignSeen
 
     -- Chained handler: ours is stored, everything is still passed on.
     geterrorhandler()(ours)
     assert(#foreignSeen==seen+1 and #E.entries()==1)
-    local record=ForeverGuildHubDB.errorLog[1]
+    local record=RaidManagerForeverDB.errorLog[1]
     assert(record.where=="Sync.lua:397" and record.why=="attempt to index local 'v' (a nil value)")
     assert(record.kind=="LUA" and record.count==1 and not record.stack:find("ErrorLog",1,true)
         and not record.stack:find("xpcall",1,true))
 
     -- Another addon's error has only our logger in its stack.
     debugstack=function()
-        return "Interface/AddOns/ForeverGuildHub/ErrorLog.lua:9: in function <x>\nInterface/AddOns/Details/core.lua:1: in main chunk"
+        return "Interface/AddOns/RaidManagerForever/ErrorLog.lua:9: in function <x>\nInterface/AddOns/Details/core.lua:1: in main chunk"
     end
     geterrorhandler()("Interface/AddOns/Details/core.lua:1: boom")
     assert(#E.entries()==1 and #foreignSeen==seen+2)
@@ -1668,7 +1668,7 @@ local function testErrorLog()
 
     advance(2)
     event("ADDON_ACTION_BLOCKED","OtherAddon","TargetUnit()")
-    event("ADDON_ACTION_FORBIDDEN","ForeverGuildHub","InviteUnit()")
+    event("ADDON_ACTION_FORBIDDEN","RaidManagerForever","InviteUnit()")
     assert(E.entries()[1].kind=="BLOCKED" and E.entries()[1].why=="Protected action blocked: InviteUnit()")
 
     -- Storm throttle, the 50 entry cap and the 30 day retention.
@@ -1694,7 +1694,7 @@ local function testErrorLog()
     end
     F.openSettings()
     assert(row().label.value=="Error Logs (0)" and row().enabled==false)
-    SlashCmdList.FOREVERGUILDHUB("errors")
+    SlashCmdList.RAIDMANAGERFOREVER("errors")
     assert(not visible("Export all"))
     advance(2)
     geterrorhandler()(ours)
@@ -1702,7 +1702,7 @@ local function testErrorLog()
     geterrorhandler()(ADDON_PATH.."Hub.lua:1: second")
     H.redraw()
     assert(row().label.value=="Error Logs (2)" and row().enabled)
-    SlashCmdList.FOREVERGUILDHUB("errors")
+    SlashCmdList.RAIDMANAGERFOREVER("errors")
     assert(visible("Export all") and visible("Sync.lua:397"))
     click("Export selected")
     local report=H.dialog.scrolls.errExport.editor
@@ -1715,15 +1715,15 @@ local function testErrorLog()
     click("Clear Error Log")
     assert(#E.entries()==2)
     click("Confirm clear")
-    assert(#E.entries()==0 and #ForeverGuildHubDB.errorLog==0 and row().enabled==false)
+    assert(#E.entries()==0 and #RaidManagerForeverDB.errorLog==0 and row().enabled==false)
 
     -- A broken Hub still gives the player something to copy.
     advance(2)
     geterrorhandler()(ours)
     local open=F.openErrorDialog
     F.openErrorDialog=function() error(ADDON_PATH.."Hub.lua:5: cannot build",0) end
-    SlashCmdList.FOREVERGUILDHUB("errors")
-    local fallback=ForeverGuildHubErrorFallback
+    SlashCmdList.RAIDMANAGERFOREVER("errors")
+    local fallback=RaidManagerForeverErrorFallback
     assert(fallback:IsShown() and fallback.box:GetText():find("Sync.lua:397",1,true))
     fallback:Hide()
     F.openErrorDialog=open
@@ -1867,11 +1867,99 @@ local function testSkins()
     print("skins: identical layout, switching, saved theme migration and locked skin OK")
 end
 testSkins()
+local function testCommandList()
+    local H,L=F.hub,F.Loot
+    local saved={w=H.w,h=H.h,chat=H.chat,language=F.language,can=L.canConfigure,dev=F.hasDevModule}
+    L.canConfigure=function() return true end
+    local function texts()
+        local found={}
+        for _,l in ipairs(H.body.pool.label) do
+            if l:visible() then found[tostring(l.value)]=l end
+        end
+        return found
+    end
+    for _,language in ipairs({"en","uk"}) do
+        for _,hasDev in ipairs({true,false}) do
+            F.language=language
+            F.hasDevModule=function() return hasDev end
+            F.openSettings()
+            H.w,H.h,H.chat=980,500,true
+            H.draw()
+            local found=texts()
+            assert(found[F.T("Chat commands")] and found[F.T("Response buttons")])
+            local bottom=0
+            for _,c in ipairs(F.commands) do
+                local name=c[1]=="" and F.slash or F.slash.." "..c[1]
+                if c.dev and not hasDev then assert(not found[name] and not found[F.T(c[2])])
+                else
+                    assert(found[name] and found[F.T(c[2])],name)
+                    bottom=math.max(bottom,-found[name].relative+found[name].height)
+                end
+            end
+            assert(bottom<=H.body.h,"command list leaves the page: "..bottom)
+            local response=found[F.T("Applied to new votes. Need and Pass stay visible.")]
+            assert(-response.relative+response.height<-found[F.T("Chat commands")].relative)
+        end
+    end
+    F.language,L.canConfigure,F.hasDevModule=saved.language,saved.can,saved.dev
+    H.w,H.h,H.chat=saved.w,saved.h,saved.chat
+    H.draw()
+    H.go(1)
+    H.win:Hide()
+    print("settings command list: both languages, minimum window, Dev row only with the module OK")
+end
+testCommandList()
+local function testHeader()
+    local H,G=F.hub,F.guild
+    local saved={key=G.key,w=H.w,h=H.h,off=H.off}
+    F.toggle()
+    local function parts()
+        local title,plate
+        for _,l in ipairs(H.shell.pool.label) do
+            if l:visible() and l.value==H.title() then title=l end
+        end
+        for _,b in ipairs(H.shell.pool.button) do
+            if b:visible() and b.label and tostring(b.label.value):find(F.name,1,true) then plate=b end
+        end
+        return title,plate
+    end
+    G.key,H.off=nil,"HEAL"
+    H.draw()
+    local title,plate=parts()
+    assert(H.title()=="RaidManagerForever" and title and plate)
+    G.key="Alliance:Night Watch"
+    H.draw()
+    title,plate=parts()
+    assert(H.title()=="Night Watch" and title)
+    assert(plate.relativeTo==title.relativeTo+title:GetStringWidth()+16)
+    local name=H.measure(F.name,F.ui.M.fontMd,true)+2
+    assert(plate.width==10+name+12+2*F.ui.M.roleW+8+8+15+8)
+    local badge
+    for _,w in ipairs(H.shell.pool.top) do
+        if w:visible() and w.width==F.ui.M.roleW and not badge then badge=w end
+    end
+    assert(badge.relativeTo==plate.relativeTo+10+name+12)
+    local two=plate.width
+    H.off=nil
+    H.draw()
+    title,plate=parts()
+    assert(plate.width==two-F.ui.M.roleW-8)
+    G.key="Alliance:"..string.rep("Long Guild ",12)
+    H.w,H.h=980,500
+    H.draw()
+    title,plate=parts()
+    assert(plate.relativeTo==title.relativeTo+title:GetStringWidth()+16)
+    G.key,H.w,H.h,H.off=saved.key,saved.w,saved.h,saved.off
+    H.draw()
+    H.win:Hide()
+    print("header: guild name, content-sized player plate and long name at minimum width OK")
+end
+testHeader()
 local function testGuildHub()
     local H=F.hub
-    assert(SLASH_FOREVERGUILDHUB1=="/fgh")
+    assert(SLASH_RAIDMANAGERFOREVER1=="/rmf")
     for _,id in ipairs(F.catalog) do assert(F.englishItems[id],id) end
-    SlashCmdList.FOREVERGUILDHUB("settings")
+    SlashCmdList.RAIDMANAGERFOREVER("settings")
     assert(H.section==7 and H.body.frame:visible() and not H.overlay.frame:visible())
     assert(not H.dock.frame:visible() and not H.handles.split:visible())
     for _,button in ipairs(H.shell.pool.button) do
@@ -1880,7 +1968,7 @@ local function testGuildHub()
     assert(H.dock.frame:visible() and H.handles.split:visible())
     click("Українська")
     advance(.5)
-    assert(ForeverGuildHubDB.language=="uk" and visible("Мова інтерфейсу") and not visible("Каталог рейдів"))
+    assert(RaidManagerForeverDB.language=="uk" and visible("Мова інтерфейсу") and not visible("Каталог рейдів"))
     click("Рейди & Вішліст")
     click("Каталог рейдів")
     assert(visible("Пріоритет сетів") and not visible("Сети"))
@@ -2118,7 +2206,7 @@ local function testGuildHub()
     drag(H.handles.corner,-500,-500)
     assert(H.win.width==980 and H.win.height==500 and H.chatW==220)
     assert(H.body.w==H.w-H.chatW-F.ui.M.sidebarW-20 and H.body.h==446 and day.offset<=day.limit)
-    assert(ForeverGuildHubDB.layout.width==980 and ForeverGuildHubDB.layout.chat==220)
+    assert(RaidManagerForeverDB.layout.width==980 and RaidManagerForeverDB.layout.chat==220)
     drag(H.handles.corner,200,80)
     drag(H.handles.split,-16,0)
     assert(H.w==1180 and H.h==580 and H.chatW==236)
