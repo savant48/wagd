@@ -115,7 +115,7 @@ local function recipeButton(b,name,id,click)
     end
     b:EnableMouse(true)
     b.enter=function()
-        GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+        GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
         local item=id and craftedItem(id)
         if item then GameTooltip:SetItemByID(item)
         elseif id then GameTooltip:SetSpellByID(id)
@@ -356,7 +356,7 @@ H.builders[4]=function(s)
         S,starred=F.samples,demoStarred
     end
     local M=F.ui.M
-    local tabW=math.min(140,math.floor((s.w-286)/2))
+    local tabW=math.min(140,math.floor((s.w-340)/2))
     s:box(0,0,2*tabW+12,32)
     for i,label in ipairs({"By player","By profession"}) do
         s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 H.redraw() end,byJob==(i==2) and "on" or "nav")
@@ -364,18 +364,34 @@ H.builders[4]=function(s)
     s:box(0,48,s.w,1,"divider")
     local synced=#S.people[1].jobs>0
     local off=G.active() and not G.shares("PROFS")
-    local status=T(off and "Exchange off" or checking and "Checking..." or "Up to date")
+    -- The demo has nothing to compare with, so its button stays available.
+    local state=G.active() and G.shareState() or nil
+    G.drawnShare=state
+    local labels={none="Not shared",changes="Changes to share",waiting="Waiting to send"}
+    local status=T(off and "Exchange off" or checking and "Checking..." or labels[state] or "Up to date")
+    local current=not (off or checking or labels[state])
     local syncX,y=s.w-162,4
+    local chooseX=syncX-36
     local statusW=H.measure(status,M.fontMd,true)
-    local statusX=syncX-10-statusW
-    s:label(statusX,y,statusW,M.btnH,status,(off or checking) and gold or green,M.fontMd,true)
-    if not (off or checking) then
+    local statusX=chooseX-10-statusW
+    s:label(statusX,y,statusW,M.btnH,status,current and green or gold,M.fontMd,true)
+    if current then
         local size=16
         local icon=s:box(statusX-6-size,y+(M.btnH-size)/2,size,size,"chromeless")
         H.symbol(icon,15,0,0,size,green)
     end
-    local sync=s:button(syncX,y,162,M.btnH,T("Sync professions"),syncModal,synced and "soft" or "primary")
-    refreshMark(sync,not synced)
+    local choose=s:button(chooseX,y,30,M.btnH,"",syncModal,"plain",6)
+    choose.enter=function() GameTooltip:SetOwner(choose,"ANCHOR_RIGHT") GameTooltip:SetText(T("Choose professions")) GameTooltip:Show() end
+    choose:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    local action
+    if state=="changes" then action=function() G.updateJobs() H.redraw() end
+    elseif state==nil or state=="none" then action=syncModal end
+    local primary=action~=nil and (state~=nil or not synced)
+    local sync=s:button(syncX,y,162,M.btnH,T("Sync professions"),action,
+        action and (primary and "primary" or "soft") or "plain")
+    sync:SetEnabled(action~=nil)
+    if not action then sync:SetAlpha(.5) end
+    refreshMark(sync,primary)
     if byJob then byProfession(s) else byPlayer(s) end
 end
 

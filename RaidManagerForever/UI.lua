@@ -107,8 +107,15 @@ local function subtab(b,on)
     F.ThemeManager.skinSubTab(b,on)
 end
 local function tooltip(b)
-    if b.id and b.id > 0 then
-        GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
+    if b.id and b.id > 0 and (not b.tipZone or b.tipZone(b)) then
+        if b.tipZone then
+            -- A browser row: one fixed spot over its P1-P3 buttons, clear of the names.
+            GameTooltip:SetOwner(b,"ANCHOR_NONE")
+            GameTooltip:ClearAllPoints()
+            GameTooltip:SetPoint("TOPRIGHT",b,"TOPRIGHT",-8,0)
+        else
+            GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
+        end
         GameTooltip:SetItemByID(b.id)
         -- b.wishes is the list of the player this widget describes, if not mine.
         local other=F.partner(b.wishes or F.me and F.me.wishlist,b.id)
@@ -121,9 +128,28 @@ local function pairList(head,reward) return {[head]={link=reward},[reward]={link
 local pairText={owned="Reward owned",head="Head received"}
 -- IsMouseOver is pure geometry: it is also true on hidden pages and under dialogs.
 -- Only OnEnter tells that the mouse is really on a widget, so redraws rely on it.
-local function tipTarget(b)
-    b:SetScript("OnEnter",function(self) self.hovered=true tooltip(self) end)
-    b:SetScript("OnLeave",function(self) self.hovered=nil GameTooltip:Hide() end)
+-- "zone" narrows the tooltip to parts of a wide row. The mouse moves between them
+-- without leaving the row, so a hovered row has to watch for that itself.
+local function tipTarget(b,zone)
+    b.tipZone=zone
+    local function watch(self)
+        local over=zone(self) and true or false
+        if over==self.tipOver then return end
+        self.tipOver=over
+        if over then tooltip(self) else GameTooltip:Hide() end
+    end
+    b:SetScript("OnEnter",function(self)
+        self.hovered=true
+        if not zone then tooltip(self) return end
+        self.tipOver=nil
+        watch(self)
+        self:SetScript("OnUpdate",watch)
+    end)
+    b:SetScript("OnLeave",function(self)
+        self.hovered=nil
+        if zone then self:SetScript("OnUpdate",nil) end
+        GameTooltip:Hide()
+    end)
 end
 
 local lower = strlower or string.lower
@@ -720,7 +746,11 @@ local function buildBrowser(page)
                 if not modified(row.id) then quick(row.id,p) end
             end)
         end
-        tipTarget(row)
+        -- The icon and the [name] itself, not the empty space after it.
+        tipTarget(row,function(self)
+            return self.pic:IsMouseOver()
+                or self.title:IsMouseOver(0,0,0,math.min(0,self.title:GetStringWidth()-self.title:GetWidth()))
+        end)
         row:SetScript("OnClick",function(self)
             search:ClearFocus()
             closeMenus()

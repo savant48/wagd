@@ -95,7 +95,8 @@ local function pump()
         stop()
         return
     end
-    if result==3 then
+    -- 3 and 8 are throttles: the part stays in the queue and is sent again.
+    if result==3 or result==8 then
         backoff=math.min(4,backoff+1)
         tokens,wait,last=0,t+1.6*2^(backoff-1),t+1.6*2^(backoff-1)
         return
@@ -302,6 +303,7 @@ local function transmit(d,k,target,base,cmd,dirty)
         if G.db.dirty[key]==dirty then
             G.db.dirty[key]=nil
             if d=="WISHLIST" then F.me.pendingSync=false end
+            if d=="PROFS" then G.refresh() end
         end
     end
     if base and base>0 and base<v.rev then
@@ -846,6 +848,8 @@ function G.scan()
             else C_Timer.After(row.due-GetServerTime(),function() if db==G.db then publish(row) end end) end
         end
     end
+    -- Recipes learned before the guild roster was ready.
+    if G.shareLearned then G.shareLearned() end
     local mine=db.WISHLIST[F.name]
     if not mine or mine.updatedAt~=F.me.updatedAt then G.profile() end
     if G.entered and not G.started then

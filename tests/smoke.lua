@@ -2631,7 +2631,8 @@ local function testHiddenHover()
     local H=F.hub
     local over,owner=methods.IsMouseOver,GameTooltip.SetOwner
     local owners={}
-    GameTooltip.SetOwner=function(_,f) owners[#owners+1]=f end
+    local anchor
+    GameTooltip.SetOwner=function(_,f,a) owners[#owners+1]=f anchor=a end
     local function redraw()
         F.resizeRaids(H.body.w,H.body.h)
         F.refresh()
@@ -2682,9 +2683,25 @@ local function testHiddenHover()
         if w.pic and w.gain and w:visible() then row=w break end
     end
     assert(row and row.id)
+    -- A browser row shows its tooltip over the icon and the name only.
+    owners={}
+    methods.IsMouseOver=function(f) return f==row end
+    row.scripts.OnEnter(row)
+    assert(#owners==0)
+    methods.IsMouseOver=function(f) return f==row or f==row.title end
+    row.scripts.OnUpdate(row)
+    row.scripts.OnUpdate(row)
+    assert(#owners==1 and owners[1]==row)
+    methods.IsMouseOver=function(f) return f==row end
+    row.scripts.OnUpdate(row)
+    row.scripts.OnLeave(row)
+    assert(#owners==1 and not row.scripts.OnUpdate)
+    methods.IsMouseOver=function() return true end
     owners={}
     row.scripts.OnEnter(row)
     assert(owners[1]==row)
+    -- A browser row puts its tooltip in one spot over the priority buttons.
+    assert(anchor=="ANCHOR_NONE")
     owners={}
     row.parent.scripts.OnMouseWheel(row.parent,-1)
     assert(owners[1]==row)
@@ -2739,8 +2756,12 @@ local function testQuestHead()
     end
     local function hover(w)
         GameTooltip.line=nil
+        -- The mouse is on the icon: browser rows show a tooltip only there or on the name.
+        local over=methods.IsMouseOver
+        methods.IsMouseOver=function() return true end
         w.scripts.OnEnter(w)
         w.scripts.OnLeave(w)
+        methods.IsMouseOver=over
         return GameTooltip.line
     end
     -- Rewards stay out of the catalog: its positions are the chat format.

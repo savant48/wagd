@@ -140,8 +140,13 @@ for i=1,3 do
     tick(1)
 end
 assert(h.db.BANK.snapshot.tabs[1] and h.db.BANK.snapshot.tabs[2] and not h.db.BANK.snapshot.tabs[3])
+local recipeLines={[31]=171,[33]=171,[34]=171,[35]=171}
+C_TradeSkillUI.GetProfessionInfoByRecipeID=function(id) return {professionID=recipeLines[id] or 0} end
 g.events.TRADE_SKILL_SHOW()
-assert(not g.db.PROFS[a.name])
+g.events.NEW_RECIPE_LEARNED(33)
+tick(5)
+assert(not g.db.PROFS[a.name] and a.me.recipeCache[171].recipes[33],"nothing is shared before the player chooses")
+a.me.recipeCache[171].recipes[33]=nil
 g.shareJobs(g.localJobs())
 tick(2)
 assert(h.db.PROFS[a.name].jobs[171].recipes[31])
@@ -158,6 +163,101 @@ local delta=false
 for _,p in ipairs(packets) do if p.d=="PROFS" and p.chain then delta=true end end
 assert(delta and #h.db.log["PROFS:"..a.name]==20)
 assert(h.db.PROFS[a.name].jobs[171].skill==21)
+do -- A learned recipe joins the shared profession without the window.
+    local function theirs() return h.db.PROFS[a.name].jobs[171].recipes end
+    local function waiting() return g.db.dirty["PROFS:"..a.name] end
+    g.events.NEW_RECIPE_LEARNED(33)
+    assert(g.db.PROFS[a.name].jobs[171].recipes[33] and waiting(),"stored and queued at once")
+    tick(5)
+    assert(theirs()[33] and theirs()[31] and not waiting())
+    local rev=g.db.PROFS[a.name].rev
+    g.events.NEW_RECIPE_LEARNED(33) g.events.SKILL_LINES_CHANGED() g.scan() tick(5)
+    assert(g.db.PROFS[a.name].rev==rev,"nothing new, nothing sent")
+
+    -- Learned in lockdown, then the session is lost before it could be sent.
+    denied=true
+    g.events.NEW_RECIPE_LEARNED(34)
+    tick(5)
+    assert(waiting() and not theirs()[34])
+    -- Leaving the guild key and coming back drops the send queue, as a reload does.
+    -- The clients share one global in this harness, so give this one its own root.
+    local home,root=guild,RaidManagerForeverDB
+    RaidManagerForeverDB={guilds={[g.key]=g.db}}
+    guild="Elsewhere" g.scan() guild=home
+    denied=false
+    g.scan() tick(12)
+    RaidManagerForeverDB=root
+    assert(theirs()[34] and not waiting(),"the saved queue is sent later")
+
+    -- A channel throttle keeps the part queued.
+    nextCode=8
+    g.events.LEARNED_SPELL_IN_SKILL_LINE(31)
+    g.events.NEW_RECIPE_LEARNED(35)
+    tick(12)
+    assert(theirs()[35] and not waiting())
+
+    -- The game may not know the recipe's profession yet: it waits, saved.
+    g.events.NEW_RECIPE_LEARNED(36)
+    assert(a.me.newRecipes[36] and not g.db.PROFS[a.name].jobs[171].recipes[36])
+    recipeLines[36]=171
+    g.events.SKILL_LINES_CHANGED()
+    tick(5)
+    assert(theirs()[36] and not a.me.newRecipes)
+    -- A spell that is not a learned recipe is ignored.
+    g.events.LEARNED_SPELL_IN_SKILL_LINE(32)
+    assert(not a.me.newRecipes and not g.db.PROFS[a.name].jobs[171].recipes[32])
+
+    -- A newly learned profession joins by itself; an unticked old one does not.
+    local getProfessions,getInfo=GetProfessions,GetProfessionInfo
+    local lines={[1]={"Alchemy",300,171},[2]={"Herbalism",1,182}}
+    GetProfessions=function() return 1,2 end
+    GetProfessionInfo=function(i) return lines[i][1],nil,lines[i][2],nil,nil,nil,lines[i][3] end
+    g.events.SKILL_LINES_CHANGED()
+    tick(5)
+    assert(h.db.PROFS[a.name].jobs[182] and theirs()[33])
+    g.shareJobs({g.localJobs()[1]}) tick(5)
+    g.events.SKILL_LINES_CHANGED() tick(5)
+    assert(g.db.PROFS[a.name].jobs[171] and not g.db.PROFS[a.name].jobs[182])
+    GetProfessions,GetProfessionInfo=getProfessions,getInfo
+    g.events.SKILL_LINES_CHANGED() tick(5)
+    -- The update button is live only while something is not shared.
+    local skill=300
+    GetProfessionInfo=function() return "Alchemy",nil,skill,nil,nil,nil,171 end
+    a.toggle()
+    local H=a.hub
+    local function button(label)
+        for _,w in ipairs(H.body.pool.button) do
+            if w:visible() and w.label:GetText()==label then return w end
+        end
+    end
+    local function shows(label)
+        for _,w in ipairs(H.body.pool.label) do
+            if w:visible() and w:GetText()==label then return true end
+        end
+    end
+    active=a H.go(4) tick(12)
+    g.updateJobs() tick(5) H.redraw()
+    assert(g.shareState()=="current" and shows("Up to date"))
+    assert(not button("Sync professions").enabled and not button("Sync professions").action)
+    -- A skill point is a difference, but is not sent by itself.
+    local rev=g.db.PROFS[a.name].rev
+    skill=301
+    g.events.SKILL_LINES_CHANGED() tick(5)
+    assert(g.db.PROFS[a.name].rev==rev and shows("Changes to share") and button("Sync professions").enabled)
+    denied=true
+    button("Sync professions").action()
+    tick(2)
+    assert(shows("Waiting to send") and not button("Sync professions").enabled)
+    denied=false
+    g.events.PLAYER_REGEN_ENABLED() tick(8)
+    assert(h.db.PROFS[a.name].jobs[171].skill==301 and shows("Up to date"))
+    GetProfessionInfo=getInfo
+    g.events.SKILL_LINES_CHANGED() g.updateJobs() tick(5)
+    H.go(1)
+    a.toggle()
+    -- Later scenarios write their own records by hand.
+    a.me.recipeCache[171].recipes={[31]=true}
+end
 a.toggle()
 local H=a.hub
 assert(H.rankBadge.label:GetText()=="Founder")
@@ -870,6 +970,14 @@ do -- Quest head pairs against a real 1.0.0 client, taken from git by run.py.
     b.db[c.name]=nil
     local old=c.pack(c.me,true)
     assert(b.importCompact("!FWL~v4~"..old:sub(1,9)..old:sub(86),c.name) and b.db[c.name].wishlist[head])
+
+    -- Recipes added automatically use the released PROFS record and revisions.
+    active=a
+    assert(a.guild.put("PROFS",a.name,{jobs={[171]={skill=300,recipes={[31]=true}}}},"PROFS_UPD")) tick(12)
+    a.me.recipeCache={[171]={skill=301,recipes={[31]=true,[33]=true}}}
+    a.guild.shareLearned() tick(12)
+    local job=c.guild.db.PROFS[a.name].jobs[171]
+    assert(job.recipes[31] and job.recipes[33] and job.skill==301)
     clients=all
     print("Quest head compatibility: 1.0.0 receives, patches, relays and draws pairs; its heads arrive unchanged OK")
 end
