@@ -497,8 +497,13 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
     assert(popup.join.enabled and popup.info:GetText()=="No response from Raid Leader.")
     C_ChatInfo.SendAddonMessage=send
 
+    -- Join can outrun the Confirm that offered it: the request itself is the confirmation.
+    local answer="r:"..id..":"..b.name
+    local record=g.db.EVENTS[answer]
+    g.db.EVENTS[answer]=nil
     j.join(id) tick(2)
-    assert(invited[#invited]==b.name)
+    assert(invited[#invited]==b.name,"the leader turned away a player who was offered Join")
+    g.db.EVENTS[answer]=record
     h.events.PARTY_INVITE_REQUEST("Some Stranger")
     assert(accepts==0)
     h.events.PARTY_INVITE_REQUEST(a.name.."-OtherRealm")
@@ -524,9 +529,6 @@ do -- Start invites: beacon, late login, whitelist accept and the five-man limit
         i.request(name,id)
     end
     assert(#invited==4 and converted==0,#invited)
-    g.members["Extra Pending"]={rank=3,online=true,class="MAGE"}
-    i.request("Extra Pending",id)
-    assert(#invited==4)
     grouped,count=true,2
     a.roster["Extra Player1"]={}
     i.roster()

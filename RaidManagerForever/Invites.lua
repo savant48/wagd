@@ -109,7 +109,9 @@ function I.request(name,id)
     if type(id)~="string" or not G.db then return end
     local b=beacon(id)
     if not b or b.rl~=F.name then refuse(name,id,"STOPPED") return end
-    if not G.members[name] or status(id,name)~="Confirmed" or F.roster[name] then return end
+    -- Join is offered only to a confirmed player, so the request confirms by itself: our copy
+    -- of the answer may still be on the way, or older than the one it was offered for.
+    if not G.members[name] or F.roster[name] then return end
     if IsInGroup() and not UnitIsGroupLeader("player") then refuse(name,id,"NOT_LEADER") return end
     if GetNumGroupMembers()>=LIMIT then refuse(name,id,"FULL") return end
     -- Asking again after a missed invite sends a fresh one.
