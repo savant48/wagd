@@ -380,6 +380,18 @@ function F.importCompact(msg,sender)
         local old=F.db[sender]
         if not old or record.updatedAt>=old.updatedAt then
             record.equip=old and old.equip or {}
+            -- The chat format has no quest rewards. Keep the ones already known
+            -- from the guild exchange for this same version of the wishlist.
+            if old and old.updatedAt==record.updatedAt then
+                for _,reward in ipairs(F.questRewards) do
+                    local wish=old.wishlist[reward]
+                    local head=F.partner(old.wishlist,reward)
+                    if wish and (not head or record.wishlist[head]) then
+                        record.wishlist[reward]=wish
+                        if head then record.wishlist[head]=old.wishlist[head] end
+                    end
+                end
+            end
             F.db[sender]=record
             F.refresh()
         end

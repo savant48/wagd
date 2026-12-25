@@ -2542,3 +2542,173 @@ local function testHiddenHover()
     print("Hidden pages: no tooltips without hover, no leftover widgets between tabs OK")
 end
 testHiddenHover()
+
+-- Head of Onyxia: the faction's head, its quest reward and the pair they form.
+local function testQuestHead()
+    local horde,alliance,pendant,signet,talisman=18422,18423,18404,18403,18406
+    local faction="Horde"
+    local saved={UnitFactionGroup,F.me.wishlist,GameTooltip.line}
+    UnitFactionGroup=function() return faction end
+    F.me.wishlist={}
+    local list=F.me.wishlist
+    local function pair(reward,p)
+        local head,wish=list[horde],list[reward]
+        assert(head and wish and head.slot=="OTHER" and wish.slot==F.slot(reward)
+            and head.p==p and wish.p==p and head.link==reward and wish.link==horde)
+    end
+    local function find(id)
+        for _,w in ipairs(frames) do if w.id==id and w:visible() then return w end end
+    end
+    local function press(id,mouse)
+        local w=assert(find(id),"item not found "..id)
+        w.scripts.OnClick(w,mouse or "LeftButton")
+    end
+    local function said(text)
+        for _,w in ipairs(frames) do
+            local value=w.value or w.label and w.label.value
+            if w:visible() and tostring(value):find(text,1,true) then return true end
+        end
+        return false
+    end
+    local function hover(w)
+        GameTooltip.line=nil
+        w.scripts.OnEnter(w)
+        w.scripts.OnLeave(w)
+        return GameTooltip.line
+    end
+    -- Rewards stay out of the catalog: its positions are the chat format.
+    for _,id in ipairs(F.questRewards) do
+        assert(not F.index[id] and F.wishable(id) and F.englishItems[id])
+    end
+    assert(F.index[horde] and F.index[alliance] and F.catalogRevision=="A")
+    assert(F.slot(pendant)=="NECK" and F.slot(signet)=="FINGER" and F.slot(talisman)=="TRINKET")
+
+    assert(F.head()==horde and F.hiddenItem(alliance) and not F.wishable(alliance))
+    assert(not F.assign(alliance,"OTHER",1) and not F.assignPair(alliance,pendant,1))
+    faction="Alliance"
+    assert(F.head()==alliance and F.hiddenItem(horde))
+    faction="Horde"
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) click("Raid Browser")
+    local search
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnTextChanged and w~=F.hub.input then search=w end
+    end
+    search:SetText("Head of Onyxia")
+    search:SetText(tostring(alliance))
+    advance(1)
+    assert(not find(alliance),"the other faction's head is never offered")
+    search:SetText(tostring(horde))
+    advance(1)
+
+    -- A priority opens the choice of reward; nothing is written until one is picked.
+    press(horde)
+    click("P2|r     ")
+    assert(not next(list) and said("Choose the reward you want for the head."))
+    assert(said("Onyxia Tooth Pendant") or find(pendant))
+    press(pendant)
+    pair(pendant,2)
+    advance(1)
+    assert(hover(find(horde))=="Linked with: Onyxia Tooth Pendant")
+    click("My Character") advance(1)
+    assert(hover(find(pendant))=="Linked with: Head of Onyxia")
+    assert(hover(find(horde))=="Linked with: Onyxia Tooth Pendant")
+
+    -- Editing the reward edits the pair; another reward removes the old one.
+    press(pendant,"RightButton")
+    click("P2|r     ")
+    press(signet)
+    pair(signet,2)
+    assert(not list[pendant])
+
+    -- Priority and removal act on both halves, whichever is addressed.
+    assert(F.assign(signet,"FINGER",3))
+    pair(signet,3)
+    assert(F.assign(horde,"OTHER",1))
+    pair(signet,1)
+    assert(F.assign(signet,"FINGER",nil) and not next(list))
+    assert(F.assignPair(horde,talisman,1))
+    assert(F.assign(horde,"OTHER",nil) and not next(list))
+
+    -- Both places are taken: two ordinary replacements, then both halves at once.
+    local necklace,other=18205,21108
+    assert(F.assign(necklace,"NECK",1) and F.assign(other,"OTHER",1))
+    local ok,conflicts,full=F.assignPair(horde,pendant,1)
+    assert(not ok and conflicts[1]==necklace and full==pendant)
+    ok,conflicts,full=F.assignPair(horde,pendant,1,{[necklace]=true})
+    assert(not ok and conflicts[1]==other and full==horde)
+    assert(list[necklace] and list[other] and not list[horde] and not list[pendant],"no half of a pair")
+    F.hub.go(1) click("Raid Browser")
+    search:SetText(tostring(horde)) advance(1)
+    press(horde)
+    click("P1|r     ")
+    press(pendant)
+    assert(said("Neck is full. Click an item to replace it."))
+    press(necklace)
+    assert(said("Other is full. Click an item to replace it.") and list[necklace] and not list[horde])
+    press(other)
+    pair(pendant,1)
+    assert(not list[necklace] and not list[other])
+
+    -- An ordinary replacement of one half takes the other with it.
+    assert(not F.assign(necklace,"NECK",1))
+    assert(F.assign(necklace,"NECK",1,pendant))
+    assert(list[necklace] and not list[pendant] and not list[horde])
+    F.assign(necklace,"NECK",nil)
+
+    -- A half left alone by an older client is an ordinary wish.
+    list[pendant]={slot="NECK",p=1,link=horde}
+    assert(not F.partner(list,pendant))
+    assert(F.assignPair(horde,signet,2) and not list[pendant])
+    pair(signet,2)
+
+    -- Demand: who wants the head, how much and for what; receipt and ownership.
+    local guest="Cached Raider"
+    F.db[guest]={equip={},updatedAt=GetServerTime(),class="MAGE",
+        wishlist={[horde]={slot="OTHER",p=1,link=talisman},[talisman]={slot="TRINKET",p=1,link=horde}}}
+    local rows=F.candidates(horde,true)
+    assert(rows[1].name==guest and rows[1].reward==talisman and not rows[1].pair)
+    F.showLoot("Selected item",{signet},signet) advance(1)
+    click("Current raid") advance(1)
+    assert(said("Onyxia Blood Talisman") and said("Dragonslayer's Signet") and said("REWARD"))
+    F.recordLoot(F,guest,horde) advance(1)
+    assert(F.candidates(horde,true)[1].pair=="head" and said("Head received"))
+    F.db[guest].equip[13]=talisman
+    F.refresh() advance(1)
+    assert(F.candidates(horde,true)[1].pair=="owned" and said("Reward owned"))
+    F.db[guest].equip[13]=nil
+    F.acquired[guest]=nil
+    F.acquired[F.name]={[signet]=true}
+    assert(F.pairState(F,F.name,horde,signet)=="owned")
+    F.acquired[F.name]=nil
+    click("All cached players")
+
+    -- Loot windows and the Need card.
+    F.db[guest].wishlist={[horde]={slot="OTHER",p=1,link=talisman},[talisman]={slot="TRINKET",p=1,link=horde}}
+    local state={name=F.name,db={[F.name]=F.me,[guest]=F.db[guest]},inspected={},acquired={},tierLoot={},
+        roster={[F.name]={class="MAGE"},[guest]={class="MAGE"}},boss={name="Onyxia"},items={horde},awards={}}
+    F.preview=state
+    F.Loot.simulate(state)
+    local boss=state.run.bosses[1]
+    local drop=boss.drops[1]
+    assert(drop.rows[guest].reward==talisman and drop.rows[F.name].reward==signet)
+    F.Loot.start(boss)
+    advance(1)
+    assert(said("Wishlist   /   P2   /   Dragonslayer's Signet"))
+    assert(F.Loot.vote(boss,drop,1))
+    F.Loot.open() advance(1)
+    assert(hover(assert(find(talisman),"reward in the loot table"))=="Linked with: Head of Onyxia")
+    RaidManagerForeverLootWindow:Hide()
+    F.Loot.closeVote()
+    F.preview=nil
+    F.db[guest]=nil
+
+    local csv,count=F.wishlistCSV(F.name,list)
+    assert(count==2 and csv:find("18403,Dragonslayer's Signet,Onyxia's Lair,Head of Onyxia quest",1,true))
+    -- The head is shared in chat by its catalog position; the reward cannot be.
+    assert(#F.pack(F.me,true)>0)
+    F.hub.close()
+    UnitFactionGroup,F.me.wishlist,GameTooltip.line=saved[1],saved[2],saved[3]
+    print("Quest head: faction, reward choice, replacement, pair edits, demand, loot and tooltips OK")
+end
+testQuestHead()

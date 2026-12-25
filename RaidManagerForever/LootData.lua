@@ -41,6 +41,14 @@ F.raids = {
     } },
 }
 
+-- Head of Onyxia is handed in for one reward, once per character (Horde quest 7491
+-- "For All To See", Alliance 7496 "Celebrating Good Times"). The rewards are not
+-- raid drops: they stay out of F.hints, because catalog positions are part of the
+-- chat format of released versions.
+F.questHeads = {Horde=18422, Alliance=18423}
+F.questRewards = {18404, 18403, 18406}
+F.questRewardHints = {[18404]="NECK", [18403]="FINGER", [18406]="TRINKET"}
+
 -- Inventory hints also cover cold caches, tier tokens and non-equippable drops.
 F.hints = {
     BACK = { 17078, 18204, 278215, 278259, 278270, 278317, 278412, 278446, 278514, 278539, 278550, 278917, 278962, 280205 },

@@ -507,6 +507,149 @@ for _,theme in ipairs({"modern","hybrid"}) do
 end
 print("FLB import: adapter, plan limits, tier tokens, weapons, merge, batch apply, preview and badges OK")
 
+-- Quest rewards of the Head of Onyxia ----------------------------------------
+do
+    local head,otherHead,pendant,signet,talisman=18422,18423,18404,18403,18406
+    local faction,realFaction="Horde",UnitFactionGroup
+    UnitFactionGroup=function() return faction end
+    local oldLists=lists
+    local onyxia,barrow
+    for _,raid in ipairs(F.raids) do
+        if raid.name=="Onyxia's Lair" then onyxia=raid elseif raid.name=="Barrow Deeps" then barrow=raid end
+    end
+    local function rewards() give(pendant,50,1) give(signet,60,2) give(talisman,40,.5) end
+    local function pair(list,reward,p)
+        assert(list[reward] and list[head] and list[reward].p==p and list[head].p==p
+            and list[reward].link==head and list[head].link==reward and list[head].slot=="OTHER")
+    end
+    F.hub.close() reset() wipeItems() rewards()
+
+    -- One reward per character: the best one, and it brings the head.
+    local p=plan()
+    assert(find(p,signet).head==head and not find(p,pendant) and not find(p,talisman))
+    assert(not find(plan({raid=barrow}),signet) and find(plan({raid=onyxia}),signet))
+    local count,written=flb.apply(p.rows,"fill",{})
+    assert(count==1 and written[signet].link==head and written[head].link==signet)
+    pair(F.me.wishlist,signet,1)
+    -- The pair stays; another reward is not added beside it.
+    p=plan()
+    assert(find(p,signet).status=="exists" and not find(p,pendant))
+    give(pendant,90,9)
+    p=plan()
+    assert(flb.apply(p.rows,"fill",{})==0)
+    pair(F.me.wishlist,signet,1)
+    -- Replace all swaps the whole pair.
+    p=plan({mode="replace"})
+    assert(find(p,pendant).p==1 and flb.removed(p.rows,{})==1)
+    flb.apply(p.rows,"replace",{})
+    pair(F.me.wishlist,pendant,1)
+    assert(not F.me.wishlist[signet])
+
+    -- A head wished by hand keeps its level and stays the player's own.
+    reset() wipeItems() rewards()
+    F.me.wishlist[head]={slot="OTHER",p=3}
+    p=plan()
+    assert(find(p,signet).p==3)
+    count,written=flb.apply(p.rows,"fill",{})
+    assert(count==1 and not written[head])
+    pair(F.me.wishlist,signet,3)
+
+    -- No room for the head: neither half is written.
+    reset()
+    F.me.wishlist[21108]={slot="OTHER",p=1}
+    F.me.wishlist[17966]={slot="OTHER",p=2}
+    F.me.wishlist[18705]={slot="OTHER",p=2}
+    for _,id in ipairs({18291,279519,16665}) do F.me.wishlist[id]={slot="OTHER",p=3} end
+    p=plan()
+    assert(find(p,signet).status=="full" and flb.apply(p.rows,"fill",{})==0 and not F.me.wishlist[head])
+
+    -- Changing a preview level moves the head too.
+    reset() p=plan()
+    local row=find(p,signet)
+    local overrides={}
+    assert(flb.cycle(p.rows,row,"fill",overrides) and row.p==2)
+    flb.apply(plan({overrides=overrides}).rows,"fill",{})
+    pair(F.me.wishlist,signet,2)
+
+    -- A wish list names the reward; the other faction's head is not raid loot here.
+    reset()
+    lists={{name="Onyxia",items={{id=otherHead},{id=head},{id=pendant},{id=signet}}}}
+    p=plan({source=1})
+    assert(find(p,pendant).head==head and not find(p,head) and not find(p,otherHead))
+    flb.apply(p.rows,"fill",{})
+    pair(F.me.wishlist,pendant,1)
+    assert(not F.me.wishlist[signet])
+    lists=oldLists
+
+    -- Unknown faction: no head, so no rewards either.
+    faction=nil
+    reset()
+    assert(not find(plan(),signet) and not find(plan(),pendant))
+    faction="Horde"
+
+    -- Auto-sync moves the pair as one.
+    local sync=F.flbsync
+    local worn,realItem=0,GetInventoryItemID
+    GetInventoryItemID=function(unit,slot) return 100+slot+(slot==1 and worn or 0) end
+    local function popup() return RaidManagerForeverSyncPopup end
+    local function open() return popup()~=nil and popup():visible() end
+    local function swap() worn=worn+1 event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(10) end
+    local function press(text)
+        for _,w in ipairs(frames) do
+            local at,inside=w,false
+            while at do inside=inside or at==popup() at=at.parent end
+            if inside and w:visible() and w.scripts.OnClick and w.label and w.label.value==text then
+                return w.scripts.OnClick(w,"LeftButton")
+            end
+        end
+        error("no button "..text)
+    end
+    F.language="en" F.relabel()
+    window() F.hub.close() sync.hide() RaidManagerForeverDB.flbSync=nil
+    reset() wipeItems() give(signet,60,2)
+    flb.open() advance(1)
+    click("Apply Import")
+    pair(F.me.wishlist,signet,1)
+    sync.setEnabled(true)
+    assert(sync.state().imported[signet].link==head and sync.state().imported[head].link==signet)
+    swap()
+    assert(not open())
+    give(pendant,90,9)
+    swap()
+    assert(open())
+    press("Sync")
+    pair(F.me.wishlist,pendant,1)
+    assert(not F.me.wishlist[signet])
+    -- The reward is worn now: the pair leaves together.
+    give(pendant,90,0) give(signet,60,0)
+    swap()
+    assert(open())
+    press("Sync")
+    assert(not next(F.me.wishlist))
+    -- Taken off by hand: neither half comes back.
+    give(pendant,90,9) swap()
+    press("Sync")
+    pair(F.me.wishlist,pendant,1)
+    F.assign(head,"OTHER",nil)
+    give(signet,60,2)
+    swap()
+    assert(not open() and not next(F.me.wishlist))
+    -- A reward changed by hand is the player's: sync leaves both halves.
+    window() F.hub.close() reset() wipeItems() give(signet,60,2)
+    flb.open() advance(1)
+    click("Apply Import")
+    assert(F.assignPair(head,talisman,1))
+    give(pendant,90,9)
+    swap()
+    assert(not open())
+    pair(F.me.wishlist,talisman,1)
+
+    sync.setEnabled(false)
+    GetInventoryItemID,UnitFactionGroup=realItem,realFaction
+    reset() wipeItems() RaidManagerForeverDB.flbSync=nil F.hub.close()
+    print("FLB quest head: score and list import, pair limits, levels, faction and auto-sync OK")
+end
+
 -- Auto-sync after gear changes ----------------------------------------------
 do
 local sync=F.flbsync

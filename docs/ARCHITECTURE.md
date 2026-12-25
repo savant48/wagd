@@ -7,7 +7,7 @@
 | Модуль | Відповідальність |
 | --- | --- |
 | [Locale.lua](../RaidManagerForever/Locale.lua) | Українські підписи, `F.T`, `F.caption`, оновлення підписів через `F.relabel` |
-| [LootData.lua](../RaidManagerForever/LootData.lua) | Рейди, боси, ID дропів, підказки слотів, токени та класові варіанти Tier 1 |
+| [LootData.lua](../RaidManagerForever/LootData.lua) | Рейди, боси, ID дропів, підказки слотів, токени та класові варіанти Tier 1; голови Оніксії та нагороди за квест (окремо від каталогу) |
 | [Catalog.lua](../RaidManagerForever/Catalog.lua) | Англійські назви предметів, рівень і характеристики для браузера та експорту |
 | [Samples.lua](../RaidManagerForever/Samples.lua) | Приклади складу, подій, луту, професій і банку для демонстраційного UI |
 | [Loot.lua](../RaidManagerForever/Loot.lua) | `F.Loot`, історія КД, збір дропів, учасники, голосування, нотатки, рол і видача |

@@ -506,6 +506,18 @@ local en={theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern",
     flb_sync_apply="Sync",
     flb_sync_later="Not now",
 }
+-- Quest head and its reward.
+for key,value in pairs({
+    ["Linked with: %s"]="Пов'язано з: %s",
+    ["Reward not chosen"]="Нагороду не обрано",
+    ["Reward owned"]="Нагорода вже є",
+    ["Head received"]="Голову отримано",
+    ["REWARD"]="НАГОРОДА",
+    ["Choose the reward you want for the head."]="Оберіть, яку нагороду хочете за голову.",
+    ["%s is full. Click an item to replace it."]="Слот «%s» зайнятий. Натисніть предмет, щоб замінити його.",
+    ["Click an item to replace it. Its linked item goes too."]="Натисніть предмет для заміни. Пов'язаний з ним теж зникне.",
+    ["The other faction's head. Use Clear to remove it."]="Голова іншої фракції. Приберіть її кнопкою «Очистити».",
+}) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
     return en[key] or key

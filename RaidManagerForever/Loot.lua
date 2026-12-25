@@ -56,8 +56,10 @@ local function snapshot(s,name,class,id)
     local inspected=s.inspected[name]
     local equip = (inspected and now()-inspected.at<300 and inspected or record).equip or {}
     local auto = L.unusable(id,class,s==F and name==F.name)
+    -- For the quest head: which reward this player wants it for.
+    local reward = F.questHead[id] and F.partner(record.wishlist,id) or nil
     return {name=name,class=class,p=wish and wish.p,slot=slot,gear=gear(slot,equip),
-        auto=auto,answer=auto and 4 or nil,updated=now()}
+        auto=auto,answer=auto and 4 or nil,updated=now(),reward=reward}
 end
 function L.rows(drop)
     local rows = {}
@@ -284,6 +286,11 @@ local function record(d,name,answer,auto,p,g,note)
     local r=d.rows[name]
     if not r or not d.started or d.winner or not L.enabled(d.rules,answer) or (answer==1 and not p) then return end
     note=not auto and L.cleanNote(note) or nil
+    -- Votes carry no reward: it comes from the voter's synced wishlist.
+    if F.questHead[d.id] then
+        local own=(F.preview or F).db[name]
+        r.reward=own and F.partner(own.wishlist,d.id) or r.reward
+    end
     if r.reported and r.answer==answer and r.auto==auto and r.p==p and r.note==note
         and r.gear[1]==g[1] and r.gear[2]==g[2] then return end
     r.answer,r.auto,r.p,r.gear,r.reported,r.updated=answer,auto,p,g,true,now()

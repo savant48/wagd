@@ -44,12 +44,13 @@ C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
     end
     return 0
 end
-local function client(n)
+local function client(n,root)
+    root=root or addon
     local c={name=n,me={main="RDD",updatedAt=GetServerTime(),class="MAGE",equip={},wishlist={},tier="000000"},roster={}}
     RaidManagerForeverDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
-    for file in io.lines(addon.."/"..addon..".toc") do
+    for file in io.lines(root.."/"..addon..".toc") do
         file=file:gsub("\r","")
-        if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,c) end
+        if file:match("%.lua$") then assert(loadfile(root.."/"..file))(addon,c) end
     end
     c.language="en"
     c.Loot.init()
@@ -800,5 +801,76 @@ do -- Raid leaders: officers grant from the whole roster, others cannot.
     forge(a.name,names.raid3)
     print("Raid leaders: officer grant and removal, offline member without the addon, late install, refused grants OK")
     GetGuildRosterInfo,GetNumGuildMembers,GetGuildRosterShowOffline,SetGuildRosterShowOffline=unpack(saved,1,4)
+end
+do -- Quest head pairs against a real 1.0.0 client, taken from git by run.py.
+    local head,pendant,signet=18422,18404,18403
+    a.guild.scan() b.guild.scan()
+    local myName=names.player
+    names.player=names.raid3
+    local c=client(names.raid3,OLD_ADDON)
+    names.player=myName
+    assert(not c.questRewards and not c.index[pendant],"this must be the released code")
+    local all=clients
+    clients={a,b,c}
+    advance(30)
+    active=c c.guild.scan() assert(c.guild.sync()) tick(20)
+    local function wishes(client,name) local r=client.guild.db.WISHLIST[name] return r and r.wishlist or {} end
+
+    -- New to old: the pair is accepted, stored and drawn.
+    active=a a.me.wishlist={} a.changed() tick(12)
+    assert(a.assignPair(head,pendant,2)) tick(12)
+    local got=wishes(c,a.name)
+    assert(got[pendant] and got[pendant].slot=="NECK" and got[pendant].p==2 and got[pendant].link==head)
+    assert(got[head] and got[head].slot=="OTHER" and got[head].link==pendant and c.db[a.name].wishlist[pendant])
+    active=c
+    if not c.mainVisible() then c.toggle() end
+    c.showCharacter(a.name) advance(1)
+    c.showLoot("Selected item",{head},head) advance(1)
+    assert(c.candidates(head,true)[1].name==a.name)
+    local csv,count=c.wishlistCSV(a.name,got)
+    assert(count==2 and csv:find(",18404,",1,true))
+    c.showLoot("Selected item",{pendant},pendant) advance(1)
+    RaidManagerForeverWindow:Hide()
+
+    -- Later changes travel as revisions the old client can patch and drop.
+    active=a assert(a.assignPair(head,signet,1)) tick(12)
+    got=wishes(c,a.name)
+    assert(got[signet] and got[signet].link==head and not got[pendant] and got[head].link==signet and got[head].p==1)
+
+    -- The old client passes the unknown field on to a third player.
+    b.guild.db.WISHLIST[a.name],b.db[a.name]=nil,nil
+    clients={b,c}
+    advance(30)
+    active=b assert(b.guild.sync()) tick(20)
+    assert(wishes(b,a.name)[signet] and wishes(b,a.name)[signet].link==head)
+    assert(b.candidates(head,true)[1].reward==signet)
+    clients={a,b,c}
+
+    -- Chat: the format and the catalog are unchanged, so rewards stay behind.
+    local compact=a.pack(a.me,true)
+    compact="!FWL~v4~"..compact:sub(1,9)..compact:sub(86)
+    assert(b.importCompact(compact,a.name))
+    assert(b.db[a.name].wishlist[signet] and b.db[a.name].wishlist[head].link==signet,"same version keeps the pair")
+    assert(c.importCompact(compact,a.name))
+    assert(c.db[a.name].wishlist[head].p==1 and not c.db[a.name].wishlist[signet])
+    c.db[a.name]=nil
+    c.startComms()
+    local _,link=filter(nil,"CHAT_MSG_RAID","!FWL:"..a.pack(a.me,true),a.name)
+    assert(link and link:find("Updated Wishlist",1,true) and c.db[a.name].wishlist[head])
+
+    active=a assert(a.assign(head,"OTHER",nil)) tick(12)
+    got=wishes(c,a.name)
+    assert(not got[head] and not got[signet])
+
+    -- Old to new: a head without a reward, in the guild and in chat.
+    active=c assert(c.assign(head,"OTHER",3)) tick(12)
+    assert(wishes(a,c.name)[head].p==3 and not wishes(a,c.name)[head].link)
+    local row=a.candidates(head,true)[1]
+    assert(row.name==c.name and row.p==3 and not row.reward)
+    b.db[c.name]=nil
+    local old=c.pack(c.me,true)
+    assert(b.importCompact("!FWL~v4~"..old:sub(1,9)..old:sub(86),c.name) and b.db[c.name].wishlist[head])
+    clients=all
+    print("Quest head compatibility: 1.0.0 receives, patches, relays and draws pairs; its heads arrive unchanged OK")
 end
 print("Live Hub: two peers, access, queued changes, failover codes, RSVP, loot, partial bank, professions, pull sync, themes and guild isolation OK")

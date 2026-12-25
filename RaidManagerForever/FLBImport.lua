@@ -193,6 +193,8 @@ local function raidTag(name)
 end
 
 local function sourceTag(id,only)
+    -- Importing a reward brings its quest head along.
+    if F.questReward[id] then return "OL / Head of Onyxia" end
     for _,raid in ipairs(F.raids) do
         if not only or raid==only then
             for _,boss in ipairs(raid.bosses) do
@@ -206,19 +208,27 @@ local function sourceTag(id,only)
 end
 
 local function poolIDs(raid)
-    if not raid then return F.catalog end
-    local ids,seen={},{}
-    for _,boss in ipairs(raid.bosses) do
-        for _,id in ipairs(boss.items) do
-            if not seen[id] then seen[id]=true ids[#ids+1]=id end
+    local ids,seen,quest={},{},not raid
+    if raid then
+        for _,boss in ipairs(raid.bosses) do
+            for _,id in ipairs(boss.items) do
+                if not seen[id] then seen[id]=true ids[#ids+1]=id end
+                quest=quest or F.questHead[id]~=nil
+            end
         end
+    else
+        for i,id in ipairs(F.catalog) do ids[i]=id end
+    end
+    -- The head's rewards count as loot of the raid that drops the head.
+    if quest and F.head() then
+        for _,id in ipairs(F.questRewards) do ids[#ids+1]=id end
     end
     return ids
 end
 
 -- A set piece saved in an FLB list stands for the token that drops in the raid.
 local function catalogID(id)
-    if F.index[id] then return id end
+    if F.wishable(id) then return id end
     local class=playerClass()
     for _,variant in ipairs(class or {}) do
         for i,piece in ipairs(variant) do
@@ -257,9 +267,33 @@ end
 -- Planning ------------------------------------------------------------------
 local function copy(list)
     local out={}
-    for id,w in pairs(list) do out[id]={slot=w.slot,p=w.p} end
+    for id,w in pairs(list) do out[id]={slot=w.slot,p=w.p,link=w.link} end
     return out
 end
+
+-- A reward is wished together with the head: one reward per character, the
+-- same level for both, and never half of the pair.
+local function fits(list,id,slot,p)
+    if #F.conflicts(list,id,slot,p)>0 then return false end
+    if not F.questReward[id] then return true end
+    local head=F.head()
+    if not head or F.hasReward(list) then return false end
+    local wish=list[head]
+    if wish then return wish.p==p end
+    return #F.conflicts(list,head,"OTHER",p)==0
+end
+flb.fits=fits
+
+-- Writes the wish and, for a reward, the head beside it.
+local function put(list,id,slot,p)
+    list[id]={slot=slot,p=p}
+    if not F.questReward[id] then return end
+    local head=F.head()
+    list[id].link=head
+    list[head]={slot=list[head] and list[head].slot or "OTHER",p=p,link=id}
+    return head
+end
+flb.put=put
 
 -- Hands an item may take with this setup.
 local function hands(id,kind,setup)
@@ -327,7 +361,20 @@ local function scorePools(options,pending,waiting)
             end
         end
     end
-    for _,pool in pairs(pools) do table.sort(pool,better) end
+    -- The quest pays out once: only the best reward competes for a place.
+    local best
+    for _,pool in pairs(pools) do
+        for _,c in ipairs(pool) do
+            if F.questReward[c.id] and not (options.skip and options.skip[c.id])
+                and (not best or c.gain>best.gain or c.gain==best.gain and better(c,best)) then best=c end
+        end
+    end
+    for _,pool in pairs(pools) do
+        for i=#pool,1,-1 do
+            if F.questReward[pool[i].id] and pool[i]~=best then table.remove(pool,i) end
+        end
+        table.sort(pool,better)
+    end
     return pools,top,tokens
 end
 
@@ -347,8 +394,8 @@ end
 
 local function placeRow(rows,sim,used,c,p)
     used[c.id]=true
-    sim[c.id]={slot=c.slot,p=p}
-    rows[#rows+1]={id=c.id,query=c.query,score=c.score,gain=c.gain,slot=c.slot,group=c.group,p=p}
+    local head=put(sim,c.id,c.slot,p)
+    rows[#rows+1]={id=c.id,query=c.query,score=c.score,gain=c.gain,slot=c.slot,group=c.group,p=p,head=head}
 end
 
 -- The public API gives no Best in slot set and no set bonus values, so the
@@ -376,7 +423,7 @@ local function allocateScore(pools,top,base,options,overrides,picks)
         for _,pool in ipairs({pools[o.group] or {},picks}) do
             for _,c in ipairs(pool) do
                 if c.id==id and c.group==o.group and not used[id] and not sim[id]
-                    and #F.conflicts(sim,id,c.slot,o.p)==0 then
+                    and fits(sim,id,c.slot,o.p) then
                     placeRow(rows,sim,used,c,o.p)
                 end
             end
@@ -392,7 +439,7 @@ local function allocateScore(pools,top,base,options,overrides,picks)
             for _,c in ipairs(pools[group] or {}) do
                 if not used[c.id] and not sim[c.id]
                     and (p==1 or c.score>=top[group]*CUTOFF)
-                    and #F.conflicts(sim,c.id,c.slot,p)==0 then
+                    and fits(sim,c.id,c.slot,p) then
                     placeRow(rows,sim,used,c,p)
                 end
             end
@@ -403,8 +450,14 @@ end
 
 -- The player's own list keeps its order and has no quality cutoff.
 local function listEntries(ids,options,pending)
-    local entries={}
+    local entries,paired={},false
+    for _,id in ipairs(ids) do paired=paired or F.questReward[id] end
+    local wanted={}
     for _,id in ipairs(ids) do
+        -- A listed reward brings the head itself.
+        if not (paired and F.questHead[id]) then wanted[#wanted+1]=id end
+    end
+    for _,id in ipairs(wanted) do
         local kind=F.kind(id)
         local slots={F.slot(id)}
         if kind=="ONE" and options.setup=="dualwield" then slots[2]="WEAPON_OFF" end
@@ -418,7 +471,7 @@ end
 local function allocateList(entries,base,options,overrides)
     local sim,used,rows=copy(base),{},{}
     local function try(c,slot,p)
-        if used[c.id] or sim[c.id] or #F.conflicts(sim,c.id,slot,p)>0 then return end
+        if used[c.id] or sim[c.id] or not fits(sim,c.id,slot,p) then return end
         placeRow(rows,sim,used,{id=c.id,query=c.query,score=c.score,gain=c.gain,slot=slot,
             group=c.group},p)
         rows[#rows].order=c.order
@@ -516,11 +569,25 @@ function flb.cycle(rows,row,mode,overrides)
     for _,r in ipairs(rows) do
         if not r.status then sim[r.id]={slot=r.slot,p=r.p} byID[r.id]=r end
     end
+    for _,r in ipairs(rows) do
+        if not r.status and r.head then sim[r.head]={slot="OTHER",p=r.p} end
+    end
+    -- The head of a reward row moves with it; a head already wished stays put.
+    local function headFits(trial,r,p)
+        if not r.head then return true end
+        local fixed=mode~="replace" and F.me.wishlist[r.head]
+        if fixed then return p==fixed.p end
+        trial[r.head]=nil
+        if #F.conflicts(trial,r.head,"OTHER",p)>0 then return false end
+        trial[r.head]={slot="OTHER",p=p}
+        return true
+    end
     local old=row.p
     for step=1,2 do
         local p=(old-1+step)%3+1
         local trial=copy(sim)
         trial[row.id]=nil
+        if row.head then trial[row.head]=nil end
         local moved,possible={},true
         while possible do
             local conflicts=F.conflicts(trial,row.id,row.slot,p)
@@ -535,8 +602,9 @@ function flb.cycle(rows,row,mode,overrides)
         end
         if possible then
             trial[row.id]={slot=row.slot,p=p}
-            for _,r in ipairs(moved) do
-                if #F.conflicts(trial,r.id,r.slot,old)>0 then possible=false break end
+            possible=headFits(trial,row,p)
+            for _,r in ipairs(possible and moved or {}) do
+                if #F.conflicts(trial,r.id,r.slot,old)>0 or not headFits(trial,r,old) then possible=false break end
                 trial[r.id]={slot=r.slot,p=old}
             end
         end
@@ -558,7 +626,10 @@ end
 function flb.removed(rows,unchecked)
     local keep,count={},0
     for _,row in ipairs(rows) do
-        if not row.status and not unchecked[row.id] then keep[row.id]=true end
+        if not row.status and not unchecked[row.id] then
+            keep[row.id]=true
+            if row.head then keep[row.head]=true end
+        end
     end
     for id in pairs(F.me.wishlist) do
         if not keep[id] then count=count+1 end
@@ -583,10 +654,13 @@ function flb.apply(rows,mode,unchecked)
     end
     local count=0
     for _,row in ipairs(chosen) do
-        if not list[row.id] and F.index[row.id] and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
-            and #F.conflicts(list,row.id,row.slot,row.p)==0 then
-            list[row.id]={slot=row.slot,p=row.p}
-            written[row.id]={slot=row.slot,p=row.p}
+        if not list[row.id] and F.wishable(row.id) and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
+            and fits(list,row.id,row.slot,row.p) then
+            local had=list[F.head() or 0]
+            local head=put(list,row.id,row.slot,row.p)
+            written[row.id]={slot=row.slot,p=row.p,link=head}
+            -- A head the player wished by hand stays theirs.
+            if head and not had then written[head]={slot="OTHER",p=row.p,link=row.id} end
             count=count+1
         end
     end

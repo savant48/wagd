@@ -110,9 +110,15 @@ local function tooltip(b)
     if b.id and b.id > 0 then
         GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
         GameTooltip:SetItemByID(b.id)
+        -- b.wishes is the list of the player this widget describes, if not mine.
+        local other=F.partner(b.wishes or F.me and F.me.wishlist,b.id)
+        if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.flb.name(other)),1,.84,.45) end
         GameTooltip:Show()
     end
 end
+-- A pair for a tooltip that is not read from anyone's current wishlist.
+local function pairList(head,reward) return {[head]={link=reward},[reward]={link=head}} end
+local pairText={owned="Reward owned",head="Head received"}
 -- IsMouseOver is pure geometry: it is also true on hidden pages and under dialogs.
 -- Only OnEnter tells that the mouse is really on a widget, so redraws rely on it.
 local function tipTarget(b)
@@ -156,6 +162,7 @@ local function icon(parent,x,y,size,action)
 end
 local function setIcon(b,id)
     b.id = id
+    b.wishes = nil
     if id and id > 0 then
         local _, texture = item(id)
         b.tex:SetTexture(texture)
@@ -240,7 +247,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
 end
 
 F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
-    item=item,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority}
+    item=item,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
 
 local function buildEditor()
     dialog = panel(win,0,0,F.hub.w,F.hub.h)
@@ -257,6 +264,8 @@ local function buildEditor()
     local note = text(box,72,39,380,20,"","GameFontHighlightSmall")
     local tiers, choices = {}, {}
     local id, slot, replaceP
+    -- Quest head: the chosen priority and reward, what blocks them, what may go.
+    local pickP, picked, blocked, replaced
     local hand = button(box,18,71,438,27,"",function()
         slot = slot == "WEAPON_MAIN" and "WEAPON_OFF" or "WEAPON_MAIN"
         replaceP = nil
@@ -267,17 +276,42 @@ local function buildEditor()
         local ok = F.assign(id,slot,p,replace)
         if ok then close() else replaceP = p dialog.redraw() end
     end
+    local function tryPair(reward)
+        picked=reward
+        local ok,conflicts,full = F.assignPair(id,reward,pickP,replaced)
+        if ok then return close() end
+        blocked=conflicts and {ids=conflicts,item=full}
+        dialog.redraw()
+    end
     for p=1,3 do
         local level = p
-        tiers[p] = button(box,18+(p-1)*148,108,142,36,"",function() choose(level) end)
+        tiers[p] = button(box,18+(p-1)*148,108,142,36,"",function()
+            if not F.questHead[id] then return choose(level) end
+            pickP,blocked,replaced = level,nil,{}
+            dialog.redraw()
+        end)
     end
     local prompt = text(box,18,150,438,24,"","GameFontHighlightSmall")
     for i=1,6 do
         local b = button(box,18+((i-1)%2)*222,176+math.floor((i-1)/2)*32,216,29,"",function(self)
-            if replaceP then choose(replaceP,self.id) end
+            if blocked then
+                replaced[self.id]=true
+                tryPair(picked)
+            elseif replaceP then choose(replaceP,self.id) end
         end)
         tipTarget(b)
         choices[i] = b
+    end
+    local rewards = {}
+    for i,reward in ipairs(F.questRewards) do
+        local b = button(box,18,176+(i-1)*38,438,36,"",function() tryPair(reward) end)
+        b.pic = place(b:CreateTexture(nil,"ARTWORK"),4,3,M.iconMd,M.iconMd)
+        b.pic:SetTexCoord(.07,.93,.07,.93)
+        b.title = text(b,40,1,292,18)
+        b.stats = text(b,40,18,392,17,"","GameFontHighlightSmall")
+        b.where = text(b,332,1,100,18,"","GameFontHighlightSmall","RIGHT")
+        tipTarget(b)
+        rewards[i] = b
     end
     button(box,18,292,124,32,"Clear",function() choose(nil) end)
     button(box,152,292,158,32,"View demand",function()
@@ -288,35 +322,83 @@ local function buildEditor()
     function dialog.redraw()
         local list = F.me.wishlist
         local w = list[id]
+        local head = F.questHead[id] ~= nil
+        local offered = not F.hiddenItem(id)
+        local reward = head and F.partner(list,id) or nil
         setIcon(pic,id)
         title:SetText((item(id)))
-        note:SetText(F.labels[slot]..(F.kind(id) == "TWO" and "  /  "..T("Both hands") or "")..
-            (w and "    "..T("Current").."  "..priority(w.p).."  "..F.labels[w.slot] or ""))
+        local about = F.labels[slot]..(F.kind(id) == "TWO" and "  /  "..T("Both hands") or "")..
+            (w and "    "..T("Current").."  "..priority(w.p).."  "..F.labels[w.slot] or "")
+        if head then
+            local state = F.pairState(F,F.name,id,reward)
+            about = about.."    "..(reward and F.flb.name(reward) or T("Reward not chosen"))
+                ..(state and "  /  "..T(pairText[state]) or "")
+        end
+        note:SetText(about)
         hand:SetShown(F.kind(id) == "ONE")
         hand.label:SetText(F.labels[slot].."    /    "..T("Switch hand"))
         for p=1,3 do
             local used = #F.occupants(list,slot,p)
+            tiers[p]:SetShown(offered)
             tiers[p].label:SetText(priority(p).."     "..used.."/"..F.capacity(slot,p))
-            active(tiers[p],p == replaceP or (not replaceP and w and w.p == p))
+            local marked = replaceP or pickP
+            active(tiers[p],p == marked or (not marked and w and w.p == p))
         end
-        local ids = replaceP and F.conflicts(list,id,slot,replaceP) or {}
-        if replaceP then
+        local picking = head and pickP ~= nil and not blocked
+        for i,b in ipairs(rewards) do
+            b:SetShown(picking)
+            if picking then
+                local rewardID = F.questRewards[i]
+                local link,texture = item(rewardID)
+                local data,rewardSlot = F.englishItems[rewardID],F.slot(rewardID)
+                b.id = rewardID
+                b.pic:SetTexture(texture)
+                b.title:SetText(link)
+                b.stats:SetText(color(data and data[3] or "","52dbaa"))
+                b.where:SetText(color(F.labels[rewardSlot].."  "..#F.occupants(list,rewardSlot,pickP,list[rewardID] and rewardID)
+                    .."/"..F.capacity(rewardSlot,pickP),muted))
+                active(b,rewardID == (reward or picked))
+            end
+        end
+        local ids = {}
+        if head and blocked then
+            for _,other in ipairs(blocked.ids) do
+                if list[other] then ids[#ids+1] = other end
+            end
+            prompt:SetText(color(T("%s is full. Click an item to replace it."):format(F.labels[F.slot(blocked.item)]),gold))
+        elseif picking then
+            prompt:SetText(color(T("Choose the reward you want for the head."),gold))
+        elseif replaceP then
+            ids = F.conflicts(list,id,slot,replaceP)
+            local linked
+            for _,other in ipairs(ids) do linked = linked or F.partner(list,other) end
             prompt:SetText(color(#ids==2 and replaceP==1 and F.kind(id)=="TWO" and
-                T("Both items will be removed. Click either to confirm.") or T("Click an item below to replace it."),gold))
+                T("Both items will be removed. Click either to confirm.")
+                or T(linked and "Click an item to replace it. Its linked item goes too."
+                    or "Click an item below to replace it."),gold))
         else
-            prompt:SetText(color(T("Select a priority to add or move this item."),muted))
+            prompt:SetText(color(offered and T("Select a priority to add or move this item.")
+                or T("The other faction's head. Use Clear to remove it."),muted))
             for p=1,3 do
                 for _,other in ipairs(F.occupants(list,slot,p)) do ids[#ids+1] = other end
             end
         end
         for i,b in ipairs(choices) do
-            b.id = ids[i]
+            b.id = not picking and ids[i] or nil
             b:SetShown(b.id ~= nil)
             if b.id then b.label:SetText(priority(list[b.id].p).."   "..item(b.id)) end
         end
     end
     edit = function(itemID)
-        id, replaceP = itemID, nil
+        local list = F.me.wishlist
+        local reward
+        -- A reward is edited through its head: the two are one choice.
+        if F.questReward[itemID] then
+            local head = F.partner(list,itemID) or F.head()
+            if head then reward,itemID = itemID,head end
+        end
+        id, replaceP, pickP, blocked, replaced = itemID, nil, nil, nil, {}
+        picked = reward
         slot = F.me.wishlist[id] and F.me.wishlist[id].slot or F.slot(id)
         dialog:SetSize(F.hub.w,F.hub.h)
         dialog.redraw()
@@ -375,6 +457,13 @@ local function itemQuery(raw)
     return lower(raw:match("|Hitem:(%d+)") or raw:match("^%s*(.-)%s*$"))
 end
 local function searchItems(ids,query)
+    if F.head() then
+        local shown={}
+        for _,id in ipairs(ids) do
+            if not F.hiddenItem(id) then shown[#shown+1]=id end
+        end
+        ids=shown
+    end
     if query=="" then return ids,false end
     if not query:match("^%d+$") and nextItem==1 then indexNames() end
     local results,pending={},false
@@ -490,6 +579,12 @@ local function buildBrowser(page)
         row.title:SetText(link)
         local stats=info and info[3] or ""
         row.source:SetText(query~="" and color(table.concat(sources[id].labels,"; "),muted) or color(stats~="" and stats or "#"..id,"52dbaa"))
+        row.wishes=nil
+        local reward=F.questHead[id] and F.partner(F.me.wishlist,id)
+        if reward then
+            local state=F.pairState(F,F.name,id,reward)
+            row.source:SetText(color(F.flb.name(reward)..(state and "   /   "..T(pairText[state]) or ""),gold))
+        end
         local slot = F.labels[wish and wish.slot or F.slot(id)]
         if F.kind(id)=="TWO" then slot="Two-hand" end
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
@@ -541,6 +636,7 @@ function F.wishlistCSV(name,wishlist)
         local source=sources[id]
         local raids=source and table.concat(source.raids,"; ") or ""
         local bosses=source and table.concat(source.bosses,"; ") or ""
+        if F.questReward[id] then raids,bosses="Onyxia's Lair","Head of Onyxia quest" end
         rows[#rows+1]=table.concat({csvField(name),"P"..w.p,csvField(F.labels[w.slot] or w.slot),
             id,csvField(title),csvField(raids),csvField(bosses)},",")
     end
@@ -734,6 +830,7 @@ local function buildCharacter(page)
             for i,b in ipairs(card.gear) do
                 local index=F.slots[slot][i]
                 setIcon(b,record.equip[index])
+                b.wishes=record.wishlist
                 if not test and viewed==F.name and GetInventoryItemTexture then
                     local tex=GetInventoryItemTexture("player",index)
                     if not tex and GetInventorySlotInfo then tex=select(2,GetInventorySlotInfo(inventorySlots[index].."Slot")) end
@@ -746,6 +843,7 @@ local function buildCharacter(page)
                 card.empty[p]:SetShown(#ids==0)
                 for i,b in ipairs(card.wishes[p]) do
                     setIcon(b,ids[i])
+                    b.wishes=record.wishlist
                     b:SetShown(ids[i]~=nil)
                 end
             end
@@ -870,11 +968,11 @@ local function buildLoot(page)
         active(row,id == focus)
     end)
     local function header(x,w,label)
-        text(page,x,53,w,24,color(label,muted),"GameFontHighlightSmall")
+        return text(page,x,53,w,24,color(label,muted),"GameFontHighlightSmall")
     end
     header(316,190,"PLAYER")
     header(514,70,"PRIORITY")
-    header(600,130,"EQUIPPED")
+    local equippedHeader=header(600,130,"EQUIPPED")
     header(746,214,"LAST SYNC   /   STATUS")
     local empty = text(page,305,172,677,42,"","GameFontHighlight","CENTER")
     empty:SetWordWrap(true)
@@ -883,6 +981,8 @@ local function buildLoot(page)
         row.p = text(row,220,0,68,h)
         row.gear = {icon(row,296,7,M.iconSm),icon(row,334,7,M.iconSm)}
         row.stamp = text(row,442,0,231,h,"","GameFontHighlightSmall")
+        row.reward = icon(row,296,7,M.iconSm)
+        row.rewardName = pin(text(row,322,0,116,h,"","GameFontHighlightSmall"),296)
         row:SetScript("OnClick",function(self) F.showCharacter(self.entry.name) end)
     end,function(row,entry)
         local c = entry.class and RAID_CLASS_COLORS[entry.class]
@@ -893,11 +993,20 @@ local function buildLoot(page)
         if F.kind(focus) == "TWO" then slots = {16,17} end
         for j,b in ipairs(row.gear) do
             b:SetShown(slots[j] ~= nil)
-            if slots[j] then setIcon(b,entry.equip[slots[j]]) end
+            if slots[j] then setIcon(b,entry.equip[slots[j]]) b.wishes={} end
         end
+        local reward=entry.reward
+        row.reward:SetShown(reward~=nil)
+        if reward then
+            setIcon(row.reward,reward)
+            row.reward.wishes=pairList(focus,reward)
+        end
+        row.rewardName:SetText(reward and F.flb.name(reward)
+            or F.questHead[focus] and color(T("Reward not chosen"),muted) or "")
         local stamp = date("%d %b  %H:%M",entry.updatedAt)
         if entry.live then stamp = stamp..color("   "..T("Live"),"77e2cf") end
-        if entry.acquired then stamp = stamp..color("   "..T("Acquired"),gold) end
+        if entry.pair then stamp = stamp..color("   "..T(pairText[entry.pair]),gold)
+        elseif entry.acquired then stamp = stamp..color("   "..T("Acquired"),gold) end
         row.stamp:SetText(stamp)
     end)
     page.render = function()
@@ -926,6 +1035,7 @@ local function buildLoot(page)
         local caption=lootTitle and T(lootTitle) or demandBoss and demandBoss.name
             or demandRaid and demandRaid.name or T("All raids")
         title:SetText(caption)
+        F.caption(equippedHeader,color(focus and F.questHead[focus] and "REWARD" or "EQUIPPED",muted))
         scope.label:SetText(all and T("All cached players") or T(IsInRaid() and "Current raid" or "Current group"))
         inspect.label:SetText(test and (test.empty and T("Show wishes") or T("Empty list")) or T("Inspect nearby"))
         local rows = focus and not (test and test.empty) and F.candidates(focus,all,test) or {}
@@ -1295,6 +1405,12 @@ function F.hideForLoot()
 end
 
 function F.showLoot(title,ids,id,sourceRaid,sourceBoss)
+    -- Rewards never drop: demand for one is demand for the head.
+    local wanted=id or ids[1]
+    if F.questReward[wanted] then
+        local head=F.partner(F.me.wishlist,wanted) or F.head()
+        if head then ids,id={head},head end
+    end
     lootTitle,drops,focus=title,ids,id or ids[1]
     demandRaid,demandBoss,demandText=sourceRaid,sourceBoss,""
     selectTab(3)

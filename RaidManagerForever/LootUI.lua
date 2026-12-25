@@ -219,6 +219,7 @@ local function buildTableBody(win,state)
         row.class=text(row,243,0,125,h,"","GameFontHighlightSmall")
         row.answer=text(row,377,0,154,h)
         row.wish=text(row,544,0,80,h)
+        row.reward=u.icon(row,578,1,h-2)
         row.gear={u.icon(row,633,1,h-2),u.icon(row,670,1,h-2)}
         row.letter=noteButton(row,755,1)
         row.roll=text(row,840,0,77,h)
@@ -237,7 +238,19 @@ local function buildTableBody(win,state)
         for i,v in ipairs(row.gear) do
             local equipped=r.gear and r.gear[i] or 0
             u.setIcon(v,equipped)
+            v.wishes={}
             v:SetShown(i==1 or equipped>0)
+        end
+        local head=state.drop.id
+        local reward
+        if F.questHead[head] then
+            local record=(state==L and F.preview or F).db[r.name]
+            reward=r.reward or record and F.partner(record.wishlist,head)
+        end
+        row.reward:SetShown(reward~=nil)
+        if reward then
+            u.setIcon(row.reward,reward)
+            row.reward.wishes=u.pairList(head,reward)
         end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
         row:EnableMouse(not not (state==L and L.leader(L.boss) and not L.drop.winner))
@@ -473,8 +486,10 @@ local function paintCard(card)
     card.item:SetText((u.item(d.id)))
     local wish=s.db[s.name].wishlist[d.id]
     local changed=L.cleanNote(card.edit:GetText())~=r.note
+    local reward=F.questHead[d.id] and F.partner(s.db[s.name].wishlist,d.id)
     card.wish:SetText(changed and T("Choose an answer to save your note.") or
-        (wish and T("Wishlist").."   /   P"..wish.p or T("Need requires a wishlist priority")))
+        (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.flb.name(reward) or "")
+            or T("Need requires a wishlist priority")))
     local n=0
     for i=1,4 do if L.enabled(d.rules,i) then n=n+1 end end
     local x,w=12,math.floor((voteW-16)/n)-8

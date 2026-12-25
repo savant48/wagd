@@ -30,12 +30,13 @@ local function gear()
     return table.concat(equip,",")
 end
 
+local function wishCopy(w) return {slot=w.slot,p=w.p,link=w.link} end
 local function copy(list)
     local out={}
-    for id,w in pairs(list) do out[id]={slot=w.slot,p=w.p} end
+    for id,w in pairs(list) do out[id]=wishCopy(w) end
     return out
 end
-local function same(a,b) return a~=nil and b~=nil and a.slot==b.slot and a.p==b.p end
+local function same(a,b) return a~=nil and b~=nil and a.slot==b.slot and a.p==b.p and a.link==b.link end
 local function keys(t)
     local out={}
     for id in pairs(t) do out[#out+1]=id end
@@ -44,7 +45,10 @@ local function keys(t)
 end
 local function signature(list)
     local out={}
-    for _,id in ipairs(keys(list)) do out[#out+1]=id..":"..list[id].slot..":"..list[id].p end
+    for _,id in ipairs(keys(list)) do
+        local w=list[id]
+        out[#out+1]=id..":"..w.slot..":"..w.p..(w.link and ":"..tostring(w.link) or "")
+    end
     return table.concat(out," ")
 end
 
@@ -68,7 +72,10 @@ function sync.remember(options,lines,rows,unchecked,written)
     s.options=saved
     -- An item shown and ticked is wanted again; an unticked one stays out.
     for _,row in ipairs(rows) do
-        if not row.status then s.skip[row.id]=unchecked[row.id] or nil end
+        if not row.status then
+            s.skip[row.id]=unchecked[row.id] or nil
+            if row.head and not unchecked[row.id] then s.skip[row.head]=nil end
+        end
     end
     local imported={}
     for id,w in pairs(s.imported) do
@@ -119,33 +126,44 @@ function sync.plan(waiting)
     end
     local base,kept,loading=copy(wishlist),{},false
     for id in pairs(s.imported) do
-        -- An item FLB cannot rate right now stays where it is.
-        if flb.loading(id,options.line) then kept[id],loading=true,true
-        else base[id]=nil end
+        -- An item FLB cannot rate right now stays where it is, with its pair.
+        if flb.loading(id,options.line) then
+            kept[id],loading=true,true
+            local other=F.partner(wishlist,id)
+            if other and s.imported[other] then kept[other]=true end
+        end
     end
-    options.base,options.waiting=base,waiting
+    for id in pairs(s.imported) do
+        if not kept[id] then base[id]=nil end
+    end
+    options.base,options.waiting,options.skip=base,waiting,s.skip
     local plan=flb.plan(options)
     if flb.failures>failures then return end
     local target,ours,rows=copy(base),{},{}
     for id in pairs(kept) do ours[id]=true end
     for _,row in ipairs(plan.rows) do
-        if not row.status and not s.skip[row.id] then rows[#rows+1]=row end
+        if not row.status and not s.skip[row.id] and not (row.head and s.skip[row.head]) then rows[#rows+1]=row end
     end
     table.sort(rows,function(a,b)
         if a.p~=b.p then return a.p<b.p end
         return a.id<b.id
     end)
     for _,row in ipairs(rows) do
-        if not target[row.id] and F.index[row.id] and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
-            and #F.conflicts(target,row.id,row.slot,row.p)==0 then
-            target[row.id],ours[row.id]={slot=row.slot,p=row.p},true
+        if not target[row.id] and F.wishable(row.id) and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
+            and flb.fits(target,row.id,row.slot,row.p) then
+            local had=target[F.head() or 0]
+            local head=flb.put(target,row.id,row.slot,row.p)
+            ours[row.id]=true
+            if head and not had then ours[head]=true end
         end
     end
     local result={target=target,ours=ours,before=signature(wishlist),removed={},moved={},added={},
         pending=plan.pending,loading=loading or next(plan.pending)~=nil,line=line}
     for _,id in ipairs(keys(wishlist)) do
         if not target[id] then result.removed[#result.removed+1]=id
-        elseif not same(wishlist[id],target[id]) then result.moved[#result.moved+1]=id end
+        elseif not same(wishlist[id],target[id])
+            -- A hand-made head that only gains its link is not worth a line.
+            and (ours[id] or wishlist[id].p~=target[id].p) then result.moved[#result.moved+1]=id end
     end
     for _,id in ipairs(keys(target)) do
         if not wishlist[id] then result.added[#result.added+1]=id end
@@ -170,10 +188,10 @@ local function apply()
     local list=F.me.wishlist
     for _,id in ipairs(result.removed) do list[id]=nil end
     local imported={}
-    for id in pairs(result.ours) do
-        local w=result.target[id]
-        list[id]={slot=w.slot,p=w.p}
-        imported[id]={slot=w.slot,p=w.p}
+    for id,w in pairs(result.target) do
+        if result.ours[id] then
+            list[id],imported[id]=wishCopy(w),wishCopy(w)
+        elseif not same(list[id],w) then list[id]=wishCopy(w) end
     end
     s.imported,s.gear,s.declined=imported,result.gear,nil
     sync.hide()
@@ -232,7 +250,7 @@ local function show(result)
     end
     for _,id in ipairs(result.moved) do
         local old,new=F.me.wishlist[id],result.target[id]
-        add(id,"",H.white,new.slot,"P"..old.p.." > P"..new.p)
+        add(id,"",H.white,new.slot,old.p==new.p and "P"..new.p or "P"..old.p.." > P"..new.p)
     end
     local height=math.min(#lines,8)*18
     local total=height+142

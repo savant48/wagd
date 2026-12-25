@@ -52,6 +52,13 @@ for hint, ids in pairs(F.hints) do
 end
 table.sort(F.catalog)
 for i, id in ipairs(F.catalog) do F.index[id] = i end
+-- Quest rewards are wishable but have no catalog position.
+F.questReward, F.questHead = {}, {}
+for _, id in ipairs(F.questRewards) do
+    F.questReward[id] = true
+    F.hint[id] = F.questRewardHints[id]
+end
+for _, id in pairs(F.questHeads) do F.questHead[id] = true end
 
 function F.kind(id)
     local loc = select(4, C_Item.GetItemInfoInstant(id))
@@ -99,10 +106,59 @@ function F.conflicts(list, id, slot, p)
     return full
 end
 
+function F.readable(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+
+-- The head this character's faction can loot; nil while the faction is unknown.
+function F.head()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if F.readable(faction) and faction then return F.questHeads[faction] end
+end
+-- The other faction's head stays in the catalog but is never offered.
+function F.hiddenItem(id)
+    local head = F.head()
+    return F.questHead[id] ~= nil and head ~= nil and id ~= head
+end
+
+function F.wishable(id)
+    return F.questReward[id] or F.index[id] ~= nil and not F.hiddenItem(id)
+end
+
+function F.hasReward(list)
+    for _, id in ipairs(F.questRewards) do
+        if list[id] then return true end
+    end
+    return false
+end
+
+-- A head and its reward are two wishes pointing at each other through the
+-- optional field `link`. A half that lost its partner is an ordinary wish.
+function F.partner(list, id)
+    local w = list and list[id]
+    local other = w and w.link and list[w.link]
+    if other and other.link == id then return w.link end
+end
+
+-- Removing one wish of a pair removes the other.
+function F.unwish(list, id)
+    local other = F.partner(list, id)
+    list[id] = nil
+    if other then list[other] = nil end
+end
+
 function F.assign(id, slot, p, replace)
     local list = F.me.wishlist
+    local partner = F.partner(list, id)
     if p then
-        if not F.index[id] or slot ~= F.slot(id, slot == "WEAPON_OFF")
+        if F.questReward[id] or partner then
+            -- Both halves of a pair move together.
+            local head = F.questReward[id] and partner or id
+            local reward = F.questReward[id] and id or partner
+            if not head then return false end
+            return F.assignPair(head, reward, p, replace and {[replace]=true})
+        end
+        if not F.index[id] or F.hiddenItem(id) or slot ~= F.slot(id, slot == "WEAPON_OFF")
             or (p ~= 1 and p ~= 2 and p ~= 3) then return false end
         local conflicts = F.conflicts(list, id, slot, p)
         if #conflicts > 0 then
@@ -110,25 +166,66 @@ function F.assign(id, slot, p, replace)
             local found=false
             for _,old in ipairs(conflicts) do if old==replace then found=true end end
             if not found then return false,conflicts end
-            list[replace]=nil
+            F.unwish(list,replace)
             -- A full two-hand tier may need one replacement in each column.
             for _,old in ipairs(F.conflicts(list,id,slot,p)) do
                 if list[old] then
-                    list[old]=nil
+                    F.unwish(list,old)
                     if #F.conflicts(list,id,slot,p)==0 then break end
                 end
             end
         end
         list[id] = {slot=slot, p=p}
     else
-        list[id] = nil
+        F.unwish(list, id)
     end
     F.changed()
     return true
 end
 
-function F.readable(value)
-    return not issecretvalue or not issecretvalue(value)
+-- Writes the head and the chosen reward, or nothing. `replaced` holds the wishes
+-- the player agreed to give up. On failure returns the conflicts and which half
+-- ran out of room.
+function F.assignPair(head, reward, p, replaced)
+    if not F.questHead[head] or F.hiddenItem(head) or not F.questReward[reward]
+        or (p ~= 1 and p ~= 2 and p ~= 3) then return false end
+    local list, trial = F.me.wishlist, {}
+    for id, w in pairs(list) do trial[id] = w end
+    -- The quest pays out once: any earlier pair or reward goes.
+    F.unwish(trial, head)
+    for _, id in ipairs(F.questRewards) do F.unwish(trial, id) end
+    local wanted = {{id=reward, slot=F.slot(reward), link=head}, {id=head, slot=F.slot(head), link=reward}}
+    for _, item in ipairs(wanted) do
+        for _, old in ipairs(F.conflicts(trial, item.id, item.slot, p)) do
+            if replaced and replaced[old] then F.unwish(trial, old) end
+        end
+        local conflicts = F.conflicts(trial, item.id, item.slot, p)
+        if #conflicts > 0 then return false, conflicts, item.id end
+        trial[item.id] = {slot=item.slot, p=p, link=item.link}
+    end
+    for id in pairs(list) do if not trial[id] then list[id] = nil end end
+    for id, w in pairs(trial) do list[id] = w end
+    F.changed()
+    return true
+end
+
+-- "owned" once the reward is on the player, "head" once only the head is.
+-- Only worn gear and this session's loot are known about other players.
+function F.pairState(state, name, head, reward)
+    local acquired = state.acquired[name] or {}
+    local record, live = state.db[name], state.inspected[name]
+    if live and GetServerTime() - live.at > 300 then live = nil end
+    local equip = (live and live.equip) or (record and record.equip) or {}
+    local own = state == F and name == F.name
+    local count = own and (C_Item.GetItemCount or GetItemCount)
+    local function has(id)
+        return id and (acquired[id] or count and (count(id, true) or 0) > 0)
+    end
+    for _, worn in pairs(equip) do
+        if reward and worn == reward then return "owned" end
+    end
+    if has(reward) then return "owned" end
+    if has(head) then return "head" end
 end
 
 -- Forever may return a given name and surname separately. Never create a
@@ -325,12 +422,14 @@ function F.candidates(id, all, state)
         local member = state.roster[name]
         local wish = record.wishlist[id]
         if wish and (all or member) then
+            local reward = F.questHead[id] and F.partner(record.wishlist,id) or nil
             local live = state.inspected[name]
             if live and GetServerTime() - live.at > 300 then live = nil end
             rows[#rows+1] = {
                 name=name, p=wish.p, slot=wish.slot, class=member and member.class or record.class,
                 equip=live and live.equip or record.equip, updatedAt=record.updatedAt,
                 live=live and live.at, acquired=state.acquired[name] and state.acquired[name][id],
+                reward=reward, pair=F.questHead[id] and F.pairState(state,name,id,reward) or nil,
             }
         end
     end
@@ -344,7 +443,7 @@ end
 function F.recordLoot(state,name,id)
     if not F.readable(name) or not F.readable(id) or not name or not id then return end
     if state==F then F.Loot.received(name,id) end
-    if not F.index[id] and not tierByID[id] then return end
+    if not F.index[id] and not tierByID[id] and not F.questReward[id] then return end
     local class = F.tierClasses[(state.roster[name] or state.db[name] or {}).class]
     local info = class and class.lookup[id]
     if info and (state ~= F or name ~= F.name) then
