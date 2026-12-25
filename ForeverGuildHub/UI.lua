@@ -59,6 +59,12 @@ local function tint(line,hex)
     line.tint=hex
     line:SetTextColor(rgb(F.ThemeManager.text(hex)))
 end
+-- Window resizing scales x positions. A pinned frame instead keeps its design offset from
+-- "anchor" (text beside an icon), while its right edge still stretches with the row.
+local function pin(frame,anchor)
+    frame.raidAnchor=anchor or 0
+    return frame
+end
 local function text(parent,x,y,w,h,label,fontName,align)
     local line = place(parent:CreateFontString(nil,"OVERLAY",fontName or "GameFontHighlight"),x,y,w,h)
     line:SetJustifyH(align or "LEFT")
@@ -186,15 +192,26 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
     end
     area:EnableMouseWheel(true)
     area:SetScript("OnMouseWheel",function(_,delta) move(-delta*3) end)
-    for i=1,count do
+    local function addRow(i)
         local row = button(area,0,(i-1)*step,w,step-2,"")
         rows[i] = row
         setup(row,w,step-2)
     end
+    for i=1,count do addRow(i) end
     local prev=button(area,0,h-26,30,M.btnH,"<",function() move(-visible) end)
     local nextPage=button(area,w-30,h-26,30,M.btnH,">",function() move(visible) end)
     if raidLists then
-        raidLists[#raidLists+1]=function(ratio,delta)
+        local geometry,entry=placements,{}
+        raidLists[#raidLists+1]=entry
+        -- Runs before frames are placed, so new rows are stretched like the first ones.
+        function entry.grow(delta)
+            if fixedHeight then return end
+            local previous=placements
+            placements=geometry
+            for i=#rows+1,math.floor((h+delta-28)/step) do addRow(i) end
+            placements=previous
+        end
+        function entry.layout(ratio,delta)
             local width=w*ratio
             local height=fixedHeight and h or h+delta
             visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
@@ -390,11 +407,11 @@ local function buildBrowser(page)
     local field = panel(page,520,0,258,M.inputH)
     style(field,"input")
     F.hub.symbol(field,9,8,4,16,muted)
-    local search = place(CreateFrame("EditBox",nil,field),30,0,190,M.inputH)
+    local search = pin(place(CreateFrame("EditBox",nil,field),30,0,190,M.inputH))
     search:SetAutoFocus(false)
     font(search,12)
     search:SetMaxLetters(100)
-    local placeholder = text(field,30,0,190,M.inputH,color("Search all raids by name or ID",muted),"GameFontHighlightSmall")
+    local placeholder = pin(text(field,30,0,190,M.inputH,color("Search all raids by name or ID",muted),"GameFontHighlightSmall"))
     local function clear()
         search:SetText("")
         search:ClearFocus()
@@ -451,9 +468,10 @@ local function buildBrowser(page)
     local items = list(page,282,56,690,426,8,function(row,w,h)
         row.pic = place(row:CreateTexture(nil,"ARTWORK"),7,7,M.iconMd,M.iconMd)
         row.pic:SetTexCoord(.07,.93,.07,.93)
-        row.title = text(row,48,2,420,21)
+        pin(row.pic)
+        row.title = pin(text(row,48,2,420,21))
         font(row.title,12,true)
-        row.source = text(row,48,22,540,20,"","GameFontHighlightSmall")
+        row.source = pin(text(row,48,22,540,20,"","GameFontHighlightSmall"))
         row.gain = text(row,597,23,85,19,"","GameFontHighlightSmall","CENTER")
         row.slot = text(row,477,3,111,20,"","GameFontHighlightSmall","RIGHT")
         row.priority=text(row,597,2,85,21,"","GameFontNormal","CENTER")
@@ -791,11 +809,11 @@ local function buildLoot(page)
     local searchField=panel(page,558,0,426,M.inputH)
     style(searchField,"input")
     F.hub.symbol(searchField,9,8,4,16,muted)
-    local search=place(CreateFrame("EditBox",nil,searchField),28,0,360,M.inputH)
+    local search=pin(place(CreateFrame("EditBox",nil,searchField),28,0,360,M.inputH))
     search:SetAutoFocus(false)
     search:SetMaxLetters(100)
     font(search,M.fontMd)
-    local placeholder=text(searchField,28,0,360,M.inputH,"Search item name or ID","GameFontHighlightSmall")
+    local placeholder=pin(text(searchField,28,0,360,M.inputH,"Search item name or ID","GameFontHighlightSmall"))
     local function clearSearch()
         search:SetText("")
         search:ClearFocus()
@@ -829,9 +847,9 @@ local function buildLoot(page)
         if UnitIsGroupLeader("player") then F.queueInspect() else F.say("Only the group leader can refresh nearby gear.") end
     end)
     local menu = list(page,0,54,292,434,11,function(row,w,h)
-        row.pic = place(row:CreateTexture(nil,"ARTWORK"),4,3,29,29)
-        row.title = text(row,40,1,w-46,18,"","GameFontHighlightSmall")
-        row.source = text(row,40,18,w-46,h-18,"","GameFontHighlightSmall")
+        row.pic = pin(place(row:CreateTexture(nil,"ARTWORK"),4,3,29,29))
+        row.title = pin(text(row,40,1,w-46,18,"","GameFontHighlightSmall"))
+        row.source = pin(text(row,40,18,w-46,h-18,"","GameFontHighlightSmall"))
         tipTarget(row)
         row:SetScript("OnClick",function(self) focus = self.id render() end)
     end,function(row,id)
@@ -947,8 +965,8 @@ local function buildSets(page)
         local key, index = slot, i
         local x = 196+(i-1)*131
         local b = button(mine,x,34,124,26,"",function() if not test then F.toggleBank(key) end end)
-        b.item=icon(mine,x,6,M.iconSm)
-        b.state = text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER")
+        b.item=pin(icon(mine,x,6,M.iconSm),x)
+        b.state = pin(text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER"),x)
         bank[i] = b
         headers[i] = button(page,358+(i-1)*84,119,81,27,F.labels[slot],function()
             if filterSlot == index then filterSlot = nil else filterSlot = index end
@@ -983,8 +1001,9 @@ local function buildSets(page)
                 if self.token then F.showLoot("Tier 1 token",{self.token},self.token) end
             end)
             cell.tex=place(cell:CreateTexture(nil,"ARTWORK"),3,7,M.iconSm,M.iconSm)
+            pin(cell.tex)
             cell.label:ClearAllPoints()
-            place(cell.label,24,0,55,h-2)
+            pin(place(cell.label,24,0,55,h-2))
             tipTarget(cell)
             row.cells[i] = cell
         end
@@ -1131,7 +1150,7 @@ local function build()
     F.hub.symbol(win.share,10,12,(M.btnH-shareIconSize)/2,shareIconSize,gold)
     tint(win.share.label,gold)
     win.share.label:ClearAllPoints()
-    place(win.share.label,27,0,166,M.btnH)
+    pin(place(win.share.label,27,0,166,M.btnH))
     win.import=button(area,652,0,120,M.btnH,"flb_import_btn",function() F.flb.open() end)
     if win.import.SetMotionScriptsWhileDisabled then win.import:SetMotionScriptsWhileDisabled(true) end
     win.import:SetScript("OnEnter",function(self)
@@ -1162,19 +1181,23 @@ local function build()
         local ratio=w/984
         local delta=h-raidAreaHeight
         local pageHeight=raidPageHeight+delta
+        for _,entry in ipairs(lists) do entry.grow(delta) end
         for _,g in ipairs(geometry) do
             local f=g.frame
             local parent=f:GetParent()
             local childRatio=parent.raidFixedWidth and 1 or ratio
             f.raidFixedWidth=g.w==g.h and g.w<=44 or parent.raidFixedWidth
-            local width=f.raidFixedWidth and g.w or g.w*childRatio
+            local anchor,x=f.raidAnchor,g.x*childRatio
+            if anchor then x=anchor*childRatio+g.x-anchor end
+            local width=f.raidFixedWidth and g.w
+                or anchor and math.max(1,(g.x+g.w)*childRatio-x) or g.w*childRatio
             local y=g.y>=542 and parent==area and g.y+delta or g.y
             local height=parent==area and g.h==raidPageHeight and pageHeight or g.h
             f:ClearAllPoints()
-            place(f,g.x*childRatio,y,width,height)
+            place(f,x,y,width,height)
 
         end
-        for _,layout in ipairs(lists) do layout(ratio,delta) end
+        for _,entry in ipairs(lists) do entry.layout(ratio,delta) end
         for _,page in ipairs(pages) do if page.resize then page.resize(w,pageHeight) end end
         if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
     end

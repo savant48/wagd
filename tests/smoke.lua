@@ -780,6 +780,55 @@ local function testDemand()
 end
 testDemand()
 
+local function testRaidResize()
+    click("Raid Browser")
+    click("Chillhowl")
+    local drops
+    for _,raid in ipairs(F.raids) do
+        for _,boss in ipairs(raid.bosses) do if boss.name=="Chillhowl" then drops=boss.items end end
+    end
+    assert(#drops==11)
+    local function rows()
+        local shown={}
+        for _,w in ipairs(frames) do
+            if w.pic and w.gain and w:visible() then shown[#shown+1]=w end
+        end
+        return shown
+    end
+    local function x(region) return region.relativeTo end
+    F.resizeRaids(984,590)
+    assert(#rows()==8 and visible("1 - 8  /  11"))
+    F.resizeRaids(984,820)
+    assert(#rows()==11 and visible("1 - 11  /  11"))
+    F.resizeRaids(984,500)
+    assert(#rows()<8)
+    F.resizeRaids(984,820)
+    local gaps={}
+    for _,width in ipairs({700,984,1500}) do
+        F.resizeRaids(width,820)
+        local row=rows()[11] -- a row created by resizing stretches like the first ones
+        local first=rows()[1]
+        assert(row.width==first.width and x(row.slot)==x(first.slot) and x(row.priority)==x(first.priority))
+        assert(x(row.title)-x(row.pic)==41 and x(row.source)-x(row.pic)==41)
+        assert(x(first.title)-x(first.pic)==41 and row.pic.width==30)
+        gaps[#gaps+1]=x(row.slot)
+    end
+    assert(gaps[1]<gaps[2] and gaps[2]<gaps[3])
+    click("Set Priority")
+    local cells={}
+    for _,w in ipairs(frames) do
+        if w.cells and w:visible() then cells[#cells+1]=w.cells[1] end
+    end
+    for _,width in ipairs({700,1500}) do
+        F.resizeRaids(width,820)
+        assert(x(cells[1].label)-x(cells[1].tex)==21)
+    end
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+    click("Raid Browser")
+    print("raid lists grow with height and text stays beside icons OK")
+end
+testRaidResize()
+
 local mini=ForeverGuildHubMinimapButton
 assert(mini:visible() and mini.x<0 and mini.y<0)
 mini.scripts.OnEnter(mini)
