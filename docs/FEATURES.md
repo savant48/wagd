@@ -57,7 +57,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Error Logs (N) у Settings, `/fgh errors` | `H.errorRow`, `openList`, `export` → `E.report`; `F.showErrors` | [ErrorUI.lua](../ForeverGuildHub/ErrorUI.lua), [ErrorLog.lua](../ForeverGuildHub/ErrorLog.lua). Без помилок кнопка неактивна. Якщо Хаб не відкривається, `/fgh errors` показує звіт у простому вікні |
 | Віконце «Збір на рейд», Join / Join raid | `paintPopup`, `joinable` → `I.join`, `G.events.PARTY_INVITE_REQUEST` | [Invites.lua](../ForeverGuildHub/Invites.lua). Лише Confirmed, не РЛ і не в його групі. З чужої паті аддон не виходить |
 | Dev, Test views, Exit test | [Core.lua](../ForeverGuildHub/Core.lua) → `F.hasDevModule`, `F.toggleDeveloper` (завантажує модуль). [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) → `F.dev.toggle`, `buildDeveloper`, `F.dev.exit` | Кнопка Dev є лише коли модуль встановлений і ввімкнений. Без нього `/fgh dev` повідомляє, що модуля немає. Лише Test views явно відкриває `F.openTestView` |
-| Kill boss, Random 3, + Copy, Award loot, Undo award | `panel.start`, `panel.redraw` | [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) → `setup`, `selectedItems`, `F.dev.newPreview`, `sampleGear`, `award`. Kill boss викликає `L.simulate`. + Copy додає ще одну копію останнього вибраного предмета (до 4) |
+| Kill boss, Random 3, + Copy, Award loot, Undo award | `panel.start`, `panel.redraw` | [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) → `setup`, `selectedItems`, `F.dev.newPreview`, `sampleGear`, `award`. Kill boss викликає `L.simulate`. + Copy додає ще одну копію останнього вибраного предмета (до 4). Власні картки в тесті беруть копію справжнього вішліста, інші рейдери вигадані |
 | View as, Re-roll / Simulate votes, Start vote (RL), Roll (RL) | кнопки Dev-панелі | `asLeader`, `answerFor`, `F.dev.onPublish` → `L.recordSimVote`. View as перемикає `F.preview.asRaider`; дві кнопки RL видно лише у вигляді рейдера |
 
 ## Окреме вікно Raid Loot
@@ -66,12 +66,12 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 | Дія | UI | Логіка |
 | --- | --- | --- |
-| `/fgh loot`, КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows` |
+| `/fgh loot`, КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, ролом та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
 | Історія події | `L.openEvent`, `buildTableBody`, `paintTable`, `paintEvent` | `L.eventRun` звіряє рейд і КД. Вибір боса та дропа у вікні календаря зберігається окремо від `L.view` |
-| Loot Table, Dismiss, розкладка | `L.offer`, `offerTable`, `arrange`, `L.showSurface` | Спочатку лише РЛ отримує запрошення. Dismiss закриває його. `L.open` створює таблицю на вимогу, `L.inspectActive` підтримує огляд у фоні |
+| Loot Table, Dismiss, розкладка | `L.offer`, `offerTable`, `arrange`, `L.showSurface` | Спочатку лише РЛ отримує запрошення. Dismiss закриває його. `L.open` створює таблицю на вимогу, `L.inspectActive` підтримує огляд у фоні. Вікна луту стоять по центру екрана й зсуваються вправо лише тоді, коли інакше накрили б панель Developer |
 | Вікна предметів, My answer, іконка Drop | `win.dropIcon`, `showCard`, `paintCard`, `L.prompt` | `L.canAnswer`, `L.vote`, `L.unusable`. Для Auto Pass вікно не створюється |
 | Response buttons у Settings, `/fgh lootsettings`, Settings у вікні Raid Loot | `H.builders[7]` → `F.openSettings` | Секцію бачить лише РЛ (`L.canConfigure`): `L.toggleResponse`, `L.enabled` задають кнопки для наступних голосувань. Вікна луту масштабуються за `uiScale` і зменшуються, якщо не вміщаються (`arrange`). Якщо Settings відкрито з вікна луту, закриття головного вікна повертає таблицю |
-| Конверт, поле нотатки, NOTE і підказка | `envelope`, `showEditor`, `card.edit`, `row.letter` | `L.cleanNote`, `L.vote`, `record`, `votePackets`, `L.answerBatch`, `L.receive`. Нотатка належить рядку конкретної копії дропа |
+| Кнопка нотатки (значок повідомлення), поле нотатки, NOTE і підказка | `noteButton`, `showEditor`, `card.edit`, `row.letter` | `L.cleanNote`, `L.vote`, `record`, `votePackets`, `L.answerBatch`, `L.receive`. Нотатка належить рядку конкретної копії дропа |
 | Roll, Give Loot, Confirm give | `win.roll`, `win.give`, `win.rows` | `L.live`, `L.leader`, `L.roll`, `L.candidate`, `L.give`, `L.received` |
 | Start item, Start all, Send answers, Share rolls | `win.start`, `win.startAll`, `sync.send`, `win.shareRoll` | `L.canStart`, `L.start`, `publish`, `L.present`, `L.sendVotes`, `L.sendRoll`, `L.receive`. У Comms.lua шукай `F.lootDraft`, `prepareShare` |
 

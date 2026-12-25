@@ -64,6 +64,7 @@ function L.rows(drop)
     for _,row in pairs(drop.rows) do rows[#rows+1]=row end
     table.sort(rows,function(a,b)
         if a.answer~=b.answer then return (a.answer or 5)<(b.answer or 5) end
+        if a.p~=b.p then return (a.p or 4)<(b.p or 4) end
         if a.roll~=b.roll then return (a.roll or 0)>(b.roll or 0) end
         return a.name<b.name
     end)

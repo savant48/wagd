@@ -71,7 +71,7 @@ function dev.newPreview(boss,items,killed)
             local name = raiders[(j+k-2)%#raiders+1][1]
             local r = state.db[name]
             local tokenSlot = tokens[id]
-            if not tokenSlot or F.tierClasses[r.class].lookup[id] then
+            if name~=state.name and (not tokenSlot or F.tierClasses[r.class].lookup[id]) then
                 for offset=0,2 do
                     local p = (accepted+offset)%3+1
                     if #F.conflicts(r.wishlist,id,slot,p)==0 then
@@ -92,6 +92,9 @@ function dev.newPreview(boss,items,killed)
         r.tier = table.concat(r.codes)
         r.codes = nil
     end
+    -- The tester's own cards use a copy of the real wishlist; the test never writes it back.
+    local mine = state.db[state.name].wishlist
+    for id,w in pairs(F.me.wishlist) do mine[id] = {slot=w.slot,p=w.p} end
     return state
 end
 
@@ -291,8 +294,14 @@ local function buildDeveloper(ui)
         end
         panel.redraw()
     end)
+    -- Roll the item the open loot table shows; without it, the one picked here.
+    local function rollDrop()
+        local L=F.Loot
+        if L.visible() and L.boss and L.boss==currentBoss() and L.drop then return L.drop,L.boss end
+        return currentDrop()
+    end
     local votes=action(12,658,294,"Re-roll / Simulate votes",function()
-        local d,b=currentDrop()
+        local d,b=rollDrop()
         if not d or d.winner then return end
         if not d.started then asLeader(function() F.Loot.start(b,d) end) end
         answerFor(d,d.rules,true)
@@ -308,7 +317,7 @@ local function buildDeveloper(ui)
         panel.redraw()
     end)
     local leaderRoll=action(162,692,144,"Roll (RL)",function()
-        local d,b=currentDrop()
+        local d,b=rollDrop()
         if not d then return end
         asLeader(function() F.Loot.roll(b,d) end)
         if d.rolled then d.roller=raiders[2][1] end

@@ -1183,6 +1183,11 @@ local function testDeveloper()
     assert(ForeverGuildHubLootVote:visible())
     SlashCmdList.FOREVERGUILDHUB("loot")
     assert(visible("Live   /   Read only") and not ForeverGuildHubLootWindow.give:IsShown())
+    -- The roll goes to the drop the loot table shows, not the one picked in the Dev panel.
+    F.Loot.select(F.preview.run,F.Loot.boss,drops[3])
+    click("Roll (RL)")
+    assert(drops[3].rolled and not drops[1].rolled and not drops[twin].rolled)
+    F.Loot.select(F.preview.run,F.Loot.boss,drops[twin])
     click("Roll (RL)")
     assert(drops[twin].rolled and drops[twin].roller~=F.preview.name)
     click("Re-roll / Simulate votes")
@@ -1194,6 +1199,18 @@ local function testDeveloper()
     assert(others>0 and not drops[twin].rows[F.preview.name].answer and F.preview.asRaider)
     click("View as: Raider")
     assert(not F.preview.asRaider and F.Loot.leader(F.Loot.boss))
+    -- As raid leader the table has its own Roll button for the shown drop.
+    SlashCmdList.FOREVERGUILDHUB("loot")
+    F.Loot.select(F.preview.run,F.Loot.boss,drops[2])
+    local table_=ForeverGuildHubLootWindow
+    drops[2].rolled=nil F.Loot.refresh()
+    assert(table_.roll:IsShown() and table_.roll.enabled and not drops[2].rolled)
+    table_.roll.scripts.OnClick(table_.roll,"LeftButton")
+    assert(drops[2].rolled and not drops[1].rolled)
+    assert(table_.close.width==32 and table_.close.height==28)
+    -- The header ends at the same edge as the rows and the bottom bar.
+    assert(table_.close.x+table_.close.width==table_.give.relativeTo+table_.give.width)
+    assert(table_.close.x+table_.close.width==table_.item.relativeTo+table_.item.width)
     click("Exit test")
     assert(not F.preview and not dev:visible())
     print("developer controls, kill, awards, duplicate drops, raider view, isolation, close and live loot handoff OK")
@@ -1395,8 +1412,16 @@ local function testRaidLoot()
     local remote=names.raid2
     me.roll,d.rows[remote].roll,d.rows[names.raid3].roll=10,45,100
     d.rows[names.raid3].answer=2
+    local mineP,theirP=me.p,d.rows[remote].p
+    me.p,d.rows[remote].p=1,1
     local sorted=L.rows(d)
     assert(sorted[1].name==remote and sorted[2]==me and sorted[3].answer==2)
+    -- Priority outranks the roll inside one answer; no wish comes after P3.
+    d.rows[remote].p=2
+    assert(L.rows(d)[1]==me)
+    d.rows[remote].p=nil
+    assert(L.rows(d)[1]==me and L.rows(d)[2].name==remote)
+    me.p,d.rows[remote].p=mineP,theirP
     open=false
     assert(not L.candidate(b,d,remote))
     open=true
@@ -1491,6 +1516,27 @@ local function testRaidLoot()
         if out[1]:sub(1,4)=="L:P:" then published=out[1] end
     end
     assert(published=="L:P:"..third.wire..":3"..F.encode(other,4)..F.encode(1,1))
+    -- A wished item without an equipment slot (Key to the Kingdom) offers Need in a real raid.
+    local key=228166
+    local oldWish=F.me.wishlist[key]
+    F.me.wishlist[key]={slot="OTHER",p=1}
+    ForeverGuildHubLootWindow:Hide()
+    event("BOSS_KILL",104,"Fourth")
+    loot={key}
+    event("LOOT_OPENED")
+    local fourth=L.run.bosses[#L.run.bosses]
+    local wished=fourth.drops[1]
+    assert(wished.id==key and wished.rows[F.name].p==1)
+    L.start(fourth,wished)
+    advance(1)
+    local card
+    for i=1,#fourth.drops+4 do
+        local c=_G["ForeverGuildHubLootVote"..(i==1 and "" or i)]
+        if c and c.drop==wished then card=c end
+    end
+    assert(card and card.actions[1].enabled and card.wish:GetText():find("P1",1,true))
+    assert(L.vote(fourth,wished,1) and wished.rows[F.name].answer==1)
+    F.me.wishlist[key]=oldWish
     print("private detection, selective automatic publishing and silent auto pass OK")
     print("note drafts, UTF-8, tooltips, multi-message votes, editing, clearing and history OK")
     print("leader-only launch, cancel on demotion, stable copy IDs, leader button rules and auto-pass suppression OK")
@@ -1502,10 +1548,24 @@ local function testVoteGrid()
     local L=F.Loot
     SlashCmdList.FOREVERGUILDHUB("dev")
     local boss=F.raids[1].bosses[1]
+    local wished=boss.items[1]
+    local oldWish=F.me.wishlist[wished]
+    local real={slot=F.slot(wished),p=1}
+    F.me.wishlist[wished]=real
+    local packets=#sent
     F.preview=F.dev.newPreview(boss,boss.items,true)
+    local mine=F.preview.db[F.preview.name].wishlist
+    assert(mine[wished].p==1 and mine[wished]~=real)
+    for id in pairs(mine) do assert(F.me.wishlist[id]) end
     L.simulate(F.preview)
     assert(L.start(L.boss))
     assert(#boss.items==11 and not L.visible() and not F.mainVisible())
+    assert(ForeverGuildHubLootVote.drop.id==wished and ForeverGuildHubLootVote.actions[1].enabled)
+    assert(L.vote(L.boss,L.boss.drops[1],1) and F.me.wishlist[wished]==real and #sent==packets)
+    L.refresh()
+    F.preview=F.dev.newPreview(boss,boss.items,true)
+    L.simulate(F.preview)
+    assert(L.start(L.boss))
     local first=ForeverGuildHubLootVote
     first.edit:SetText("Keep this draft")
     SlashCmdList.FOREVERGUILDHUB("")
@@ -1522,7 +1582,12 @@ local function testVoteGrid()
             frames[i]=card
         end
         frames[#frames+1]=L.visible() and ForeverGuildHubLootWindow or ForeverGuildHubLootNotice
-        assert(dock.width*dock.scale+F.developerWidth()<=UIParent:GetWidth())
+        -- Centred; shifted right only when the centre would cover the Developer panel.
+        local dev,screen=F.developerWidth(),UIParent:GetWidth()
+        local centred=(screen-dock.width*dock.scale)/2
+        local shift=dock.x*dock.scale
+        assert(math.abs(shift-math.max(0,dev-centred))<0.01)
+        assert(centred+shift>=dev-0.01 and centred+shift+dock.width*dock.scale<=screen+0.01)
         assert(dock.height*dock.scale<=UIParent:GetHeight())
         for i,f in ipairs(frames) do
             local k=f.scale/dock.scale
@@ -1544,6 +1609,13 @@ local function testVoteGrid()
     checkGrid()
     UIParent.GetWidth=nil
     checkGrid()
+    -- Without the Developer panel the column is always centred.
+    local width=F.developerWidth
+    F.developerWidth=function() return 0 end
+    L.refresh()
+    assert(first:visible() and first.relativeTo.x==0)
+    F.developerWidth=width
+    F.me.wishlist[wished]=oldWish
     F.exitPreview()
     assert(not first:visible() and not F.mainVisible() and not L.visible())
     print("11 independent item windows, no overlaps, retained draft, optional table and detached Dev OK")
@@ -1972,7 +2044,7 @@ local function testGuildHub()
         local board=H.dialog.content
         assert(board:visible() and board.state.view==sample and board.state.boss==sample.bosses[1])
         assert(visible("Отримав Persetron Ironward") and not visible("Видати лут"))
-        click(" v   Chillhowl")
+        click("   Chillhowl")
         click("Khalith the Dreadspinner")
         assert(board.state.boss==sample.bosses[2] and visible("Отримав Lyra Dawnwhisper"))
         board.item.scripts.OnClick(board.item)

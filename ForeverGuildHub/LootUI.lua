@@ -47,14 +47,16 @@ local function arrange()
             best,cols,wide,high,stackW,stackH=scale,n,totalW,totalH,w,h
         end
     end
-    local key=table.concat({wide,high,left,best,zoom},":")
+    local key=table.concat({wide,high,left,best,zoom,UIParent:GetWidth()},":")
     if key~=dock.layout or not dock:IsShown() then
         dock.layout=key
         dock:ClearAllPoints()
         dock:SetSize(wide,high)
         dock:SetScale(best)
         local margin=math.max(10,math.min(110,(height-high*best)/2))
-        dock:SetPoint("BOTTOM",UIParent,"BOTTOM",left/(2*best),margin/best)
+        -- Centred, moved right only as far as needed to clear the Developer panel.
+        local shift=math.max(0,left-(UIParent:GetWidth()-wide*best)/2)
+        dock:SetPoint("BOTTOM",UIParent,"BOTTOM",shift/best,margin/best)
     end
     dock:Show()
     local function place(frame,x,y)
@@ -88,7 +90,8 @@ local function window(name,w,h,noClose)
     f:SetFrameStrata("DIALOG")
     u.style(f,"window")
     u.style(u.panel(f,0,0,w,3),"accentLine")
-    if not noClose then button(f,w-42,9,30,26,"X",function() f:Hide() end) end
+    -- Same size and column as the note button on the cards.
+    if not noClose then f.close=button(f,w-44,9,32,30,"X",function() f:Hide() end) end
     table.insert(UISpecialFrames,name)
     f:Hide()
     return f
@@ -173,21 +176,14 @@ local function choose(which,x,state)
     menu.list:update(entries,true)
     menu:Show()
 end
--- A small envelope drawn with solid pixels stays readable at either UI scale.
-local function envelope(parent,x,y,action)
+-- The note button: the addon's speech-bubble icon, gold and framed once a note exists.
+local function noteButton(parent,x,y,action)
     local b=button(parent,x,y,32,30,"",action)
-    local function rect(left,top,w,h)
-        local t=b:CreateTexture(nil,"ARTWORK")
-        t:SetPoint("TOPLEFT",b,"TOPLEFT",left,-top)
-        t:SetSize(w,h)
-        t:SetColorTexture(.10,.14,.18)
-        return t
+    local function show(note)
+        F.hub.symbol(b,7,7,6,18,note and gold or muted)
+        u.active(b,note~=nil)
     end
-    local paper=rect(6,8,20,14)
-    for i=0,4 do
-        rect(6+i*2,9+i,2,2)
-        rect(24-i*2,9+i,2,2)
-    end
+    show()
     b:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
         GameTooltip:SetText(self.author or T("Raid note"),1,.84,.45)
@@ -197,9 +193,7 @@ local function envelope(parent,x,y,action)
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
     function b:update(author,note)
         self.author,self.value=author,note
-        if note then paper:SetColorTexture(1,.82,.18)
-        else paper:SetColorTexture(.48,.56,.65) end
-        if self:IsMouseOver() then self:GetScript("OnEnter")(self) end
+        show(note)
     end
     return b
 end
@@ -226,7 +220,7 @@ local function buildTableBody(win,state)
         row.answer=text(row,377,0,154,h)
         row.wish=text(row,544,0,80,h)
         row.gear={u.icon(row,633,1,h-2),u.icon(row,670,1,h-2)}
-        row.letter=envelope(row,755,1)
+        row.letter=noteButton(row,755,1)
         row.roll=text(row,840,0,77,h)
         row:SetScript("OnClick",function(self)
             if state~=L or not L.leader(L.boss) or L.drop.winner then return end
@@ -277,9 +271,9 @@ end
 local function paintTable(win,state,live)
     local b,d=state.boss,state.drop
     local history=state~=L
-    win.run.label:SetText((history and "   " or " v   ")..runTitle(state.view))
-    win.boss.label:SetText(" v   "..(b and b.name or T("No boss kills")))
-    win.item.label:SetText(" v   "..dropTitle(d))
+    win.run.label:SetText("   "..runTitle(state.view))
+    win.boss.label:SetText("   "..(b and b.name or T("No boss kills")))
+    win.item.label:SetText("   "..dropTitle(d))
     win.item.id=d and d.id
     u.setIcon(win.dropIcon,win.item.id)
     local rows=d and d.rows and L.rows(d) or {}
@@ -350,12 +344,17 @@ end
 
 local function build()
     win=window("ForeverGuildHubLootWindow",tableW,tableH)
+    -- Header buttons end where the drop field and rows end (x=952), 8px apart.
+    win.close:ClearAllPoints()
+    win.close:SetPoint("TOPLEFT",win,"TOPLEFT",tableW-48,-11)
+    win.close:SetSize(32,28)
+    win.close.label:SetSize(24,28)
     text(win,16,9,225,31,"Raid Loot","GameFontNormalLarge")
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
-    win.finish=button(win,454,11,181,28,"Finish Distribution",function()
+    win.finish=button(win,457,11,181,28,"Finish Distribution",function()
         if L.boss then F.guild.finish(L.boss,true) F.refresh() end
     end)
-    win.reply=button(win,644,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
+    win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()
         F.openSettings(true)
@@ -396,7 +395,7 @@ local function buildCard(index)
     card.icon=u.icon(card,12,40,46)
     card.item=text(card,68,35,324,26)
     card.wish=text(card,68,62,324,24,"","GameFontHighlightSmall")
-    card.letter=envelope(card,404,53,function()
+    card.letter=noteButton(card,404,53,function()
         GameTooltip:Hide()
         showEditor(card,not card.field:IsShown())
     end)
