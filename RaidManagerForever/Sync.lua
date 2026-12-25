@@ -20,7 +20,7 @@ function G.active() return G.live and not F.preview end
 -- Only the domains behind optional tabs can be switched off. An absent setting
 -- means exchange is on. A switched-off domain is left out of hashes and manifests,
 -- which every released version already reads as "nothing to do here".
-local optional={PROFS=true,BANK=true,DEBTS=true}
+local optional={PROFS=true,BANK=true,DEBTS=true,LFG=true}
 function G.shares(d)
     local off=G.settings and G.settings.noSync
     return not (optional[d] and off and off[d])
@@ -385,6 +385,8 @@ function G.setShares(d,on)
     if not optional[d] or G.shares(d)==(on and true or false) then return end
     G.settings.noSync=G.settings.noSync or {}
     G.settings.noSync[d]=not on or nil
+    -- LFG has no saved records to hold back or catch up on.
+    if d=="LFG" then if G.lfg then G.lfg.shares(on) end return end
     if not G.live or not G.db then return end
     local rows={}
     for _,key in ipairs(G.sorted(G.db.dirty)) do
@@ -594,6 +596,8 @@ local function receive(p,n,ch)
         if ch=="WHISPER" and G.invites then G.invites.refused(n,p.e,p.r) end
     elseif c=="LOOT_FINAL" then
         if G.delegate then G.delegate(n,p.run) end
+    elseif c:sub(1,4)=="LFG_" then
+        if G.lfg then G.lfg.receive(p,n,ch) end
     else
         if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS") then return end
         if not G.shares(d) then return end
@@ -720,7 +724,8 @@ function G.receive(msg,ch,sender)
     end
 end
 function G.forward(run) send({c="LOOT_FINAL",run=run}) end
-function G.message(packet,target) send(packet,target) end
+-- A key drops what is still queued under it: only the latest state leaves.
+function G.message(packet,target,key) send(packet,target,nil,nil,key) end
 function G.push(d,k,target) transmit(d,k,target) end
 local function switch(key)
     stop()
@@ -740,6 +745,7 @@ local function switch(key)
     F.db={[F.name]=F.me}
     for n,v in pairs(db.WISHLIST) do if n~=F.name then F.db[n]=v end end
     if H.win then H.close() end
+    if G.lfg then G.lfg.reset() end
     H.draft,H.clubDraft=nil,nil
     if G.reset then G.reset() end
 end
@@ -854,6 +860,7 @@ function G.scan()
     if not mine or mine.updatedAt~=F.me.updatedAt then G.profile() end
     if G.entered and not G.started then
         G.started=true
+        if G.lfg then G.lfg.login() end
         C_Timer.After(5+math.random()*3,function()
             if G.db==db and G.settings.autoUpdate~=false then G.sync() end
         end)

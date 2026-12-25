@@ -12,7 +12,7 @@ assert(RaidManagerForeverWindow and not RaidManagerForeverWindow.devButton)
 assert(F.assign(279493,F.slot(279493),2))
 advance(1)
 assert(F.me.wishlist[279493].p==2)
-for section=1,7 do F.hub.go(section) advance(1) end
+for section=1,8 do F.hub.go(section) advance(1) end
 local said
 F.say=function(msg) said=msg end
 SlashCmdList.RAIDMANAGERFOREVER("dev")
