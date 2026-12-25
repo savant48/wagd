@@ -161,6 +161,28 @@ local function plainText(text)
 end
 
 -- Whether FLB drew its block, and whether the row of this spec line has the star.
+-- A one-hander with a list for each hand gets a standing line per hand, and the
+-- star on the spec row speaks for one of them only. A standing names its hand on
+-- the right: "#17 Main Hand" when ranked, the bare hand when it is Best in slot.
+-- Gain lines name a hand too but carry numbers. Returns nil without both hands.
+local function readHands(row)
+    local labels={WEAPON_MAIN=plainText(INVTYPE_WEAPONMAINHAND or "Main Hand"),
+        WEAPON_OFF=plainText(INVTYPE_WEAPONOFFHAND or "Off Hand")}
+    local hands={}
+    for i=row+1,GameTooltip:NumLines() do
+        local left,right=_G["GameTooltipTextLeft"..i],_G["GameTooltipTextRight"..i]
+        left,right=left and str(left:GetText()),right and str(right:GetText())
+        left=left and plainText(left) or ""
+        if left=="" then break end
+        right=right and plainText(right)
+        for slot,label in pairs(labels) do
+            if right==label and not left:find("%d") then hands[slot]=true
+            elseif right and right:match("^#%d+ (.+)$")==label then hands[slot]=false end
+        end
+    end
+    if hands.WEAPON_MAIN~=nil and hands.WEAPON_OFF~=nil then return hands end
+end
+
 local function readTooltip(id,line)
     local label
     if line and line>1 then
@@ -170,7 +192,7 @@ local function readTooltip(id,line)
     end
     GameTooltip:SetOwner(UIParent,"ANCHOR_NONE")
     GameTooltip:SetItemByID(id)
-    local title,star=false,false
+    local title,star,row=false,false,nil
     for i=1,GameTooltip:NumLines() do
         local region=_G["GameTooltipTextLeft"..i]
         local text=region and str(region:GetText())
@@ -180,27 +202,31 @@ local function readTooltip(id,line)
                 -- FLB puts blank spacer lines around its rows.
                 local words=plainText(text)
                 if words~="" and (not label or words:find(label,1,true)) then
-                    star=text:find("TipStar",1,true)~=nil
+                    star,row=text:find("TipStar",1,true)~=nil,i
                     break
                 end
             end
         end
     end
+    local hands=row and readHands(row)
     GameTooltip:Hide()
-    return title,star
+    return title,star,hands
 end
 
 -- true or false, or nil while it cannot be told: the item is still loading, the
 -- player is looking at a tooltip, or FLB shows no block (flb.unreadable).
 local function isBis(id,line,pending)
     local key=(line or 1)..":"..id
-    if bisCache[key]~=nil then return bisCache[key] end
+    local known=bisCache[key]
+    if known then return known.star,known.hands end
     local cached=C_Item.IsItemDataCachedByID
     if cached and not cached(id) or GameTooltip:IsShown() then pending[id]=true return end
-    local title,star=readTooltip(id,line)
+    local title,star,hands=readTooltip(id,line)
     if not title then flb.unreadable=true return end
-    bisCache[key]=star
-    return star
+    -- Best in slot in either hand makes the piece preferred; a slot asks for its own.
+    if hands then star=hands.WEAPON_MAIN or hands.WEAPON_OFF end
+    bisCache[key]={star=star,hands=hands}
+    return star,hands
 end
 
 -- With `check`, a Best in slot piece wins over a higher score, and the fourth
@@ -213,20 +239,26 @@ local function rate(id,line,pending,check)
         if not class or F.tierTokens[class.family][slot]~=id then return end
         for _,variant in ipairs(class) do queries[#queries+1]=variant[slot] end
     else queries[1]=id end
-    local best,bestScore,bestGain,bestBis
+    local best,bestScore,bestGain,bestBis,bestHands
     for _,query in ipairs(queries) do
         -- A weapon that only goes in the off hand is worth its off-hand score.
         local value,loadingScore=score(query,equipLoc(query)=="INVTYPE_WEAPONOFFHAND",line)
         local plus,loadingGain=gain(query,line)
         if loadingScore or loadingGain then pending[query]=true end
         if value and plus then
-            local bis=check and isBis(query,line,pending) or false
+            local bis,hands=false,nil
+            if check then bis,hands=isBis(query,line,pending) bis=bis or false end
             if not bestScore or bis and not bestBis or bis==bestBis and value>bestScore then
-                best,bestScore,bestGain,bestBis=query,value,plus,bis
+                best,bestScore,bestGain,bestBis,bestHands=query,value,plus,bis,hands
             end
         end
     end
-    return best,bestScore,bestGain,bestBis
+    return best,bestScore,bestGain,bestBis,bestHands
+end
+
+local function bisIn(bis,hands,slot)
+    if hands and (slot=="WEAPON_MAIN" or slot=="WEAPON_OFF") then return hands[slot] end
+    return bis
 end
 
 -- True while FLB cannot rate the item yet.
@@ -398,7 +430,7 @@ local function scorePools(options,pending,waiting)
         local slots=hands(id,kind,options.setup)
         if #slots>0 then
             local loading={}
-            local query,value,plus,bis=rate(id,options.line,loading,true)
+            local query,value,plus,bis,inHand=rate(id,options.line,loading,true)
             local off
             if query and kind=="ONE" and #slots==2 then
                 local offLoading
@@ -422,10 +454,11 @@ local function scorePools(options,pending,waiting)
                         if options.upgrades then wanted=plus>=minimum end
                         -- A Best in slot piece stays wanted even when it is a loss
                         -- on its own (a set started one piece at a time), unless worn.
-                        if bis then wanted=not (options.upgrades and plus==0) end
+                        local slotBis=bisIn(bis,inHand,slot)
+                        if slotBis then wanted=not (options.upgrades and plus==0) end
                         if wanted then
                             pools[group]=pools[group] or {}
-                            table.insert(pools[group],{id=id,query=query,score=rating,gain=plus,slot=slot,group=group,bis=bis})
+                            table.insert(pools[group],{id=id,query=query,score=rating,gain=plus,slot=slot,group=group,bis=slotBis})
                         end
                     end
                 end
@@ -533,8 +566,8 @@ local function listEntries(ids,options,pending)
         local kind=F.kind(id)
         local slots={F.slot(id)}
         if kind=="ONE" and options.setup=="dualwield" then slots[2]="WEAPON_OFF" end
-        local query,value,plus,bis=rate(id,options.line,pending,true)
-        entries[#entries+1]={id=id,query=query or id,score=value,gain=plus,slots=slots,bis=bis,
+        local query,value,plus,bis,inHand=rate(id,options.line,pending,true)
+        entries[#entries+1]={id=id,query=query or id,score=value,gain=plus,slots=slots,bis=bis,hands=inHand,
             group=kind=="TWO" and "TWO" or slots[1],order=#entries+1}
     end
     return entries
@@ -554,10 +587,8 @@ local function allocateList(entries,base,options,overrides)
     end
     for _,c in ipairs(entries) do
         for p=1,options.depth do
-            if p>1 or c.bis then
-                for _,slot in ipairs(c.slots) do
-                    if levelOK(c,slot,p) then try(c,slot,p) end
-                end
+            for _,slot in ipairs(c.slots) do
+                if (p>1 or bisIn(c.bis,c.hands,slot)) and levelOK(c,slot,p) then try(c,slot,p) end
             end
         end
     end

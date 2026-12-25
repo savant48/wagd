@@ -65,6 +65,8 @@ ForeverLevelingBiS_API=api
 -- item is Best in slot here unless a test says otherwise.
 local notBis,blockShown={},true
 local tipLines=0
+-- One-handers with a list per hand: standing lines under the first spec row.
+local handLines={}
 GameTooltip.SetItemByID=function(_,id)
     local text={"Item"}
     if blockShown then
@@ -74,7 +76,18 @@ GameTooltip.SetItemByID=function(_,id)
         text[5]="Frost"..(notBis[id] and "" or " |TMedia\\TipStar:0|t")
     end
     tipLines=#text
-    for i,value in ipairs(text) do _G["GameTooltipTextLeft"..i]={GetText=function() return value end} end
+    local rights={}
+    if blockShown and handLines[id] then
+        for k,line in ipairs(handLines[id]) do
+            table.insert(text,4+k,line[1])
+            rights[4+k]=line[2]
+        end
+    end
+    tipLines=#text
+    for i,value in ipairs(text) do
+        _G["GameTooltipTextLeft"..i]={GetText=function() return value end}
+        _G["GameTooltipTextRight"..i]={GetText=function() return rights[i] end}
+    end
 end
 GameTooltip.NumLines=function() return tipLines end
 GameTooltip:Hide()
@@ -323,6 +336,22 @@ assert(levels(plan({setup="held",depth=1}),"WEAPON_OFF")=="0/0/0")
 give(one[1],90) give(off[1],40)
 p=plan({setup="held"})
 assert(find(p,one[1]).p==1 and find(p,off[1]).p==1 and find(p,two[1]).p==2) valid(p)
+
+-- A one-hander FLB ranks per hand: no star on the spec row (#17 in the main
+-- hand), yet Best in slot in the off hand, so it is P1 there.
+wipeItems() flb.invalidate()
+give(one[1],90) give(one[2],80)
+notBis[one[2]]=true
+handLines[one[2]]={{"+156.7 (+48%)","Main Hand vs Shadowblade"},{"+11.5 (+3%)","Off Hand"},
+    {"80% of best","#17 Main Hand"},{"Best in slot","Off Hand"}}
+p=plan({setup="dualwield"})
+assert(find(p,one[2]).slot=="WEAPON_OFF" and find(p,one[2]).p==1) valid(p)
+-- Best in slot in the main hand only: never P1 in the off hand.
+handLines[one[2]]={{"Best in slot","Main Hand"},{"60% of best","#9 Off Hand"}}
+notBis[one[2]]=nil notBis[one[1]]=true flb.invalidate()
+p=plan({setup="dualwield"})
+assert(find(p,one[2]).slot=="WEAPON_MAIN" and find(p,one[2]).p==1) valid(p)
+handLines,notBis={},{} flb.invalidate()
 
 -- Fill empty keeps manual priorities.
 wipeItems() reset()

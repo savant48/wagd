@@ -1,0 +1,52 @@
+# Changelog
+
+## 1.2.1
+- FLB import: Best in slot is read separately for Main Hand and Off Hand.
+
+## 1.2.0
+- Minimap icons for notifications: they blink for 5 s, left click opens, right click dismisses.
+- Fixed missed raid invites and groups disappearing from Looking for Group.
+- Join now gets you invited even if your Confirm hasn't reached the raid leader yet.
+
+## 1.1.1
+- Font choice in Settings (9 fonts).
+- Centred symbols on small buttons, regular weight for names in rosters.
+
+## 1.1.0
+- New Home page with guild statistics.
+- Guild Looking for Group (beta).
+- Alts listed on the main character's card.
+- Personal note, roster boss progress, online players shown first.
+
+## 1.0.10
+- Alt+click on a worn raid item opens its Demand.
+
+## 1.0.9
+- Tooltips and menus on player names: invite, whisper, copy name.
+- Raid days and time in rosters, fixed forms, new Usury icon.
+
+## 1.0.8
+- Profession filters, rarity colours, reagent tooltip.
+
+## 1.0.7
+- Gear Check tab: other players' gear and wishes.
+
+## 1.0.6
+- My Character: cards are tinted by priority, tier tokens show your class set piece.
+- FLB import marks Best in slot items as P1.
+
+## 1.0.5
+- Keyboard shortcut for the addon window.
+
+## 1.0.4
+- New recipes are published automatically, item tooltips follow the cursor.
+
+## 1.0.3
+- Community chat with saved history, fixed Ukrainian captions.
+
+## 1.0.2
+- Raid Browser: P1–P3 priorities and filters.
+- Request Feature button, redesigned Settings page.
+
+## 1.0.1
+- Head of Onyxia can be wished together with its quest reward.
