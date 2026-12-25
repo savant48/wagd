@@ -1,0 +1,29 @@
+@page
+@model IndexModel
+@{ ViewData["Title"] = Model.T.FormTitle; }
+<h1>@Model.T.FormTitle</h1>
+<p class="notice">@Model.T.CheckFirst: <a href="/features?lang=@Model.T.Lang" target="_blank" rel="noopener">@Model.T.AllRequests</a></p>
+<form id="request-form" method="post" enctype="multipart/form-data" action="/?lang=@Model.T.Lang" novalidate
+      data-sending="@Model.T.Sending" data-failed="@Model.T.SendFailed" data-remove="@Model.T.Remove"
+      data-toomany="@Model.T.TooManyFiles" data-badfile="@Model.T.BadFile">
+    @Html.AntiForgeryToken()
+    <p class="error" data-error="form">@Model.Errors.GetValueOrDefault("form")</p>
+
+    <label for="title">@Model.T.TitleLabel</label>
+    <input id="title" name="Title" type="text" value="@Model.Title" minlength="5" maxlength="120" required>
+    <p class="error" data-error="title">@Model.Errors.GetValueOrDefault("title")</p>
+
+    <label for="description">@Model.T.DescriptionLabel</label>
+    <textarea id="description" name="Description" rows="9" minlength="20" maxlength="5000" required>@Model.Description</textarea>
+    <p class="error" data-error="description">@Model.Errors.GetValueOrDefault("description")</p>
+
+    <label for="files">@Model.T.Screenshots</label>
+    <div id="drop">
+        <p class="hint">@Model.T.ScreenshotsHint</p>
+        <input id="files" name="Files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        <ul id="previews"></ul>
+    </div>
+    <p class="error" data-error="files">@Model.Errors.GetValueOrDefault("files")</p>
+
+    <button type="submit">@Model.T.Send</button>
+</form>

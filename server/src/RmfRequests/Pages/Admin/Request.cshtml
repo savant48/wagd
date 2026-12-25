@@ -1,0 +1,30 @@
+@page "/admin/requests/{id:int}"
+@model RmfRequests.Pages.Admin.RequestModel
+@{ ViewData["Title"] = "#" + Model.Item.Id; }
+<p><a href="/admin?lang=@Model.T.Lang">@Model.T.Back</a></p>
+<h1>#@Model.Item.Id · @Model.Item.Title</h1>
+<p><time datetime="@Model.Item.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss")Z">@Model.Item.CreatedAt.ToString("yyyy-MM-dd")</time></p>
+<form class="filters" method="post" action="/admin/requests/@Model.Item.Id?handler=Status&lang=@Model.T.Lang">
+    @Html.AntiForgeryToken()
+    <select name="status" aria-label="@Model.T.Status">
+        @foreach (var status in Enum.GetValues<RequestStatus>())
+        {
+            <option value="@status" selected="@(Model.Item.Status == status)">@Model.T.StatusName(status)</option>
+        }
+    </select>
+    <button type="submit">@Model.T.Save</button>
+</form>
+<p class="description">@Model.Item.Description</p>
+<div class="shots">
+    @foreach (var shot in Model.Item.Screenshots)
+    {
+        <a href="/admin/files/@shot.Id" target="_blank" rel="noopener"><img src="/admin/files/@shot.Id" alt="" loading="lazy"></a>
+    }
+</div>
+<details>
+    <summary>@Model.T.Delete</summary>
+    <form method="post" action="/admin/requests/@Model.Item.Id?handler=Delete&lang=@Model.T.Lang">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="danger">@Model.T.ConfirmDelete</button>
+    </form>
+</details>

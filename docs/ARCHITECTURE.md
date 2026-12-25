@@ -30,6 +30,17 @@
 | [Trades.lua](../RaidManagerForever/Trades.lua) | Інтерфейс професій, пошук рецептів і майстрів, демонстраційний банк |
 | [LootUI.lua](../RaidManagerForever/LootUI.lua) | Окреме вікно Raid Loot, картки відповідей і таблиця історії події |
 
+## Сервер feature request-ів
+
+Тека [server/](../server/README.md) — окрема програма на ASP.NET Core (.NET 10) з PostgreSQL у Docker Compose. Вона не входить у ZIP аддона, не бере участі в синхронізації й не читає SavedVariables. Аддон з нею не спілкується: WoW не виконує HTTP-запитів і може лише показати URL для копіювання.
+
+| Частина | Відповідальність |
+| --- | --- |
+| [Program.cs](../server/src/RmfRequests/Program.cs) | Складання застосунку, зняті ліміти розміру, cookie адміна, міграції при старті, `/admin/files/{id}`, `/health` |
+| [Pages/](../server/src/RmfRequests/Pages) | Razor Pages: форма `/`, `/thanks/{id}`, `/features`, `/admin` |
+| [Services/](../server/src/RmfRequests/Services) | Ліміт раз на 5 хвилин (`Submissions`, `ClientKeys`), перевірка типу файлів (`Uploads`), пароль (`AdminAuth`), тексти uk/en (`Text`) |
+| [Data/](../server/src/RmfRequests/Data) | Модель EF Core і міграції |
+
 ## Вхід і режими
 
 `events.PLAYER_LOGIN` готує поточного персонажа й SavedVariables, збирає групу, викликає `F.Loot.init`, `F.guild.init`, `F.guild.bind` і `F.startComms`, реєструє команди та створює кнопку мінікарти. `/rmf` відкриває головне вікно, `/rmf settings` його налаштування, `/rmf loot` окрему таблицю роздачі, `/rmf lootsettings` сторінку Settings, де РЛ бачить кнопки відповідей, `/rmf dev` симулятор.

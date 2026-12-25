@@ -1,0 +1,6 @@
+@page "/thanks/{id:int}"
+@model ThanksModel
+@{ ViewData["Title"] = Model.T.Thanks; }
+<h1>@Model.T.Thanks</h1>
+<p>@Model.T.Received(Model.Id)</p>
+<p><a href="/features/@Model.Id?lang=@Model.T.Lang">#@Model.Id</a> · <a href="/?lang=@Model.T.Lang">@Model.T.NewRequest</a></p>

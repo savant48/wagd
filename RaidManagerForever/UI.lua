@@ -153,12 +153,33 @@ local function item(id)
     if not link then loadName(id) end
     return link or name or color("Item #"..id,muted), texture or C_Item.GetItemIconByID(id) or 134400
 end
+-- The client's own link: nothing is sent, and a closed chat box opens with it.
+local function linkItem(id)
+    local link=select(2,C_Item.GetItemInfo(id))
+    if not link then
+        loadName(id)
+        F.say("The item link is still loading. Try again in a moment.")
+    elseif ChatFrameUtil and ChatFrameUtil.LinkItem then ChatFrameUtil.LinkItem(id,link)
+    else F.say("Chat edit box unavailable.") end
+end
+local function shiftLink(id)
+    if not (id and id>0 and IsShiftKeyDown()) then return false end
+    linkItem(id)
+    return true
+end
+local function altDown() return IsAltKeyDown and IsAltKeyDown() end
 local function icon(parent,x,y,size,action)
     local b = button(parent,x,y,size,size,"",action,true)
     b.tex = place(b:CreateTexture(nil,"ARTWORK"),1,1,size-2,size-2)
     b.tex:SetTexCoord(0.07,0.93,0.07,0.93)
     tipTarget(b)
     return b
+end
+-- Raids & Wishlist icons link on Shift; F.ui.icon stays plain for the loot window.
+local function linkIcon(parent,x,y,size,action)
+    return icon(parent,x,y,size,function(self,...)
+        if not shiftLink(self.id) and action then action(self,...) end
+    end)
 end
 local function setIcon(b,id)
     b.id = id
@@ -175,9 +196,9 @@ local function setIcon(b,id)
 end
 
 -- Recycle only the visible rows. Wheel and page buttons share one scroll offset.
-local function list(parent,x,y,w,h,count,setup,draw,fixedHeight)
+local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     local area = panel(parent,x,y,w,h)
-    local step = math.floor((h-30)/count)
+    local step = rowStep or math.floor((h-30)/count)
     local visible=count
     local rows, data, offset = {}, {}, 0
     local footer = text(area,35,h-26,w-70,24,"","GameFontHighlightSmall","CENTER")
@@ -259,7 +280,7 @@ local function buildEditor()
     box:ClearAllPoints()
     box:SetPoint("CENTER")
     style(box,"popup")
-    local pic = icon(box,18,16,42)
+    local pic = linkIcon(box,18,16,42)
     local title = text(box,72,14,380,25,"","GameFontNormalLarge")
     local note = text(box,72,39,380,20,"","GameFontHighlightSmall")
     local tiers, choices = {}, {}
@@ -294,6 +315,7 @@ local function buildEditor()
     local prompt = text(box,18,150,438,24,"","GameFontHighlightSmall")
     for i=1,6 do
         local b = button(box,18+((i-1)%2)*222,176+math.floor((i-1)/2)*32,216,29,"",function(self)
+            if shiftLink(self.id) then return end
             if blocked then
                 replaced[self.id]=true
                 tryPair(picked)
@@ -304,7 +326,9 @@ local function buildEditor()
     end
     local rewards = {}
     for i,reward in ipairs(F.questRewards) do
-        local b = button(box,18,176+(i-1)*38,438,36,"",function() tryPair(reward) end)
+        local b = button(box,18,176+(i-1)*38,438,36,"",function()
+            if not shiftLink(reward) then tryPair(reward) end
+        end)
         b.pic = place(b:CreateTexture(nil,"ARTWORK"),4,3,M.iconMd,M.iconMd)
         b.pic:SetTexCoord(.07,.93,.07,.93)
         b.title = text(b,40,1,292,18)
@@ -389,7 +413,7 @@ local function buildEditor()
             if b.id then b.label:SetText(priority(list[b.id].p).."   "..item(b.id)) end
         end
     end
-    edit = function(itemID)
+    edit = function(itemID,level)
         local list = F.me.wishlist
         local reward
         -- A reward is edited through its head: the two are one choice.
@@ -400,6 +424,9 @@ local function buildEditor()
         id, replaceP, pickP, blocked, replaced = itemID, nil, nil, nil, {}
         picked = reward
         slot = F.me.wishlist[id] and F.me.wishlist[id].slot or F.slot(id)
+        if level then
+            if F.questHead[id] then pickP=level else replaceP=level end
+        end
         dialog:SetSize(F.hub.w,F.hub.h)
         dialog.redraw()
         dialog:Show()
@@ -476,8 +503,47 @@ local function searchItems(ids,query)
     return results,pending
 end
 
+-- Armour types cover body armour only: cloaks and jewellery have no useful type.
+local armorTypes={"Cloth","Leather","Mail","Plate"}
+local armorSlots={HEAD=true,SHOULDER=true,CHEST=true,WRIST=true,HANDS=true,WAIST=true,LEGS=true,FEET=true}
+-- A one-hander fits either hand, so both hand filters list it.
+local slotOptions={}
+for _,slot in ipairs({"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LEGS","FEET",
+    "FINGER","TRINKET"}) do
+    slotOptions[#slotOptions+1]={label=F.labels[slot],kinds={[slot]=true}}
+end
+for _,option in ipairs({{"Main hand","ONE","WEAPON_MAIN"},{"Off hand","ONE","WEAPON_OFF"},
+    {"Two-hand","TWO"},{"Ranged","RANGED"},{"Other","OTHER"}}) do
+    local kinds={}
+    for i=2,#option do kinds[option[i]]=true end
+    slotOptions[#slotOptions+1]={label=option[1],kinds=kinds}
+end
+-- Filters read the client's item data. An item it cannot describe yet is requested
+-- and left out until the next refresh; nothing is remembered about it.
+local function filterItems(ids,armor,slot)
+    if not armor and not slot then return ids,false end
+    local results,pending={},false
+    for _,id in ipairs(ids) do
+        local match=not slot or slot.kinds[F.kind(id)]
+        if match and armor then
+            local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(id)
+            if not class then
+                loadName(id)
+                pending=true
+                match=false
+            else
+                -- Item class 4 is armour; subclasses 1-4 follow armorTypes.
+                match=class==4 and subclass==armor and armorSlots[F.kind(id)]
+            end
+        end
+        if match then results[#results+1]=id end
+    end
+    return results,pending
+end
+
 local function buildBrowser(page)
     local previous, query, results = nil, "", {}
+    local armor, slotFilter, previousArmor, previousSlot
     local frame=panel(page,270,0,714,raidPageHeight)
     frame:SetFrameLevel(page:GetFrameLevel())
     style(frame,"panel")
@@ -488,11 +554,11 @@ local function buildBrowser(page)
         frame:SetHeight(height)
         bossPanel:SetHeight(height-bossY)
     end
-    local heading = text(page,284,25,233,24,"","GameFontNormal")
+    local heading = text(page,284,28,192,24,"","GameFontNormal")
     font(heading,13,true)
-    local count = text(page,520,27,450,20,"","GameFontHighlightSmall")
+    local count = text(page,792,30,180,20,"","GameFontHighlightSmall","RIGHT")
     local picker
-    local dropdown=button(page,0,0,258,M.inputH,"",function() picker:SetShown(not picker:IsShown()) end)
+    local dropdown=button(page,0,0,258,M.inputH,"")
     active(dropdown,true)
     F.hub.symbol(dropdown,11,226,4,16,gold)
     local field = panel(page,520,0,258,M.inputH)
@@ -527,12 +593,65 @@ local function buildBrowser(page)
     end
     local view = button(page,788,0,184,M.btnH,"View boss demand",function() demand() end)
     local empty = text(page,276,180,708,34,"","GameFontHighlight","CENTER")
+    local menus={}
+    local function closeMenus(except)
+        for _,menu in ipairs(menus) do if menu~=except then menu:Hide() end end
+    end
+    local function toggle(menu)
+        closeMenus(menu)
+        menu:SetShown(not menu:IsShown())
+    end
+    local function filterButton(x)
+        local menu
+        local b=button(page,x,28,150,M.inputH,"",function() toggle(menu) end)
+        b.label:ClearAllPoints()
+        place(b.label,8,0,118,M.inputH)
+        b.label:SetJustifyH("LEFT")
+        font(b.label,M.fontSm)
+        F.hub.symbol(b,11,132,7,10,gold)
+        return b,function(m) menu=m end
+    end
+    local function filterMenu(x,columns,width,options,choose)
+        local rows=math.ceil(#options/columns)
+        local menu=panel(page,x,54,columns*width+8,rows*24+8)
+        menu:SetFrameLevel(page:GetFrameLevel()+15)
+        menu:EnableMouse(true)
+        style(menu,"popup")
+        menu.buttons={}
+        for i,option in ipairs(options) do
+            menu.buttons[i]=button(menu,4+math.floor((i-1)/rows)*width,4+((i-1)%rows)*24,width-2,22,
+                option.label,function()
+                    menu:Hide()
+                    choose(option.value)
+                    render()
+                end)
+        end
+        menu:Hide()
+        menus[#menus+1]=menu
+        return menu
+    end
+    local armorButton,setArmorMenu=filterButton(480)
+    local slotButton,setSlotMenu=filterButton(636)
+    local armorChoices={{label="All types"}}
+    for i,name in ipairs(armorTypes) do armorChoices[i+1]={label=name,value=i} end
+    local slotChoices={{label="All slots"}}
+    for _,option in ipairs(slotOptions) do slotChoices[#slotChoices+1]={label=option.label,value=option} end
+    local armorMenu=filterMenu(480,1,142,armorChoices,function(value) armor=value end)
+    local slotMenu=filterMenu(636,2,163,slotChoices,function(value) slotFilter=value end)
+    setArmorMenu(armorMenu)
+    setSlotMenu(slotMenu)
+    local resetFilters=button(page,556,220,160,M.btnH,"Reset filters",function()
+        armor,slotFilter=nil,nil
+        render()
+    end)
+    resetFilters:Hide()
     local nav = list(page,8,52,242,430,12,function(row,w,h)
         row.title=text(row,10,0,w-20,h)
         row:SetScript("OnClick",function(self)
             selected=self.entry
             clear()
-            if IsShiftKeyDown() then F.showLoot(selected.name,selected.items,nil,raid,selected) return end
+            closeMenus()
+            if altDown() then F.showLoot(selected.name,selected.items,nil,raid,selected) return end
             render()
         end)
     end,function(row,boss)
@@ -545,6 +664,7 @@ local function buildBrowser(page)
     picker:SetFrameLevel(page:GetFrameLevel()+15)
     style(picker,"popup")
     local function choose(r)
+        closeMenus()
         raid,selected=r,r.bosses[1]
         picker:Hide()
         nav:update(r.bosses,true)
@@ -555,21 +675,56 @@ local function buildBrowser(page)
         button(picker,4,4+26*(i-1),250,M.btnH,r.name.." ("..r.size..")",function() choose(r) end)
     end
     picker:Hide()
-    page:SetScript("OnHide",function() picker:Hide() end)
-    local items = list(page,282,56,690,426,8,function(row,w,h)
-        row.pic = place(row:CreateTexture(nil,"ARTWORK"),7,7,M.iconMd,M.iconMd)
+    menus[#menus+1]=picker
+    dropdown:SetScript("OnClick",function() toggle(picker) end)
+    page:SetScript("OnHide",function() closeMenus() end)
+    -- Shift links, Alt shows demand; every part of an item row obeys both.
+    local function modified(id)
+        if shiftLink(id) then return true end
+        if altDown() then demand(id) return true end
+    end
+    -- One click sets, moves or (on the active priority) removes a wish. A full place
+    -- opens the editor's replacement choice; the quest head always asks for a reward.
+    local function quick(id,p)
+        search:ClearFocus()
+        closeMenus()
+        if F.questHead[id] then edit(id,p) return end
+        local wish=F.me.wishlist[id]
+        local slot=wish and wish.slot or F.slot(id)
+        if wish and wish.p==p then F.assign(id,slot,nil)
+        else
+            local ok,conflicts=F.assign(id,slot,p)
+            if not ok and conflicts then edit(id,p) return end
+        end
+        render()
+    end
+    local items = list(page,282,56,690,426,9,function(row,w,h)
+        -- At narrow widths the right-hand controls keep their size and follow the
+        -- row's right edge ("shift"), and the texts before them shrink ("stretch").
+        local function shift(frame) frame.raidShift=w return frame end
+        local function stretch(frame) frame.raidStretch=w return frame end
+        row.pic = place(row:CreateTexture(nil,"ARTWORK"),7,(h-M.iconMd)/2,M.iconMd,M.iconMd)
         row.pic:SetTexCoord(.07,.93,.07,.93)
         pin(row.pic)
-        row.title = pin(text(row,48,2,420,21))
+        row.title = stretch(pin(text(row,48,2,462,18)))
         font(row.title,12,true)
-        row.source = pin(text(row,48,22,540,20,"","GameFontHighlightSmall"))
-        row.gain = text(row,597,23,85,19,"","GameFontHighlightSmall","CENTER")
-        row.slot = text(row,477,3,111,20,"","GameFontHighlightSmall","RIGHT")
-        row.priority=text(row,597,2,85,21,"","GameFontNormal","CENTER")
+        row.source = stretch(pin(text(row,48,20,406,18,"","GameFontHighlightSmall")))
+        row.gain = shift(text(row,514,2,48,18,"","GameFontHighlightSmall","RIGHT"))
+        -- The slot is centred on its own and moves down to make room for a badge.
+        row.slot = shift(text(row,458,11,104,18,"","GameFontHighlightSmall","RIGHT"))
+        row.slotBelow = shift(text(row,458,20,104,18,"","GameFontHighlightSmall","RIGHT"))
+        local bar=shift(panel(row,570,(h-36)/2,112,36))
+        row.levels={}
+        for p=1,3 do
+            row.levels[p]=button(bar,(p-1)*38,0,36,36,"",function()
+                if not modified(row.id) then quick(row.id,p) end
+            end)
+        end
         tipTarget(row)
         row:SetScript("OnClick",function(self)
             search:ClearFocus()
-            if IsShiftKeyDown() then demand(self.id) else edit(self.id) end
+            closeMenus()
+            if not modified(self.id) then edit(self.id) end
         end)
     end,function(row,id)
         local link, texture = item(id)
@@ -588,27 +743,51 @@ local function buildBrowser(page)
         local slot = F.labels[wish and wish.slot or F.slot(id)]
         if F.kind(id)=="TWO" then slot="Two-hand" end
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
-        row.slot:SetText(color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted))
-        row.priority:SetText(wish and priority(wish.p)..(wish.slot=="WEAPON_OFF" and " OH" or "") or "")
+        local caption=color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted)
+        for p,b in ipairs(row.levels) do
+            local on=wish~=nil and wish.p==p
+            active(b,on)
+            b.label:SetText(on and priority(p) or color("P"..p,muted))
+        end
         local plus=F.flb.badges() and F.flb.upgrade(id)
         row.gain:SetText(plus and color(("+%.1f"):format(plus),"4ade80") or "")
+        row.slot:SetText(plus and "" or caption)
+        row.slotBelow:SetText(plus and caption or "")
         style(row,wish and "itemMarked" or "item")
-    end)
+    end,nil,42)
     page.render = function()
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
         local searching = query ~= ""
         local pending
         results,pending=searchItems(searching and order or selected.items,query)
+        local unfiltered=#results
+        local waiting
+        results,waiting=filterItems(results,armor,slotFilter)
+        pending=pending or waiting
+        armorButton.label:SetText(armor and armorTypes[armor] or T("All types"))
+        slotButton.label:SetText(slotFilter and slotFilter.label or T("All slots"))
+        active(armorButton,armor~=nil)
+        active(slotButton,slotFilter~=nil)
+        for i,b in ipairs(armorMenu.buttons) do active(b,armorChoices[i].value==armor) end
+        for i,b in ipairs(slotMenu.buttons) do active(b,slotChoices[i].value==slotFilter) end
         heading:SetText(searching and T("All raids") or selected.name)
         local unit = searching and (#results == 1 and " "..T("match") or " "..T("matches")) or (#results == 1 and " "..T("drop") or " "..T("drops"))
-        count:SetText(color((searching and "" or raid.name.."   /   ")..#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))
+        count:SetText(color(#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))
         view.label:SetText(searching and T("View results demand") or T("View boss demand"))
-        view:SetEnabled(#results > 0)
-        empty:SetText(#results == 0 and color(pending and T("Loading item names...") or T("No matching loot in any raid."),muted) or "")
+        -- Boss demand covers the whole boss; search demand only the listed results.
+        view:SetEnabled(not searching or #results > 0)
+        local filtered=(armor~=nil or slotFilter~=nil) and #results==0 and (unfiltered>0 or not searching)
+        local message=""
+        if #results==0 then
+            message=pending and T(filtered and "Loading item data..." or "Loading item names...")
+                or T(filtered and "No items match these filters." or "No matching loot in any raid.")
+        end
+        empty:SetText(message~="" and color(message,muted) or "")
+        resetFilters:SetShown(filtered)
         nav:update(raid.bosses)
         local key = searching and query or selected
-        items:update(results,previous ~= key)
-        previous = key
+        items:update(results,previous ~= key or previousArmor ~= armor or previousSlot ~= slotFilter)
+        previous,previousArmor,previousSlot = key,armor,slotFilter
     end
 end
 
@@ -707,7 +886,7 @@ local function buildCharacter(page)
     local function change(b,mouse)
         if not b.id then return end
         if mouse=="RightButton" and not test and viewed==F.name then edit(b.id)
-        elseif IsShiftKeyDown() then F.showLoot("Selected item",{b.id},b.id) end
+        elseif altDown() then F.showLoot("Selected item",{b.id},b.id) end
     end
     local function createCard(slot,weapon)
         local card=panel(page,0,0,1,1)
@@ -715,13 +894,13 @@ local function buildCharacter(page)
         style(card,"card")
         card.name=text(card,0,0,1,1,F.labels[slot],weapon and "GameFontNormal" or "GameFontHighlightSmall")
         card.gear,card.wishes,card.empty,card.count,card.headers={},{},{},{},{}
-        for i=1,#F.slots[slot] do card.gear[i]=icon(card,0,0,M.iconMd) end
+        for i=1,#F.slots[slot] do card.gear[i]=linkIcon(card,0,0,M.iconMd) end
         for p=1,3 do
             card.empty[p]=text(card,0,0,1,1,color("-",muted),nil,"CENTER")
             if weapon then card.headers[p]=text(card,0,0,1,1,priority(p),nil,"CENTER") end
             card.wishes[p]={}
             card.count[p]=0
-            for i=1,F.capacity(slot,p) do card.wishes[p][i]=icon(card,0,0,M.iconMd,change) end
+            for i=1,F.capacity(slot,p) do card.wishes[p][i]=linkIcon(card,0,0,M.iconMd,change) end
         end
     end
     for col,slots in ipairs(columns) do
@@ -937,6 +1116,8 @@ local function buildLoot(page)
     end)
     local title = text(page,0,26,290,M.btnH,"","GameFontNormalLarge")
     local target = text(page,304,26,312,M.btnH)
+    local targetLink=button(page,304,26,312,M.btnH,"",function() shiftLink(focus) end)
+    style(targetLink,"chromeless")
     local scope = button(page,624,26,188,M.btnH,"",function() all = not all render() end)
     local inspect = button(page,820,26,164,M.btnH,"Inspect nearby",function()
         if test then
@@ -951,7 +1132,9 @@ local function buildLoot(page)
         row.title = pin(text(row,40,1,w-46,18,"","GameFontHighlightSmall"))
         row.source = pin(text(row,40,18,w-46,h-18,"","GameFontHighlightSmall"))
         tipTarget(row)
-        row:SetScript("OnClick",function(self) focus = self.id render() end)
+        row:SetScript("OnClick",function(self)
+            if not shiftLink(self.id) then focus = self.id render() end
+        end)
     end,function(row,id)
         local label, texture = item(id)
         row.id = id
@@ -979,9 +1162,9 @@ local function buildLoot(page)
     local candidates = list(page,304,79,680,409,9,function(row,w,h)
         row.name = text(row,12,0,190,h)
         row.p = text(row,220,0,68,h)
-        row.gear = {icon(row,296,7,M.iconSm),icon(row,334,7,M.iconSm)}
+        row.gear = {linkIcon(row,296,7,M.iconSm),linkIcon(row,334,7,M.iconSm)}
         row.stamp = text(row,442,0,231,h,"","GameFontHighlightSmall")
-        row.reward = icon(row,296,7,M.iconSm)
+        row.reward = linkIcon(row,296,7,M.iconSm)
         row.rewardName = pin(text(row,322,0,116,h,"","GameFontHighlightSmall"),296)
         row:SetScript("OnClick",function(self) F.showCharacter(self.entry.name) end)
     end,function(row,entry)
@@ -1077,7 +1260,7 @@ local function buildSets(page)
         local key, index = slot, i
         local x = 196+(i-1)*131
         local b = button(mine,x,34,124,26,"",function() if not test then F.toggleBank(key) end end)
-        b.item=pin(icon(mine,x,6,M.iconSm),x)
+        b.item=pin(linkIcon(mine,x,6,M.iconSm),x)
         b.state = pin(text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER"),x)
         bank[i] = b
         headers[i] = button(page,358+(i-1)*84,119,81,27,F.labels[slot],function()
@@ -1110,6 +1293,7 @@ local function buildSets(page)
         row.cells = {}
         for i=1,6 do
             local cell = button(row,358+(i-1)*84,1,81,h-2,"",function(self)
+                if shiftLink(self.id) then return end
                 if self.token then F.showLoot("Tier 1 token",{self.token},self.token) end
             end)
             cell.tex=place(cell:CreateTexture(nil,"ARTWORK"),3,7,M.iconSm,M.iconSm)
@@ -1179,10 +1363,10 @@ function F.lootVisible()
 end
 
 local hints = {
-    "Click a drop to set priority. Shift-click a boss or item to view demand.",
-    "Right-click a wish to edit it. Shift-click to view demand.",
-    "Click a player to view their wishlist. Hover equipment for item details.",
-    "Click a slot header for missing pieces, P1 first. Click a cell for token demand. ? = incomplete data. Bank flags are manual.",
+    "P1-P3 or click: set priority. Shift-click: link in chat. Alt-click a boss or item: demand.",
+    "Right-click: edit a wish. Shift-click: link in chat. Alt-click: demand.",
+    "Click a player to view their wishlist. Shift-click an item to link it in chat.",
+    "Click a slot header for missing pieces, P1 first. Cell: token demand, Shift: chat link. ? = incomplete data. Bank flags are manual.",
 }
 render = function()
     syncScope()
@@ -1190,7 +1374,7 @@ render = function()
     -- Response buttons on Settings exist only for the raid leader.
     if F.hub.section==7 and F.hub.configShown~=F.Loot.canConfigure() then F.hub.redraw() end
     pages[tab].render()
-    local hint = tab == 2 and viewed ~= F.name and T("Viewing a shared wishlist. Shift-click an item to see demand.") or hints[tab]
+    local hint = tab == 2 and viewed ~= F.name and T("Viewing a shared wishlist. Shift-click: link in chat. Alt-click: demand.") or hints[tab]
     status:SetText(color(T(hint),muted))
     local locked=F.locked()
     win.sync:SetShown(not F.guild.live or test~=nil)
@@ -1319,11 +1503,13 @@ local function build()
             local f=g.frame
             local parent=f:GetParent()
             local childRatio=parent.raidFixedWidth and 1 or ratio
-            f.raidFixedWidth=g.w==g.h and g.w<=44 or parent.raidFixedWidth
+            f.raidFixedWidth=g.w==g.h and g.w<=44 or f.raidShift~=nil or parent.raidFixedWidth
             local anchor,x=f.raidAnchor,g.x*childRatio
             if anchor then x=anchor*childRatio+g.x-anchor end
             local width=f.raidFixedWidth and g.w
                 or anchor and math.max(1,(g.x+g.w)*childRatio-x) or g.w*childRatio
+            if f.raidShift then x=g.x+(childRatio-1)*f.raidShift end
+            if f.raidStretch then width=math.max(1,g.w+(childRatio-1)*f.raidStretch) end
             local y=g.y>=542 and parent==area and g.y+delta or g.y
             local height=parent==area and g.h==raidPageHeight and pageHeight or g.h
             f:ClearAllPoints()

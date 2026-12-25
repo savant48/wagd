@@ -1,0 +1,49 @@
+@page
+@model RmfRequests.Pages.Admin.IndexModel
+@{ ViewData["Title"] = Model.T.Admin; }
+<h1>@Model.T.Admin</h1>
+@if (Model.SignedIn)
+{
+    <form method="post" action="/admin?handler=SignOut&lang=@Model.T.Lang">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="secondary">@Model.T.SignOut</button>
+    </form>
+    <table>
+        <thead><tr><th>#</th><th>@Model.T.Date</th><th>@Model.T.TitleLabel</th><th>@Model.T.Status</th><th>@Model.T.Screenshots</th></tr></thead>
+        <tbody>
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.Id</td>
+                    <td><time datetime="@item.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss")Z">@item.CreatedAt.ToString("yyyy-MM-dd")</time></td>
+                    <td><a href="/admin/requests/@item.Id?lang=@Model.T.Lang">@item.Title</a></td>
+                    <td><span class="status s-@item.Status">@Model.T.StatusName(item.Status)</span></td>
+                    <td>@item.Screenshots</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (Model.Items.Count == 0)
+    {
+        <p>@Model.T.Nothing</p>
+    }
+}
+else
+{
+    <form method="post" action="/admin?handler=@(Model.HasPassword ? "SignIn" : "Setup")&lang=@Model.T.Lang">
+        @Html.AntiForgeryToken()
+        @if (!Model.HasPassword)
+        {
+            <p class="notice">@Model.T.SetPasswordHint</p>
+        }
+        <label for="password">@Model.T.Password</label>
+        <input id="password" name="password" type="password" required autofocus>
+        @if (!Model.HasPassword)
+        {
+            <label for="repeat">@Model.T.RepeatPassword</label>
+            <input id="repeat" name="repeat" type="password" required>
+        }
+        <p class="error">@Model.Error</p>
+        <button type="submit">@(Model.HasPassword ? Model.T.SignIn : Model.T.SetPassword)</button>
+    </form>
+}

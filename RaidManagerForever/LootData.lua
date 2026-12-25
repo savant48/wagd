@@ -1,7 +1,11 @@
--- Forever 1.60.1, 2026-12-23. Snapshot of boss drops, not token turn-ins or quest upgrades.
+-- Forever 1.60.1, 2026-12-25. Snapshot of boss drops, not token turn-ins or quest upgrades.
 -- https://wowtbc.gg/warcraftforever/loot-tables/raids/{barrow-deeps,hyjal-summit,onyxia-s-lair}/
 -- Cross-checked with https://www.icy-veins.com/wow-forever/<boss>-boss-guide
--- and https://timesaver.gg/guides/wow-forever/raids . Chaps #278408 follow Icy Veins + Timesaver.
+-- and https://timesaver.gg/guides/wow-forever/raids .
+-- Also checked: Forever Leveling BiS data, https://conquestcapped.com/guides/wow-forever/
+-- and drop data on https://www.wowhead.com/forever (trash drops #18291 and #279519).
+-- Doomwarden Spaulders #278987 rest on wowtbc.gg alone.
+-- Chaps #278408 follow Wowhead (Dreambound Cache), Icy Veins and Timesaver.
 -- Bump chat catalog revision when changing IDs or slot mappings.
 local _, F = ...
 F.catalogRevision = "A"
@@ -15,9 +19,8 @@ F.raids = {
         { name = "Del'lynar Songwood", items = { 279499, 278665, 278671, 278937, 278940, 278941, 278943, 278945, 278971, 278975 } },
         { name = "Ravus and Darlissa", items = { 279498, 278556, 278670, 278916, 278964, 278965, 278966, 278967, 278968, 278969, 279034, 279035, 279036 } },
         { name = "Sonya Darkhallow", items = { 279503, 278944, 278976, 278977, 278978, 278979, 278980, 278981, 279037, 279038, 279039, 269027, 278957 } },
-        { name = "Umbrinoth", items = { 278685, 278608, 278613, 278655, 278913, 278915, 278917, 278922, 278923, 278924, 278925, 278926, 278946, 278948, 278951, 278956, 278970, 278972, 278973, 278974, 278986, 278988, 278989, 278990, 280573, 278678, 278985 } },
-        { name = "Trash", group = true, items = { 278992, 279511, 279512, 278991 } },
-        { name = "Boss unconfirmed", group = true, items = { 278987, 18291 } },
+        { name = "Umbrinoth", items = { 278685, 278608, 278613, 278655, 278913, 278915, 278917, 278922, 278923, 278924, 278925, 278926, 278946, 278948, 278951, 278956, 278970, 278972, 278973, 278974, 278986, 278988, 278989, 278990, 280573, 278678, 278985, 278987 } },
+        { name = "Trash", group = true, items = { 278992, 279511, 279512, 278991, 18291 } },
     } },
     { name = "Hyjal Summit", size = 20, bosses = {
         { name = "Bandalar", items = { 278496, 18202, 278202, 278209, 278203, 278204, 278205, 278206, 278207, 278208, 278210, 278211, 278212, 278213, 278214, 278215, 278509, 278513, 278519 } },
@@ -33,8 +36,7 @@ F.raids = {
         { name = "Council of Thorns", items = { 278506, 278392, 278407, 278409, 278411, 278443, 278446, 278447, 278454, 278455, 278456, 278457, 278458, 278459, 278460, 278522, 279488, 279490 } },
         { name = "The Wild King", items = { 278488, 278481, 278486, 278487, 278495, 279024, 279025, 279026, 279482, 280205, 280208, 280209, 280210, 280211, 280212, 280213, 291869, 278427, 278477, 278478, 280207, 280603 } },
         { name = "Nythus the Dreambound", items = { 278507, 278394, 278395, 278429, 278441, 278444, 278448, 278452, 278464, 278473, 278475, 278476, 278405, 278461, 266151, 278408 } },
-        { name = "Trash", group = true, items = { 279514, 279515, 279516, 279517, 279518, 279513 } },
-        { name = "Boss unconfirmed", group = true, items = { 279519 } },
+        { name = "Trash", group = true, items = { 279514, 279515, 279516, 279517, 279518, 279513, 279519 } },
     } },
     { name = "Onyxia's Lair", size = 40, bosses = {
         { name = "Onyxia", items = { 279047, 17067, 17068, 17075, 228162, 228165, 228166, 278551, 17064, 17078, 18205, 18813, 278548, 278549, 278550, 278552, 278553, 279031, 279032, 279033, 18422, 17966, 18423, 18705, 21108 } },

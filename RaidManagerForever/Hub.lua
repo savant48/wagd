@@ -468,6 +468,42 @@ local function setScale(scale)
     H.redraw()
     F.refresh()
 end
+-- The addon cannot open a browser or send HTTP, so it only shows the link to copy.
+-- The link carries the addon version and language, nothing about the player.
+local REQUEST_SERVER="http://192.168.50.181:8090"
+local function requestFeature()
+    local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local version=get and get("RaidManagerForever","Version")
+    local url=REQUEST_SERVER.."/?"..(version and "v="..version.."&" or "").."lang="..F.language
+    local s=H.modal(460,212,T("Request Feature"))
+    wrapped(s,18,46,424,T("The addon cannot open a browser. Copy this link and open it in your browser to send an idea with screenshots."))
+    s:box(18,90,424,32,"input")
+    local list=s:scroll("requestURL",26,96,416,20)
+    local box=list.editor
+    if not box then
+        box=CreateFrame("EditBox",nil,list.frame)
+        list.editor=box
+        box:SetPoint("TOPLEFT",0,0)
+        box:SetSize(list.w,20)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(0)
+        U.font(box,M.fontMd)
+        U.tint(box,"e2e8f0")
+        box:SetScript("OnEscapePressed",H.close)
+        box:SetScript("OnHide",function(self) self:ClearFocus() end)
+        box:SetScript("OnMouseUp",function(self) self:HighlightText() end)
+        box:SetScript("OnTextChanged",function(self,user)
+            if user then self:SetText(self.url) self:HighlightText() end
+        end)
+    end
+    list:finish(20,0)
+    box.url=url
+    box:SetText(url)
+    box:SetFocus()
+    box:HighlightText()
+    s:label(18,128,424,20,T("Press Ctrl+C to copy"),muted,M.fontSm)
+    s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
+end
 -- The scrollable part of Settings. Returns the height it needs.
 local function settingsPage(s,view)
     local G=F.guild
@@ -570,18 +606,20 @@ H.onOpen[7]=function() managing,toTop=false,true end
 H.builders[7]=function(s)
     local G=F.guild
     H.configShown=F.Loot.canConfigure()
-    if G.active() and G.admin(F.name) then
-        s:button(s.w-235,0,235,33,T(managing and "Settings" or "Manage permissions"),function()
+    -- Request Feature holds the top right corner, officer buttons stand left of it.
+    s:button(s.w-210,0,210,33,T("Request Feature"),requestFeature,"soft")
+    local officer=G.active() and G.admin(F.name)
+    if officer then
+        s:button(s.w-438,0,220,33,T(managing and "Settings" or "Manage permissions"),function()
             managing=not managing H.redraw()
         end,"soft")
         if managing then
-            s:label(0,0,510,33,T("Manage permissions"),gold,17,true)
+            s:label(0,0,s.w-446,33,T("Manage permissions"),gold,17,true)
             return G.manage(s)
         end
+        s:button(s.w-616,0,170,33,T("Add raid leader"),G.raidLeaders,"soft")
     end
-    local leaders=G.active() and G.admin(F.name)
-    if leaders then s:button(s.w-423,0,180,33,T("Add raid leader"),G.raidLeaders,"soft") end
-    s:label(0,0,s.w-(leaders and 431 or 245),32,T("Settings"),gold,M.fontLg,true)
+    s:label(0,0,s.w-(officer and 624 or 218),32,T("Settings"),gold,M.fontLg,true)
     s:box(0,38,s.w,1,"divider")
     -- The title stays put, the rest scrolls. The bar takes width only when needed.
     local view=s.h-44

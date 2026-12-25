@@ -274,11 +274,11 @@ local uk = {
     ["Bag"] = "Сумка",
     ["Token"] = "Токен",
     ["Loot"] = "Лут",
-    ["Click a drop to set priority. Shift-click a boss or item to view demand."] = "Натисніть на предмет, щоб змінити пріоритет. Shift + клік на боса або предмет покаже попит.",
-    ["Right-click a wish to edit it. Shift-click to view demand."] = "ПКМ на побажанні відкриває редактор. Shift + клік показує попит.",
-    ["Click a player to view their wishlist. Hover equipment for item details."] = "Натисніть на гравця, щоб відкрити його вішліст. Наведіть на спорядження для деталей.",
-    ["Click a slot header for missing pieces, P1 first. Click a cell for token demand. ? = incomplete data. Bank flags are manual."] = "Заголовок слота покаже, кому бракує предмета. Клік на клітинці показує попит. «?» означає неповні дані. Банк позначайте вручну.",
-    ["Viewing a shared wishlist. Shift-click an item to see demand."] = "Чужий вішліст. Shift + клік на предмет покаже попит.",
+    ["P1-P3 or click: set priority. Shift-click: link in chat. Alt-click a boss or item: demand."] = "P1–P3 або клік: пріоритет. Shift + клік: лінк у чат. Alt + клік на боса чи предмет: попит.",
+    ["Right-click: edit a wish. Shift-click: link in chat. Alt-click: demand."] = "ПКМ: редагувати побажання. Shift + клік: лінк у чат. Alt + клік: попит.",
+    ["Click a player to view their wishlist. Shift-click an item to link it in chat."] = "Клік на гравця відкриває вішліст. Shift + клік на предмет: лінк у чат.",
+    ["Click a slot header for missing pieces, P1 first. Cell: token demand, Shift: chat link. ? = incomplete data. Bank flags are manual."] = "Заголовок слота: кому бракує. Клітинка: попит, Shift: лінк у чат. «?» — неповні дані. Банк позначайте вручну.",
+    ["Viewing a shared wishlist. Shift-click: link in chat. Alt-click: demand."] = "Чужий вішліст. Shift + клік: лінк у чат. Alt + клік: попит.",
     ["Paused  /  pending"] = "Призупинено",
     ["Chat only"] = "Лише чат",
     ["Sync pending"] = "Очікування синхронізації",
@@ -381,6 +381,8 @@ local uk = {
     ["Share cancelled. Choose instance, raid or party chat."] = "Обмін скасовано. Виберіть чат інстансу, рейду або групи.",
     ["Error Logs (%d)"] = "Журнал помилок (%d)",
     ["Error Logs"] = "Журнал помилок",
+    ["Request Feature"] = "Запропонувати функцію",
+    ["The addon cannot open a browser. Copy this link and open it in your browser to send an idea with screenshots."] = "Аддон не може відкрити браузер. Скопіюй посилання та відкрий його в браузері, щоб надіслати ідею зі скріншотами.",
     ["Stored locally for 30 days. Never shared over the network."] = "Зберігається локально 30 днів. Нікуди не надсилається.",
     ["Clear Error Log"] = "Очистити журнал",
     ["Confirm clear"] = "Підтвердити очищення",
@@ -542,6 +544,14 @@ for key,value in pairs({
     ["%s is full. Click an item to replace it."]="Слот «%s» зайнятий. Натисніть предмет, щоб замінити його.",
     ["Click an item to replace it. Its linked item goes too."]="Натисніть предмет для заміни. Пов'язаний з ним теж зникне.",
     ["The other faction's head. Use Clear to remove it."]="Голова іншої фракції. Приберіть її кнопкою «Очистити».",
+}) do uk[key]=value end
+-- Raid Browser filters and chat links. Slot and armour names stay English.
+for key,value in pairs({
+    ["All types"]="Усі типи",
+    ["Reset filters"]="Скинути фільтри",
+    ["No items match these filters."]="Немає предметів за цими фільтрами.",
+    ["Loading item data..."]="Завантаження даних предметів...",
+    ["The item link is still loading. Try again in a moment."]="Лінк предмета ще завантажується. Спробуйте за мить.",
 }) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end

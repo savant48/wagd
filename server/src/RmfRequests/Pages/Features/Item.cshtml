@@ -1,0 +1,10 @@
+@page "/features/{id:int}"
+@model RmfRequests.Pages.Features.ItemModel
+@{ ViewData["Title"] = "#" + Model.Item.Id; }
+<p><a href="/features?lang=@Model.T.Lang">@Model.T.Back</a></p>
+<h1>#@Model.Item.Id · @Model.Item.Title</h1>
+<p>
+    <span class="status s-@Model.Item.Status">@Model.T.StatusName(Model.Item.Status)</span>
+    <time datetime="@Model.Item.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss")Z">@Model.Item.CreatedAt.ToString("yyyy-MM-dd")</time>
+</p>
+<p class="description">@Model.Item.Description</p>

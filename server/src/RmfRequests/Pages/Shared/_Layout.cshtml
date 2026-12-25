@@ -1,0 +1,35 @@
+@model PageBase
+@{
+    string LangUrl(string lang)
+    {
+        var query = Context.Request.Query.Where(q => q.Key != "lang")
+            .ToDictionary(q => q.Key, q => (string?)q.Value.ToString());
+        query["lang"] = lang;
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Context.Request.Path, query);
+    }
+}
+<!DOCTYPE html>
+<html lang="@Model.T.Lang">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · RaidManagerForever</title>
+    <link rel="stylesheet" href="/site.css" asp-append-version="true">
+    <script src="/app.js" asp-append-version="true" defer></script>
+</head>
+<body>
+    <header>
+        <a class="brand" href="/?lang=@Model.T.Lang">RaidManagerForever</a>
+        <nav>
+            <a href="/features?lang=@Model.T.Lang">@Model.T.AllRequests</a>
+            <span class="langs">
+                <a href="@LangUrl("uk")" class="@(Model.T.Lang == "uk" ? "on" : "")">UA</a>
+                <a href="@LangUrl("en")" class="@(Model.T.Lang == "en" ? "on" : "")">EN</a>
+            </span>
+        </nav>
+    </header>
+    <main>
+        @RenderBody()
+    </main>
+</body>
+</html>

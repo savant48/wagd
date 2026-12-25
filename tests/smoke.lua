@@ -153,6 +153,7 @@ local inspection
 function NotifyInspect(u) inspection=u end
 ClearInspectPlayer=noop
 function IsShiftKeyDown() return false end
+function IsAltKeyDown() return false end
 local filter,linkHandler
 ChatFrame1.editBox=ChatFrame1EditBox
 local chatBox,activeChat=ChatFrame1EditBox,nil
@@ -298,9 +299,6 @@ SlashCmdList.RAIDMANAGERFOREVER()
 click("Raid Browser")
 assert(RaidManagerForeverWindow.share:visible() and RaidManagerForeverWindow.share.enabled)
 assert(RaidManagerForeverWindow:GetScale()<.92)
-for _,w in ipairs(frames) do
-    if w:visible() and w.label then assert(not w.label:GetText():match("^P[123]$")) end
-end
 local function itemClick(id,mouse)
     for _,w in ipairs(frames) do
         if w.id==id and w:visible() and w.scripts.OnClick then w.scripts.OnClick(w,mouse) return end
@@ -627,12 +625,12 @@ for _,w in ipairs(frames) do
     if w:visible() and w.value=="[Gear 279493]" then found=true end
 end
 assert(found)
-IsShiftKeyDown=function() return true end
+IsAltKeyDown=function() return true end
 itemClick(279493,"LeftButton")
 assert(F.lootVisible())
 SlashCmdList.RAIDMANAGERFOREVER()
 assert(not RaidManagerForeverWindow:IsShown())
-print("stale snapshot, saved state, async load, shift-click and toggle OK")
+print("stale snapshot, saved state, async load, alt-click and toggle OK")
 
 SlashCmdList.RAIDMANAGERFOREVER()
 click("Raid Browser")
@@ -685,7 +683,7 @@ assert(F.lootVisible() and visible("Search results") and visible("[Gear 279047]"
 click("Raid Browser")
 search:SetText("278496")
 assert(visible("Hyjal Summit  /  Bandalar"))
-IsShiftKeyDown=function() return false end
+IsAltKeyDown=function() return false end
 itemClick(278496,"LeftButton")
 click("P1|r     ")
 if not F.me.wishlist[278496] or F.me.wishlist[278496].p~=1 then
@@ -814,18 +812,18 @@ local function testRaidResize()
     end
     local function x(region) return region.relativeTo end
     F.resizeRaids(984,590)
-    assert(#rows()==8 and visible("1 - 8  /  11"))
+    assert(#rows()==9 and visible("1 - 9  /  11"))
     F.resizeRaids(984,820)
     assert(#rows()==11 and visible("1 - 11  /  11"))
     F.resizeRaids(984,500)
-    assert(#rows()<8)
+    assert(#rows()<9)
     F.resizeRaids(984,820)
     local gaps={}
     for _,width in ipairs({700,984,1500}) do
         F.resizeRaids(width,820)
         local row=rows()[11] -- a row created by resizing stretches like the first ones
         local first=rows()[1]
-        assert(row.width==first.width and x(row.slot)==x(first.slot) and x(row.priority)==x(first.priority))
+        assert(row.width==first.width and x(row.slot)==x(first.slot) and x(row.levels[1].parent)==x(first.levels[1].parent))
         assert(x(row.title)-x(row.pic)==41 and x(row.source)-x(row.pic)==41)
         assert(x(first.title)-x(first.pic)==41 and row.pic.width==30)
         gaps[#gaps+1]=x(row.slot)
@@ -1749,6 +1747,42 @@ local function testErrorLog()
     print("error log filtering, dedup, throttle, limits, retention, settings UI, export and fallback OK")
 end
 testErrorLog()
+
+local function testRequestFeature()
+    local H=F.hub
+    local language=F.language
+    F.openSettings()
+    for _,lang in ipairs({"uk","en"}) do
+        F.language=lang
+        H.redraw()
+        local corner
+        for _,w in ipairs(frames) do
+            if w:visible() and w.label and w.label.value==F.T("Request Feature") then corner=w end
+        end
+        assert(corner and corner.relative==0 and corner.relativeTo+corner.width==H.body.w,"top right corner")
+        click(lang=="uk" and "Запропонувати функцію" or "Request Feature")
+        local box=H.dialog.scrolls.requestURL.editor
+        local url=box:GetText()
+        assert(url:find("^http://192%.168%.50%.181:8090/%?") and url:find("lang="..lang.."$"),url)
+        local version=C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("RaidManagerForever","Version")
+        assert(not version or url:find("v="..version,1,true),url)
+        assert(not url:find(UnitName("player"),1,true))
+        assert(box:visible() and box.highlighted==url)
+        assert(visible(lang=="uk" and "Натисни Ctrl+C" or "Press Ctrl+C"))
+        -- Typing over or erasing the link restores it.
+        for _,typed in ipairs({"x",""}) do
+            box.value,box.highlighted=typed,nil
+            box.scripts.OnTextChanged(box,true)
+            assert(box:GetText()==url and box.highlighted==url)
+        end
+        box.scripts.OnEscapePressed(box)
+        assert(not box:visible())
+    end
+    F.language=language
+    H.redraw()
+    print("request feature button, link, languages, read-only field and Escape OK")
+end
+testRequestFeature()
 local function testUsuryDemo()
     local H=F.hub
     F.openSettings()
@@ -2793,3 +2827,246 @@ local function testQuestHead()
     print("Quest head: faction, reward choice, replacement, pair edits, demand, loot and tooltips OK")
 end
 testQuestHead()
+
+-- Raid Browser: P1-P3 on every row, type and slot filters, Shift links, Alt demand.
+local function testBrowserControls()
+    local saved={F.me.wishlist,IsShiftKeyDown,IsAltKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,
+        C_Item.GetItemInfoInstant,UnitFactionGroup,DEFAULT_CHAT_FRAME.AddMessage,Item.CreateFromItemID}
+    local shift,alt,linked,said_=false,false,{},{}
+    IsShiftKeyDown=function() return shift end
+    IsAltKeyDown=function() return alt end
+    ChatFrameUtil.LinkItem=function(id,link) linked[#linked+1]={id,link} end
+    DEFAULT_CHAT_FRAME.AddMessage=function(_,text) said_[#said_+1]=text end
+    C_Item.GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end
+    Item.CreateFromItemID=function() return {ContinueOnItemLoad=function() end} end
+    UnitFactionGroup=function() return "Horde" end
+    F.me.wishlist={}
+    local list=F.me.wishlist
+    local function said(text)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.value and tostring(w.value):find(text,1,true) then return w end
+        end
+    end
+    local function rows()
+        local found={}
+        for _,w in ipairs(frames) do if w.levels and w:visible() then found[#found+1]=w end end
+        return found
+    end
+    local function row(id)
+        for _,w in ipairs(rows()) do if w.id==id then return w end end
+    end
+    local function press(w,mouse) w.scripts.OnClick(w,mouse or "LeftButton") advance(1) end
+    local function level(id,p) press(assert(row(id),"row not found "..id).levels[p]) end
+    -- A widget by its exact caption; "nth" picks the menu entry behind a same-named button.
+    local function named(text,nth)
+        for _,w in ipairs(frames) do
+            if w.scripts.OnClick and w:visible() and w.label and w.label.value==text then
+                nth=(nth or 1)-1
+                if nth==0 then return w end
+            end
+        end
+    end
+    local function widgetFor(id)
+        for _,w in ipairs(frames) do
+            if w.id==id and not w.levels and w.scripts.OnClick and w:visible() then return w end
+        end
+    end
+    local function lastLink(id)
+        local entry=assert(linked[#linked],"nothing linked")
+        assert(entry[1]==id and entry[2]=="[Gear "..id.."]")
+        linked={}
+    end
+
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    local search
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnTextChanged and w~=F.hub.input then search=w end
+    end
+    local gloves,other=279493,F.hints.HANDS[1]
+    search:SetText(tostring(gloves)) advance(1)
+
+    level(gloves,1)
+    assert(list[gloves].p==1 and list[gloves].slot=="HANDS")
+    assert(row(gloves).levels[1].variant=="on" and row(gloves).levels[2].variant=="plain")
+    level(gloves,2)
+    assert(list[gloves].p==2 and row(gloves).levels[2].variant=="on" and row(gloves).levels[1].variant=="plain")
+    level(gloves,2)
+    assert(not list[gloves] and row(gloves).levels[2].variant=="plain")
+
+    -- A full place asks what to replace and changes nothing by itself.
+    assert(F.assign(other,"HANDS",1))
+    level(gloves,1)
+    assert(list[other] and not list[gloves] and said("Click an item below to replace it."))
+    shift=true press(assert(widgetFor(other)))
+    lastLink(other)
+    assert(list[other] and not list[gloves],"Shift links instead of replacing")
+    shift=false press(assert(widgetFor(other)))
+    assert(list[gloves].p==1 and not list[other])
+
+    -- The quest head: every priority button opens the reward choice.
+    local head,pendant=18422,18404
+    search:SetText(tostring(head)) advance(1)
+    for _,p in ipairs({2,1,1}) do
+        local before=list[head] and list[head].p
+        level(head,p)
+        assert((list[head] and list[head].p)==before and said("Choose the reward you want for the head."))
+        press(assert(widgetFor(pendant)))
+        assert(list[head].p==p and list[pendant].p==p and list[head].link==pendant)
+        assert(row(head).levels[p].variant=="on")
+    end
+
+    -- Shift links from the row and its buttons; nothing is edited or opened.
+    search:SetText(tostring(gloves)) advance(1)
+    shift=true
+    press(row(gloves)) lastLink(gloves)
+    level(gloves,3) lastLink(gloves)
+    assert(list[gloves].p==1 and not F.lootVisible() and not said("Select a priority"))
+    C_Item.GetItemInfo=function() end
+    press(row(gloves))
+    assert(#linked==0 and said_[#said_]:find("still loading",1,true))
+    C_Item.GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end
+    shift=false
+
+    -- Alt opens demand for an item and for a boss.
+    alt=true
+    press(row(gloves))
+    assert(F.lootVisible() and said("Search results"))
+    click("Raid Browser")
+    search.scripts.OnEscapePressed(search) advance(1)
+    local boss=F.raids[1].bosses[2]
+    click(boss.name) advance(1)
+    assert(F.lootVisible() and said(boss.name))
+    alt=false
+
+    -- My Character, Demand and Set Priority.
+    click("My Character") advance(1)
+    local wish=assert(widgetFor(gloves))
+    press(wish)
+    assert(not F.lootVisible() and #linked==0)
+    shift=true press(wish) lastLink(gloves) assert(not F.lootVisible())
+    shift,alt=false,true press(wish)
+    assert(F.lootVisible())
+    alt=false
+    local entry
+    for _,w in ipairs(frames) do
+        if w.id==gloves and w.title and w.scripts.OnClick and w:visible() then entry=w end
+    end
+    shift=true press(assert(entry)) lastLink(gloves)
+    local targetLink
+    for _,w in ipairs(frames) do
+        if w.variant=="chromeless" and w:visible() and w.relative==-26 then targetLink=w end
+    end
+    press(assert(targetLink)) lastLink(gloves)
+    shift=false
+    click("Set Priority") advance(1)
+    local cell
+    for _,w in ipairs(frames) do
+        if w.id and w.tex and w.label and w.scripts.OnClick and w:visible() and w.parent.cells then cell=w break end
+    end
+    shift=true press(assert(cell,"tier cell")) lastLink(cell.id) shift=false
+    print("Raid Browser priorities, quest head, chat links and Alt demand OK")
+
+    -- Filters read the client's item data.
+    click("Raid Browser") advance(1)
+    local raid,target
+    for _,r in ipairs(F.raids) do
+        for _,b in ipairs(r.bosses) do
+            if not target and #b.items>=8 then raid,target=r,b end
+        end
+    end
+    press(named(F.raids[1].name.." ("..F.raids[1].size..")") or assert(named(raid.name.." ("..raid.size..")")))
+    press(assert(named(raid.name.." ("..raid.size..")",2) or named(raid.name.." ("..raid.size..")")))
+    click(target.name) advance(1)
+    local ids={}
+    for _,id in ipairs(target.items) do if not F.hiddenItem(id) then ids[#ids+1]=id end end
+    local cloth,plate,cloak,ring,sword,late=ids[1],ids[2],ids[3],ids[4],ids[5],ids[6]
+    local data={[cloth]={"INVTYPE_ROBE",4,1},[plate]={"INVTYPE_HEAD",4,4},[cloak]={"INVTYPE_CLOAK",4,1},
+        [ring]={"INVTYPE_FINGER",4,0},[sword]={"INVTYPE_WEAPON",2,7}}
+    local loaded=false
+    C_Item.GetItemInfoInstant=function(id)
+        if id==late and not loaded then return end
+        local d=data[id] or id==late and {"INVTYPE_CHEST",4,1} or {"INVTYPE_WAIST",4,2}
+        return id,nil,nil,d[1],nil,d[2],d[3]
+    end
+    local loads={}
+    Item.CreateFromItemID=function(_,id)
+        return {ContinueOnItemLoad=function(_,cb) loads[id]=cb end}
+    end
+    local function shown()
+        local set,n={},0
+        for _,w in ipairs(rows()) do set[w.id]=true n=n+1 end
+        return set,n
+    end
+    local function filter(button_,value,nth)
+        press(assert(named(button_),"filter button "..button_))
+        press(assert(named(value,nth),"filter entry "..value))
+    end
+    filter("All types","Cloth")
+    local set,n=shown()
+    assert(n==1 and set[cloth],"cloaks, rings and weapons have no armour type")
+    assert(said("Loading..."))
+    loaded=true
+    assert(loads[late],"missing item data is requested")
+    loads[late]() advance(1)
+    set,n=shown()
+    assert(n==2 and set[cloth] and set[late],"a late item returns")
+    filter("All slots","Chest")
+    set,n=shown()
+    assert(n==2)
+    filter("Chest","Head")
+    assert(select(2,shown())==0 and said("No items match these filters."))
+    press(assert(named("Reset filters")))
+    assert(named("All types") and named("All slots") and not named("Reset filters"))
+    assert(select(2,shown())>=6,"the whole boss list is back")
+    filter("All slots","Back")
+    set,n=shown() assert(set[cloak])
+    filter("Back","Rings")
+    set,n=shown() assert(n==1 and set[ring])
+    filter("Rings","Main hand")
+    set,n=shown() assert(set[sword])
+    filter("Main hand","Off hand")
+    set,n=shown() assert(set[sword])
+    filter("Off hand","All slots",1)
+    filter("All types","Plate")
+    set,n=shown() assert(n==1 and set[plate])
+    -- Filters survive a boss change and apply to search.
+    click((raid.bosses[1]==target and raid.bosses[2] or raid.bosses[1]).name) advance(1)
+    assert(named("Plate"))
+    search:SetText(tostring(plate)) advance(1)
+    set,n=shown() assert(n==1 and set[plate])
+    search:SetText(tostring(cloth)) advance(1)
+    assert(select(2,shown())==0 and said("No items match these filters.") and named("Reset filters"))
+    search:SetText("[.*") advance(1)
+    assert(said("No matching loot") and not named("Reset filters"))
+    search.scripts.OnEscapePressed(search) advance(1)
+    filter("Plate","All types")
+
+    -- At the minimum width nothing in a row or in the filter line overlaps.
+    for _,width in ipairs({552,F.hub.body.w}) do
+        F.resizeRaids(width,426) advance(1)
+        local r=assert(rows()[1])
+        local bar=r.levels[1].parent
+        assert(bar.width==112 and bar.relativeTo+bar.width<=r.width)
+        -- Square buttons with the same small margin above and below as between them.
+        assert(r.height==40 and bar.height==36 and r.levels[1].height==36 and r.levels[1].width==36)
+        assert(r.pic.height==30 and r.pic.relative==-5 and bar.relative==-2)
+        assert(r.title.relativeTo+r.title.width<=r.gain.relativeTo)
+        assert(r.gain.relativeTo+r.gain.width<=bar.relativeTo)
+        assert(r.source.relativeTo+r.source.width<=r.slot.relativeTo+.5)
+        assert(r.slot.relativeTo+r.slot.width<=bar.relativeTo)
+        for p=1,2 do
+            assert(r.levels[p].relativeTo+r.levels[p].width<=r.levels[p+1].relativeTo)
+        end
+        local types,slots=named("All types"),named("All slots")
+        assert(types.relativeTo+types.width<=slots.relativeTo)
+    end
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+
+    F.hub.close()
+    F.me.wishlist,IsShiftKeyDown,IsAltKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,
+        C_Item.GetItemInfoInstant,UnitFactionGroup,DEFAULT_CHAT_FRAME.AddMessage,Item.CreateFromItemID=
+        saved[1],saved[2],saved[3],saved[4],saved[5],saved[6],saved[7],saved[8],saved[9]
+    print("Raid Browser type and slot filters and minimum width OK")
+end
+testBrowserControls()

@@ -1,0 +1,33 @@
+@page
+@model RmfRequests.Pages.Features.IndexModel
+@{ ViewData["Title"] = Model.T.AllRequests; }
+<h1>@Model.T.AllRequests</h1>
+<form class="filters" method="get" action="/features">
+    <input type="hidden" name="lang" value="@Model.T.Lang">
+    <select name="status" aria-label="@Model.T.Status">
+        <option value="">@Model.T.AnyStatus</option>
+        @foreach (var status in Enum.GetValues<RequestStatus>())
+        {
+            <option value="@status" selected="@(Model.Status == status)">@Model.T.StatusName(status)</option>
+        }
+    </select>
+    <input type="search" name="q" value="@Model.Q" placeholder="@Model.T.Search" aria-label="@Model.T.Search">
+    <button type="submit">@Model.T.Find</button>
+</form>
+@if (Model.Items.Count == 0)
+{
+    <p>@Model.T.Nothing</p>
+}
+<ul class="requests">
+    @foreach (var item in Model.Items)
+    {
+        <li>
+            <a href="/features/@item.Id?lang=@Model.T.Lang">
+                <span class="id">#@item.Id</span>
+                <span class="name">@item.Title</span>
+                <span class="status s-@item.Status">@Model.T.StatusName(item.Status)</span>
+                <time datetime="@item.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss")Z">@item.CreatedAt.ToString("yyyy-MM-dd")</time>
+            </a>
+        </li>
+    }
+</ul>
