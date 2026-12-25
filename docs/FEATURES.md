@@ -27,6 +27,7 @@
 
 | Екран | Точка входу |
 | --- | --- |
+| Home: перший пункт меню; його бачить гравець, коли вперше відкриває вікно після входу чи `/reload` (далі — вкладка, на якій вікно закрили, у межах сесії) | `H.builders[9]` у [Home.lua](../RaidManagerForever/Home.lua) → `home.collect` | Персонажі (онлайн, на 60, відомі альти), з аддоном, вибрана роль, професії; кільце класів із легендою; ролі (суцільне — вибрав сам, штрихи — лише за класом, `?`); дев’ять професій із 300; картки прогресу ростерів (клік → `G.openRoster`). Нижче 700 px кільце займає весь рядок і сторінка прокручується. Без гільдії — пояснення й кнопка Raids & Wishlist |
 | `/rmf`, навігація, чат і вибір ролей | [Hub.lua](../RaidManagerForever/Hub.lua) → `F.hub.build`, `H.go`, `H.draw`, `drawChat`, `rolePicker` |
 | Права панель чату | Згорнута за замовчуванням. Кнопка чату в шапці перемикає `H.chat` і ширину робочої області. Вміст малює [Chat.lua](../RaidManagerForever/Chat.lua): `F.chat.header`, `F.chat.draw`, `F.chat.lines`, `F.chat.send` |
 | Історія чату | Переживає `/reload` і перезахід: `CHAT_MSG_GUILD` пишеться в SavedVariables, а пропущене добирається з клієнта (`F.chat.sync`: `C_Club.GetMessagesBefore`, раз за сесію `RequestMoreMessagesBefore`, подія `CLUB_MESSAGE_HISTORY_RECEIVED`). Старші дні показуються з датою |

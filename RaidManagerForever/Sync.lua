@@ -790,14 +790,14 @@ function G.scan()
     local showOffline=not GetGuildRosterShowOffline or GetGuildRosterShowOffline()
     local members,online,readCount={},false,0
     for i=1,(not showOffline and numOnline or total) do
-        local raw,rankName,rank,_,_,_,_,_,on,_,class=GetGuildRosterInfo(i)
+        local raw,rankName,rank,level,_,_,_,_,on,_,class=GetGuildRosterInfo(i)
         local n=G.name(raw)
         if n and F.readable(rank) and F.readable(on) and F.readable(class) and type(rank)=="number" then
             if not members[n] then readCount=readCount+1 end
             local readableRank=F.readable(rankName) and type(rankName)=="string" and rankName~="" and rankName
             local previous=G.members[n]
             members[n]={rank=rank,rankName=readableRank or previous and previous.rank==rank and previous.rankName,
-                class=class,online=on}
+                class=class,online=on,level=F.readable(level) and type(level)=="number" and level or nil}
             if n~=F.name and on then online=true end
         end
     end
@@ -816,7 +816,7 @@ function G.scan()
     else
         for n,member in pairs(G.members) do
             if not members[n] then
-                members[n]={rank=member.rank,rankName=member.rankName,class=member.class,online=false}
+                members[n]={rank=member.rank,rankName=member.rankName,class=member.class,level=member.level,online=false}
             end
         end
     end

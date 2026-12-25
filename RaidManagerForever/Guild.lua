@@ -12,7 +12,7 @@ local times={"Wed / Mon 20:00–23:00  •  Barrow Deeps + Karazhan Crypts","Thu
     "Fri 21:00–23:30  •  Karazhan Crypts","Sat 19:30–22:30  •  Zul'Gurub + AQ20","Sun 19:00–23:00  •  Main raid"}
 local G=F.guild
 local samples,demoNames,demoTimes,demoFav=S,names,times,favorites
-local selectedId,firstCard,live=nil,1,false
+local selectedId,firstCard,live,reveal_card=nil,1,false,false
 function G.reset()
     selectedId,firstCard,live=nil,1,false
 end
@@ -34,6 +34,29 @@ local function view()
         if g.id==selectedId then group=i end
     end
     firstCard=math.min(firstCard,math.max(1,#S.groups-4))
+    if reveal_card then
+        reveal_card=false
+        if group<firstCard or group>firstCard+4 then firstCard=math.min(group,math.max(1,#S.groups-4)) end
+    end
+end
+function G.openRoster(id)
+    selectedId,reveal_card=id,true
+    local pane=H.body.scrolls and H.body.scrolls.roster
+    if pane then pane.offset=0 end
+    H.go(2)
+end
+-- Best kill count in the raids of this size, and in any other the roster has run.
+function G.raidProgress(size,best)
+    local result={}
+    for _,raid in ipairs(F.raids) do
+        local down=best and (best[raid.name] or raid.size==size and 0)
+        if down then
+            local total=0
+            for _,boss in ipairs(raid.bosses) do if not boss.group then total=total+1 end end
+            result[#result+1]={name=raid.name,down=down,total=total}
+        end
+    end
+    return result
 end
 local function eventTitle(e)
     if e.title then return e.title end
@@ -539,15 +562,9 @@ local function roster(s,g)
     s:label(0,49,w-155,21,scheduleText(times[group]),muted,12)
     if live and canEdit() then s:button(w-146,36,146,26,T("Edit roster"),function() rosterModal(g.id) end) end
     if canEdit() then s:button(w-146,0,146,29,T("Create event"),eventModal,"primary",3,true) end
-    -- Best kill count in the raids of this size, and in any other the roster has run.
     local progress={}
-    for _,raid in ipairs(F.raids) do
-        local down=g.progress and (g.progress[raid.name] or raid.size==g.size and 0)
-        if down then
-            local total=0
-            for _,boss in ipairs(raid.bosses) do if not boss.group then total=total+1 end end
-            progress[#progress+1]=raid.name.." "..F.ui.color(down.."/"..total,down>0 and green or muted)
-        end
+    for _,raid in ipairs(G.raidProgress(g.size,g.progress)) do
+        progress[#progress+1]=raid.name.." "..F.ui.color(raid.down.."/"..raid.total,raid.down>0 and green or muted)
     end
     local lower=#progress>0 and 22 or 0
     if lower>0 then s:label(0,70,w,21,T("Progress").."   "..table.concat(progress,"   •   "),muted,12) end

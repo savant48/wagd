@@ -662,6 +662,37 @@ for key,value in pairs({
     ["Makes"]="Виходить",
     ["The game gave no reagent data."]="Гра не дала даних про реагенти.",
 }) do uk[key]=value end
+-- Home page.
+for key,value in pairs({
+    ["Home"]="Головна",
+    ["Characters"]="Персонажів",
+    ["characters"]="персонажів",
+    ["With the addon"]="З аддоном",
+    ["Chose a role"]="Вибрали роль",
+    ["Shared professions"]="Дали професії",
+    ["Have professions"]="Мають професії",
+    ["%d online · at 60: %d"]="%d онлайн · на 60: %d",
+    ["alts: %d"]="альтів: %d",
+    ["%d%% of characters"]="%d%% персонажів",
+    ["known %d of %d"]="відомо %d із %d",
+    ["nobody yet"]="ще ніхто",
+    ["Classes"]="Класи",
+    ["Roles"]="Ролі",
+    ["main spec"]="основна",
+    ["Solid: chosen by the player."]="Суцільне — вибрав сам гравець.",
+    ["+N and stripes: by class only."]="+N і штрихи — лише за класом.",
+    ["?: no addon or no choice yet."]="? — без аддона або без вибору.",
+    ["whole guild"]="вся гільдія",
+    ["of %d who shared"]="із %d, хто поділився",
+    ["Professions exchange is off in Settings."]="Обмін професіями вимкнено в налаштуваннях.",
+    ["Nobody has shared professions yet. They appear after Sync professions on the Professions tab."]="Ще ніхто не поділився професіями. Вони з’являться після «Синхронізувати професії» на вкладці «Професії».",
+    ["Open Professions"]="Відкрити професії",
+    ["Roster progress"]="Прогрес ростерів",
+    ["most bosses in one event"]="найбільше босів за одну подію",
+    ["No rosters yet. Progress appears after the first event with recorded loot."]="Ростерів ще немає. Прогрес з’явиться після першої події з записаним лутом.",
+    ["Loading the guild roster..."]="Завантаження складу гільдії...",
+    ["Home shows guild statistics, so it needs a guild. The wishlist, raids and loot work without one."]="«Головна» показує статистику гільдії, тому потрібна гільдія. Вішліст, рейди й лут працюють і без неї.",
+}) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
     return en[key] or key

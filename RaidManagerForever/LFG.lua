@@ -765,7 +765,7 @@ local function card(list,g,top,w,own)
     nx=nx+H.measure(T("Needed:"),M.fontSm)+10
     for _,r in ipairs(ROLES) do
         if g.need[r]>0 then
-            list:badge(nx,top+30,58,18,r.." "..g.need[r],roleVariant[r][2],roleVariant[r][1])
+            list:badge(nx,top+30,58,18,g.need[r].." "..r,roleVariant[r][2],roleVariant[r][1])
             nx=nx+62
         end
     end

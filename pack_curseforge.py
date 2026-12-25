@@ -31,6 +31,8 @@ def build_archive(repo: Path) -> Path:
         "Media/OFL.txt",
         "Media/Symbols.tga",
         "Media/Coins.tga",
+        "Media/Home.tga",
+        "Media/Ring.tga",
     ))
 
     bundle = io.BytesIO()

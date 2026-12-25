@@ -1,7 +1,7 @@
 local _, F = ...
 local U,T,S = F.ui,F.T,F.samples
 local M=U.M
-local H = {section=1, chat=false, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
+local H = {section=9, chat=false, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
 F.hub=H
 local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
 local roles={"TANK","RDD","MDD","HEAL"}
@@ -9,6 +9,7 @@ local roleColors={TANK="7dd3fc",RDD="e8a9ff",MDD="fcd34d",HEAL=green}
 local classes={MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
     PRIEST="ffffff",SHAMAN="489afc",PALADIN="f58cba",WARLOCK="9898ff"}
 H.gold,H.muted,H.white,H.green,H.roles=gold,muted,white,green,roles
+H.classColors=classes
 function H.name(p) return U.color(p.name,classes[p.classID] or white) end
 local roleStyles={
     TANK={"role_TANK",roleColors.TANK}, HEAL={"role_HEAL",roleColors.HEAL},
@@ -1228,12 +1229,26 @@ function H.draw()
         navY=navY+34
         return b
     end
+    tab(9,"Home","Home")
     for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do tab(i,title,i) end
     H.usuryNav=tab(6,"Usury","Coins")
     -- Cell 9 of the atlas is the magnifier.
     H.lfgNav=tab(8,"Looking for Group",9)
+    -- A corner mark on that one button. Buttons are pooled, so the mark of the
+    -- button that carried it last draw is hidden first.
+    if H.betaTag then H.betaTag:Hide() H.betaTag=nil end
+    local lfg=H.lfgNav
+    if lfg then
+        if not lfg.beta then
+            lfg.beta=U.text(lfg,navW-35,1,32,11,"beta",nil,"RIGHT")
+            U.font(lfg.beta,9)
+        end
+        U.tint(lfg.beta,gold)
+        lfg.beta:Show()
+        H.betaTag=lfg.beta
+    end
     s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "tabActive" or "tab",6,true)
-    if not G.active() and H.section>1 and H.section~=7 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
+    if not G.active() and H.section>1 and H.section~=7 and H.section~=9 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()

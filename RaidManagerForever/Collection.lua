@@ -208,6 +208,8 @@ local function merge(shared,skills)
         for recipe in pairs(known and known.recipes or {}) do
             if not recipes[recipe] then recipes[recipe],stale=true,true end
         end
+        -- Reaching the cap is sent on its own: gathering has no new recipe to carry it.
+        stale=stale or known~=nil and (known.skill or 0)>=300 and job.skill<300
         stale=stale or skills and known~=nil and known.skill~=job.skill
         data[id]={skill=stale and known.skill or job.skill,recipes=recipes}
         changed=changed or stale

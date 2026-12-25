@@ -298,6 +298,9 @@ for i,id in ipairs(F.catalog) do assert(ids[id] and F.index[id]==i) end
 assert(bosses==23 and #F.catalog<683)
 print("catalog",bosses,#F.catalog)
 SlashCmdList.RAIDMANAGERFOREVER()
+-- The first window of a session opens on Home.
+assert(F.hub.section==9)
+click("Raids & Wishlist")
 click("Raid Browser")
 assert(RaidManagerForeverWindow.share:visible() and RaidManagerForeverWindow.share.enabled)
 assert(RaidManagerForeverWindow:GetScale()<.92)
@@ -2045,7 +2048,7 @@ local function testTabSettings()
     end
     local function press(column,row) local b=boxes()[column][row] b.scripts.OnClick(b,"LeftButton") end
     F.openSettings()
-    assert(#nav()==8 and #boxes()[1]==4 and #boxes()[2]==4)
+    assert(#nav()==9 and #boxes()[1]==4 and #boxes()[2]==4)
     for column=1,2 do for row=1,4 do assert(boxes()[column][row].variant=="checked") end end
     for row,title in ipairs({"Professions","Bank","Usury","Looking for Group"}) do
         local section=({4,5,6,8})[row]
@@ -2053,8 +2056,8 @@ local function testTabSettings()
         F.openSettings()
         press(1,row)
         local shown=nav()
-        assert(#shown==7 and not H.tabShown(section) and H.section==7)
-        for i=1,6 do
+        assert(#shown==8 and not H.tabShown(section) and H.section==7)
+        for i=1,7 do
             assert(shown[i].y==48+(i-1)*34,"gap in the menu")
             assert(not tostring(shown[i].text):find(F.T(title),1,true))
         end
@@ -2066,13 +2069,13 @@ local function testTabSettings()
         assert(H.section==1 and H.raids:IsShown() and not H.body.frame:IsShown())
         F.openSettings()
         press(1,row)
-        assert(#nav()==8 and H.tabShown(section))
+        assert(#nav()==9 and H.tabShown(section))
     end
     for row=1,4 do press(1,row) end
-    assert(#nav()==4 and H.usuryNav==nil and H.lfgNav==nil)
+    assert(#nav()==5 and H.usuryNav==nil and H.lfgNav==nil)
     H.refreshNav()
     for row=1,4 do press(1,row) end
-    assert(#nav()==8)
+    assert(#nav()==9)
     for row,d in ipairs({"PROFS","BANK","DEBTS","LFG"}) do
         press(2,row)
         assert(not G.shares(d) and G.settings.noSync[d] and H.tabShown(({4,5,6,8})[row]),"the switches are independent")

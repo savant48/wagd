@@ -281,6 +281,13 @@ do -- A learned recipe joins the shared profession without the window.
     denied=false
     g.events.PLAYER_REGEN_ENABLED() tick(8)
     assert(h.db.PROFS[a.name].jobs[171].skill==301 and shows("Up to date"))
+    -- Reaching 300 is sent by itself; gathering has no new recipe to carry it.
+    skill=299
+    g.events.SKILL_LINES_CHANGED() g.updateJobs() tick(5)
+    assert(h.db.PROFS[a.name].jobs[171].skill==299)
+    skill=300
+    g.events.SKILL_LINES_CHANGED() tick(5)
+    assert(h.db.PROFS[a.name].jobs[171].skill==300)
     GetProfessionInfo=getInfo
     g.events.SKILL_LINES_CHANGED() g.updateJobs() tick(5)
     H.go(1)
@@ -706,21 +713,21 @@ do -- Optional tabs: a switched-off domain neither leaves nor enters; others do.
     wire={}
 
     -- Mine stay with me...
-    g.put("PROFS",a.name,jobs(111),"PROFS_UPD")
+    g.put("PROFS",a.name,jobs(311),"PROFS_UPD")
     scanBank(a,1,11)
     assert(a.usury.create(b.name,500,"held by me"))
     tick(5)
-    assert(h.db.PROFS[a.name].jobs[171].skill~=111 and stack(b,1)~=11 and not debts(b,"held by me"))
+    assert(h.db.PROFS[a.name].jobs[171].skill~=311 and stack(b,1)~=11 and not debts(b,"held by me"))
     assert(g.db.dirty["PROFS:"..a.name] and g.db.dirty["BANK:snapshot"] and not g.status())
     -- ...also when guildmates come back online.
     g.online=false g.scan() tick(3)
     -- ...and theirs do not reach me.
-    h.put("PROFS",b.name,jobs(222),"PROFS_UPD")
+    h.put("PROFS",b.name,jobs(322),"PROFS_UPD")
     advance(1)
     scanBank(b,2,22)
     assert(b.usury.create(a.name,700,"made while I was away"))
     tick(5)
-    assert((g.db.PROFS[b.name] or jobs(0)).jobs[171].skill~=222 and stack(a,2)~=22)
+    assert((g.db.PROFS[b.name] or jobs(0)).jobs[171].skill~=322 and stack(a,2)~=22)
     assert(not debts(a,"made while I was away") and a.usury.badge()==0)
 
     -- The other domains keep working, live and through a pull sync, both ways.
@@ -741,7 +748,7 @@ do -- Optional tabs: a switched-off domain neither leaves nor enters; others do.
     advance(30)
     active=b h.sync(true) tick(12)
     assert(not h.status(),"a bank request must not hang")
-    assert(h.db.PROFS[a.name].jobs[171].skill~=111 and stack(b,1)~=11 and not debts(b,"held by me"))
+    assert(h.db.PROFS[a.name].jobs[171].skill~=311 and stack(b,1)~=11 and not debts(b,"held by me"))
     assert(not leaked(a.name),leaked(a.name))
 
     -- Back on: mine go out and theirs come in, even with Auto Sync off.
@@ -750,8 +757,8 @@ do -- Optional tabs: a switched-off domain neither leaves nor enters; others do.
     g.settings.autoUpdate=false
     for _,d in ipairs(off) do g.setShares(d,true) end
     tick(40)
-    assert(h.db.PROFS[a.name].jobs[171].skill==111 and stack(b,1)==11 and debts(b,"held by me"))
-    assert(g.db.PROFS[b.name].jobs[171].skill==222 and stack(a,2)==22 and debts(a,"made while I was away"))
+    assert(h.db.PROFS[a.name].jobs[171].skill==311 and stack(b,1)==11 and debts(b,"held by me"))
+    assert(g.db.PROFS[b.name].jobs[171].skill==322 and stack(a,2)==22 and debts(a,"made while I was away"))
     assert(a.usury.badge()==1 and not next(g.db.dirty) and not g.status())
 
     -- A newer snapshot arriving before mine is sent must not swallow my tabs.
@@ -1283,7 +1290,7 @@ local function testGear()
         end
         error("no button "..label)
     end
-    active=a a.toggle()
+    active=a a.toggle() a.hub.go(1)
     press("Gear Check") advance(1)
     local box,model
     for i=before+1,#frames do
@@ -1549,13 +1556,13 @@ local function testLFG()
     assert(m[4].n=="Silent Stranger" and m[4].r==nil,"no role and no addon record: no guess")
     assert(packets[#packets].need.DPS==1 and packets[#packets].need.TANK==0 and packets[#packets].need.HEAL==0)
     show(b)
-    assert(text(b,"Random Stranger") and text(b,"Silent Stranger") and text(b,"DPS 1"))
+    assert(text(b,"Random Stranger") and text(b,"Silent Stranger") and text(b,"1 DPS"))
     -- A role change at the leader reaches everyone: the free places follow.
     roles.party1="DAMAGER"
     active=a a.lfg.events.PLAYER_ROLES_ASSIGNED() tick(5)
     assert(packets[#packets].need.HEAL==1 and packets[#packets].need.DPS==0)
     b.hub.redraw()
-    assert(text(b,"HEAL 1") and not text(b,"DPS 1"))
+    assert(text(b,"1 HEAL") and not text(b,"1 DPS"))
     mark=#packets
     active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(5)
     assert(sent("LFG_SET",mark)==0,"nothing changed, nothing sent")
@@ -1826,3 +1833,115 @@ local function testAlts()
     print("Alts: first main, change of main, two clients, forged claims, other guild, leaving and the 1.0.0 client OK")
 end
 testAlts()
+
+local function testHome()
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+    local me,peer=names.raid1,names.raid2
+    local saved={GetNumGuildMembers,GetGuildRosterInfo,C_Club,C_TradeSkillUI,GetGuildRosterShowOffline,SetGuildRosterShowOffline}
+    guild="Alpha"
+    -- name, class, level, online
+    local rows={{me,"MAGE",60,true},{peer,"WARRIOR",60,true},{"Quiet Rogue","ROGUE",42,false},
+        {"Quiet Druid","DRUID",60,false}}
+    local showOffline,toggles=false,0
+    GetGuildRosterShowOffline=function() return showOffline end
+    SetGuildRosterShowOffline=function(v) showOffline=v toggles=toggles+1 end
+    GetNumGuildMembers=function() return #rows,nil,2 end
+    GetGuildRosterInfo=function(i)
+        local r=rows[i]
+        return r[1].."-Forever","Member",r[1]==me and 0 or 2,r[3],nil,nil,nil,nil,r[4],nil,r[2]
+    end
+    C_Club,C_TradeSkillUI=nil,{}
+    local a=client(me,nil,{language="en",settings={}})
+    active=a
+    local g,H=a.guild,a.hub
+    local function text(part)
+        local list=H.body.scrolls and H.body.scrolls.home
+        for _,surface in ipairs({list,H.body}) do
+            for _,kind in ipairs({"label","button"}) do
+                for i=1,surface and surface.used[kind] or 0 do
+                    local w=surface.pool[kind][i]
+                    local value=kind=="label" and w.value or w.label.value
+                    if w:visible() and tostring(value):find(part,1,true) then return w end
+                end
+            end
+        end
+    end
+    tick(8)
+    a.toggle()
+    assert(H.section==9,"the first window opens on Home")
+    assert(toggles==2 and showOffline==false,"the offline filter is read once and put back")
+    local data=a.home.collect()
+    assert(data.total==4 and data.known==4 and data.online==2 and data.top==3)
+    assert(data.classes.ROGUE==1 and data.classes.DRUID==1)
+    -- My role is chosen (the test character says RDD), the rogue is only guessed.
+    assert(data.roles.RDD.chosen==1 and data.roles.MDD.guessed==1 and data.unknown==2)
+    assert(data.addon==1 and data.shared==0 and not data.fromGame)
+    assert(text("Home shows")==nil and text("Characters") and text("Nobody has shared professions yet"))
+    assert(text("No rosters yet"))
+
+    g.put("PROFS",me,{jobs={[171]={skill=300,recipes={}},[182]={skill=200,recipes={}}}},"PROFS_UPD")
+    g.put("ROSTERS","Home:1",{owner=me,core={me},bench={},size=10,name="First",progress={["Barrow Deeps"]=4}},"ROSTER_UPD")
+    tick(2)
+    data=a.home.collect()
+    assert(data.shared==1 and data.professions[171]==1 and not data.professions[182])
+    assert(data.rosters[1].name=="First" and data.rosters[1].raids[1].down==4 and data.rosters[1].raids[1].total==9)
+    H.redraw()
+    assert(text("First") and text("4/9") and text("of 1 who shared"))
+    -- Both widths, and a language switch.
+    for _,size in ipairs({{980,500,true},{1400,700,false}}) do
+        H.w,H.h,H.chat=size[1],size[2],size[3]
+        H.draw()
+        assert(H.section==9 and text("First"))
+    end
+    a.language="uk" H.draw() assert(text("Прогрес ростерів")) a.language="en" H.draw()
+
+    -- The window comes back where it was left, not on Home.
+    H.go(3) a.toggle() a.toggle() assert(H.section==3)
+    H.go(9)
+    g.openRoster("Home:1") assert(H.section==2)
+
+    -- The game's own list wins when it has professions.
+    local info={{profession1ID=171,profession1Rank=300},{profession1ID=186,profession1Rank=300,profession2ID=171,profession2Rank=1},{}}
+    local enabled,asked=true,0
+    C_Club={GetGuildClubId=function() return 7 end,
+        GetClubMembers=function() asked=asked+1 return {1,2,3} end,
+        GetMemberInfo=function(_,i) return info[i] end}
+    C_TradeSkillUI.IsGuildTradeSkillsEnabled=function() return enabled end
+    -- A client that failed stays quiet until the next login.
+    assert(not a.home.collect().fromGame and asked==0)
+    clients={}
+    a=client(me,nil,{language="en",settings={}})
+    active=a g=a.guild H=a.hub
+    tick(8)
+    data=a.home.collect()
+    assert(data.fromGame and data.shared==2 and data.professions[171]==1 and data.professions[186]==1)
+    a.toggle()
+    assert(text("whole guild") and text("Have professions"))
+
+    -- A server that fills nothing in: waits a little, then gives up for good.
+    clients={}
+    a=client(me,nil,{language="en",settings={}})
+    active=a tick(8)
+    info={{},{},{}}
+    assert(not a.home.collect().fromGame)
+    advance(11)
+    assert(not a.home.collect().fromGame)
+    local before=asked
+    info={{profession1ID=171,profession1Rank=300}}
+    advance(11)
+    assert(not a.home.collect().fromGame and asked==before,"not asked again")
+
+    -- A broken call is silent too.
+    clients={}
+    a=client(me,nil,{language="en",settings={}})
+    active=a tick(8)
+    C_Club.GetClubMembers=function() error("not here") end
+    assert(not a.home.collect().fromGame)
+
+    GetNumGuildMembers,GetGuildRosterInfo,C_Club,C_TradeSkillUI,GetGuildRosterShowOffline,SetGuildRosterShowOffline=unpack(saved,1,6)
+    print("Home: counts, roles, synced and game professions, quiet failure, rosters, offline filter and both sizes OK")
+end
+testHome()
