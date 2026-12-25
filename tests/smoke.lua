@@ -8,7 +8,7 @@ local function widget(parent)
     frames[#frames+1]=w
     return w
 end
-for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID SetFocus SetUnit AddMessage"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID EnableKeyboard SetFocus SetUnit AddMessage"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
 function methods:SetScrollChild(child) self.child=child end
@@ -2726,6 +2726,67 @@ local function testHiddenHover()
     print("Hidden pages: no tooltips without hover, no leftover widgets between tabs OK")
 end
 testHiddenHover()
+
+local function testHotkey()
+    local H=F.hub
+    local saved={IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown,InCombatLockdown}
+    local bound,taken={},{}
+    GetBindingAction=function(key) return taken[key] or "" end
+    ClearOverrideBindings=function() bound={} end
+    SetOverrideBindingClick=function(_,_,key,name) bound[key]=name end
+    local held={}
+    IsControlKeyDown=function() return held.ctrl end
+    IsShiftKeyDown=function() return held.shift end
+    IsAltKeyDown=function() return held.alt end
+    RaidManagerForeverDB.hotkey=nil
+    -- The default is taken only while the game leaves it free.
+    F.applyHotkey()
+    assert(bound["SHIFT-J"]=="RaidManagerForeverHotkey")
+    local open=F.mainVisible()
+    RaidManagerForeverHotkey.scripts.OnClick(RaidManagerForeverHotkey)
+    assert(F.mainVisible()~=open)
+    taken["SHIFT-J"]="TOGGLEGUILDTAB"
+    F.applyHotkey()
+    assert(not next(bound) and F.hotkey()==nil)
+    taken["SHIFT-J"]=nil
+    F.applyHotkey()
+    if not F.mainVisible() then F.toggle() end
+    H.go(7)
+    local function catcher()
+        for _,w in ipairs(frames) do if w.scripts.OnKeyDown and w.scripts.OnEvent and w:visible() then return w end end
+    end
+    local function press(key) local c=catcher() c.scripts.OnKeyDown(c,key) end
+    click("Shift-J")
+    held.shift=true
+    press("LSHIFT")
+    assert(catcher(),"a lone modifier is not a shortcut")
+    press("K")
+    assert(RaidManagerForeverDB.hotkey=="SHIFT-K" and bound["SHIFT-K"] and not bound["SHIFT-J"] and not catcher())
+    -- A key the game uses is taken only after a confirmation.
+    held.shift=nil taken.M="TOGGLEWORLDMAP"
+    click("Shift-K")
+    press("M")
+    assert(RaidManagerForeverDB.hotkey=="SHIFT-K")
+    click("Use it anyway")
+    assert(RaidManagerForeverDB.hotkey=="M" and bound.M)
+    -- "M" is part of many captions, so find the shortcut button by its whole label.
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnClick and w.label and w.label.value=="M" then w.scripts.OnClick(w,"LeftButton") break end
+    end
+    press("ESCAPE")
+    assert(RaidManagerForeverDB.hotkey=="M" and not catcher())
+    click("Clear")
+    assert(RaidManagerForeverDB.hotkey==false and not next(bound))
+    InCombatLockdown=function() return true end
+    click("Not set")
+    assert(not catcher())
+    RaidManagerForeverDB.hotkey=nil
+    IsControlKeyDown,IsShiftKeyDown,IsAltKeyDown,InCombatLockdown=unpack(saved,1,4)
+    GetBindingAction,ClearOverrideBindings,SetOverrideBindingClick=nil,nil,nil
+    H.go(1)
+    print("Window shortcut: free default, capture, taken key confirmation, clear and combat OK")
+end
+testHotkey()
 
 -- Head of Onyxia: the faction's head, its quest reward and the pair they form.
 local function testQuestHead()

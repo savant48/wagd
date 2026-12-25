@@ -518,6 +518,77 @@ local function requestFeature()
     s:label(18,128,424,20,T("Press Ctrl+C to copy, then the window closes"),muted,M.fontSm)
     s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
 end
+-- The shortcut is an override binding: the game's saved bindings are never written.
+-- hotkey: nil is the default (only while the game leaves it free), false is none,
+-- a string is the player's choice, taken over from the game on purpose.
+local DEFAULT_KEY="SHIFT-J"
+local hotkeyButton,boundKey
+local function gameBinding(key)
+    local action=GetBindingAction and GetBindingAction(key) or ""
+    if action=="" then return end
+    return _G["BINDING_NAME_"..action] or action
+end
+local function keyName(key) return (key:gsub("SHIFT%-","Shift-"):gsub("CTRL%-","Ctrl-"):gsub("ALT%-","Alt-")) end
+function F.hotkey()
+    local key=RaidManagerForeverDB.hotkey
+    if key==nil then return not gameBinding(DEFAULT_KEY) and DEFAULT_KEY or nil end
+    return key or nil
+end
+function F.applyHotkey()
+    if not SetOverrideBindingClick or InCombatLockdown() then return end
+    local key=F.hotkey()
+    -- Binding itself raises UPDATE_BINDINGS, so stop when nothing changes.
+    if key==boundKey then return end
+    if not hotkeyButton then
+        hotkeyButton=CreateFrame("Button","RaidManagerForeverHotkey",UIParent)
+        hotkeyButton:RegisterForClicks("AnyUp")
+        hotkeyButton:SetScript("OnClick",function() F.toggle() end)
+    end
+    boundKey=key
+    ClearOverrideBindings(hotkeyButton)
+    if key then SetOverrideBindingClick(hotkeyButton,false,key,"RaidManagerForeverHotkey") end
+end
+local function setHotkey(key)
+    RaidManagerForeverDB.hotkey=key
+    F.applyHotkey()
+end
+local modifierKeys={LSHIFT=true,RSHIFT=true,LCTRL=true,RCTRL=true,LALT=true,RALT=true,LMETA=true,RMETA=true,UNKNOWN=true}
+local function captureHotkey(pending)
+    if InCombatLockdown() then F.say("Shortcuts cannot be changed in combat.") return end
+    local s=H.modal(460,212,T("Open window shortcut"))
+    local list=s:scroll("hotkey",26,48,416,20)
+    local catcher=list.catcher
+    if not catcher then
+        catcher=CreateFrame("Frame",nil,list.frame)
+        list.catcher=catcher
+        catcher:SetAllPoints()
+        catcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+        -- A frame that holds the keyboard must not stay up in a fight.
+        catcher:SetScript("OnEvent",function(self) if self:IsVisible() then H.close() end end)
+    end
+    catcher:EnableKeyboard(true)
+    list:finish(20,0)
+    local text=pending and T("%s is used by the game: %s. The addon takes it over while it is assigned here.")
+        :format(keyName(pending),gameBinding(pending))
+        or T("Press the key combination. Escape cancels.")
+    wrapped(s,18,76,424,text)
+    if pending then
+        s:button(18,164,200,M.btnLgH,T("Use it anyway"),function()
+            setHotkey(pending) H.close() H.redraw()
+        end,"primary")
+    end
+    s:button(332,164,110,M.btnLgH,T("Cancel"),H.close)
+    catcher:SetScript("OnKeyDown",function(_,key)
+        if key=="ESCAPE" then H.close() return end
+        if modifierKeys[key] then return end
+        key=(IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")..key
+        if gameBinding(key) then
+            captureHotkey(key)
+        else
+            setHotkey(key) H.close() H.redraw()
+        end
+    end)
+end
 -- The scrollable part of Settings. Returns the height it needs.
 local function settingsPage(s,view)
     local G=F.guild
@@ -552,6 +623,14 @@ local function settingsPage(s,view)
             G.settings.uiScale==scale and "on" or "plain")
     end
     s:button(11*step+38,y+18,reset,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain",nil,false,M.fontSm)
+    y=y+50
+
+    heading(s,0,y,w,"Open window shortcut")
+    local key=F.hotkey()
+    s:button(0,y+18,164,M.btnH,key and keyName(key) or T("Not set"),function() captureHotkey() end,key and "on" or "plain")
+    if key then
+        s:button(172,y+18,112,M.btnH,T("Clear"),function() setHotkey(false) H.redraw() end)
+    end
     y=y+50
 
     -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.

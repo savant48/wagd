@@ -635,6 +635,7 @@ function events.PLAYER_LOGIN()
         else F.toggle() end
     end
     F.createMinimapButton()
+    F.applyHotkey()
 end
 function events.PLAYER_ENTERING_WORLD()
     roster()
@@ -664,7 +665,8 @@ function events.UNIT_NAME_UPDATE(unit)
     end
 end
 function events.PLAYER_EQUIPMENT_CHANGED() equipmentChanged(true) end
-function events.PLAYER_REGEN_ENABLED() equipmentChanged() F.scanTier() end
+function events.PLAYER_REGEN_ENABLED() equipmentChanged() F.scanTier() F.applyHotkey() end
+function events.UPDATE_BINDINGS() F.applyHotkey() end
 events.BAG_UPDATE_DELAYED = F.scanTier
 function events.CHAT_MSG_ADDON(...) F.receive(...) end
 function events.ENCOUNTER_LOOT_RECEIVED(_, id, _, _, name) F.recordLoot(F,F.guild.name(name),id) end
