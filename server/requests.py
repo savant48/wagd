@@ -1,4 +1,5 @@
-"""Work with feature requests on the home server over SSH. The admin password is not used.
+"""Work with feature requests on the home server, over SSH or on the server itself.
+The admin password is not used.
 
 python server/requests.py list                 all requests
 python server/requests.py show ID              one request; screenshots go to .work/requests/ID/
@@ -6,6 +7,7 @@ python server/requests.py status ID STATUS     New, InProgress, Done, Released o
 python server/requests.py release              every Done request becomes Released
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -14,15 +16,15 @@ from pathlib import Path
 
 SERVER = "server"
 DIR = "/home/server/docker/rmf-requests"
-SITE = "http://192.168.50.181:8090"
+LOCAL = os.name != "nt" and Path(DIR).is_dir()
+SITE = "http://127.0.0.1:8090" if LOCAL else "http://192.168.50.181:8090"
 STATUSES = ("New", "InProgress", "Done", "Released", "Rejected")
 OUT = Path(__file__).resolve().parents[1] / ".work" / "requests"
 
 
 def remote(command, data=None):
-    run = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SERVER, f"cd {DIR} && {command}"],
-        input=data, capture_output=True, timeout=180)
+    shell = ["sh", "-c"] if LOCAL else ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", SERVER]
+    run = subprocess.run(shell + [f"cd {DIR} && {command}"], input=data, capture_output=True, timeout=180)
     if run.returncode:
         sys.exit(run.stderr.decode("utf-8", "replace").strip() or f"ssh failed: {run.returncode}")
     return run.stdout

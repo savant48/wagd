@@ -138,7 +138,8 @@ function sync.plan(waiting)
     end
     options.base,options.waiting,options.skip=base,waiting,s.skip
     local plan=flb.plan(options)
-    if flb.failures>failures then return end
+    -- Without FLB's tooltip block Best in slot is unknown: move nothing.
+    if flb.failures>failures or plan.noBis then return end
     local target,ours,rows=copy(base),{},{}
     for id in pairs(kept) do ours[id]=true end
     for _,row in ipairs(plan.rows) do
@@ -283,7 +284,8 @@ local function check()
         resume=true
         return
     end
-    if flb.previewOpen() then return schedule(SETTLE) end
+    -- Best in slot is read off a tooltip: wait while the player looks at one.
+    if flb.previewOpen() or GameTooltip:IsShown() then return schedule(SETTLE) end
     local now=gear()
     if not now then return schedule(SETTLE) end
     if now==s.gear then return sync.hide() end

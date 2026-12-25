@@ -61,6 +61,23 @@ local api={version=6,UPGRADE_GAIN=.05,
     OnWishListChanged=function(fn) listChanged=fn end,
 }
 ForeverLevelingBiS_API=api
+-- FLB's tooltip block: a star on the spec row of a Best in slot item. Every
+-- item is Best in slot here unless a test says otherwise.
+local notBis,blockShown={},true
+local tipLines=0
+GameTooltip.SetItemByID=function(_,id)
+    local text={"Item"}
+    if blockShown then
+        text[2]="|TIcon:14:14|t Forever Leveling BiS"
+        text[3]=" "
+        text[4]="Fire"..(notBis[id] and "" or " |TMedia\\TipStar:0|t")
+        text[5]="Frost"..(notBis[id] and "" or " |TMedia\\TipStar:0|t")
+    end
+    tipLines=#text
+    for i,value in ipairs(text) do _G["GameTooltipTextLeft"..i]={GetText=function() return value end} end
+end
+GameTooltip.NumLines=function() return tipLines end
+GameTooltip:Hide()
 assert(flb.available() and flb.supportsSpecLines() and flb.supportsWishLists())
 api.version=3
 assert(flb.available() and not flb.supportsSpecLines() and not flb.supportsWishLists())
@@ -140,6 +157,29 @@ give(heads[1],100) give(heads[2],65) give(heads[3],64)
 p=plan()
 assert(find(p,heads[2]).p==2 and not find(p,heads[3]) and levels(p,"HEAD")=="1/1/0")
 
+-- Rings and trinkets have no cutoff: a far weaker one still fills P2 and P3.
+wipeItems()
+for _,group in ipairs({rings,trinkets}) do
+    give(group[1],100) give(group[2],90) give(group[3],10) give(group[4],9) give(group[5],8)
+end
+p=plan()
+assert(levels(p,"FINGER")=="2/2/1" and levels(p,"TRINKET")=="2/2/1")
+assert(find(p,rings[3]).p==2 and find(p,trinkets[5]).p==3)
+
+-- A loss never takes P2, only P3; rings and trinkets do not care.
+wipeItems()
+give(heads[1],100,5) give(heads[2],90,-3) give(heads[3],80,4) give(heads[4],70,0)
+for _,group in ipairs({rings,trinkets}) do
+    give(group[1],100) give(group[2],90) give(group[3],80,-3)
+end
+for _,id in ipairs({heads[2],heads[3],heads[4],rings[3],trinkets[3]}) do notBis[id]=true end
+flb.invalidate()
+p=plan({upgrades=false})
+assert(find(p,heads[1]).p==1 and find(p,heads[3]).p==2)
+assert(find(p,heads[2]).p==3 and find(p,heads[4]).p==3)
+assert(find(p,rings[3]).p==2 and find(p,trinkets[3]).p==2)
+notBis={} flb.invalidate()
+
 -- Upgrades only uses the API threshold; the full plan still shows usable items.
 wipeItems()
 give(heads[1],100,0) give(heads[2],80,.05) gains[heads[3]]=nil scores[heads[3]]=90
@@ -150,6 +190,30 @@ assert(find(p,heads[1]).p==1 and find(p,heads[2]).p==2 and not find(p,heads[3]))
 -- Cutoff is measured against the best usable item, upgrade or not.
 give(heads[2],60,1)
 assert(plan().rows[1].top==100)
+
+-- P1 is Best in slot only: a higher score or a bigger gain is not enough.
+wipeItems() flb.invalidate()
+notBis[heads[1]]=true
+give(heads[1],100,12) give(heads[2],90,9) give(heads[3],80,8)
+p=plan()
+assert(find(p,heads[1]).p==2 and find(p,heads[2]).p==1 and find(p,heads[3]).p==2)
+-- Best in slot is not from a raid: nothing from the raid takes P1.
+notBis[heads[2]],notBis[heads[3]]=true,true
+flb.invalidate()
+p=plan()
+assert(find(p,heads[1]).p==2 and levels(p,"HEAD")=="0/2/1")
+assert(levels(plan({depth=1}),"HEAD")=="0/0/0")
+-- A Best in slot piece that is a loss on its own is still P1.
+notBis[heads[2]]=nil flb.invalidate()
+give(heads[2],60,-5)
+p=plan()
+assert(find(p,heads[2]).p==1 and find(p,heads[1]).p==2)
+-- Without FLB's tooltip block nothing is P1 and the plan says why.
+blockShown=false flb.invalidate()
+p=plan()
+assert(p.noBis and levels(p,"HEAD"):match("^0/"))
+blockShown=true notBis={} flb.invalidate()
+assert(not plan().noBis)
 
 -- Tier tokens are rated as the class set piece.
 wipeItems()
@@ -170,6 +234,9 @@ give(d[1][1],10) give(d[2][1],50) scores[d[3][1]]=90
 assert(find(plan(),token).query==d[2][1])
 UnitClass=unitClass
 
+-- The set pieces below are not Best in slot.
+for _,id in ipairs(F.tierClasses.MAGE[1]) do notBis[id]=true end
+flb.invalidate()
 -- A set token left out of a Score plan is still shown, with the reason.
 reset() wipeItems()
 local heads3=plain("HEAD")
@@ -229,6 +296,8 @@ row=find(plan({depth=2,set=2}),tokens[3])
 assert(row.status=="exists" and row.p==2)
 reset()
 assert(find(plan({depth=2,set=2,mode="replace"}),tokens[3]).p==1)
+
+notBis={} flb.invalidate()
 
 -- Weapons by setup.
 wipeItems()
@@ -376,6 +445,14 @@ local function modalHas(text)
         end
     end
 end
+-- A new preview offers all three levels, every usable item and no auto-sync.
+assert(flb.defaults.depth==3 and flb.defaults.upgrades==false and not F.flbsync.enabled())
+win.import.scripts.OnClick(win.import,"LeftButton")
+assert(F.hub.dialog and modalHas("P1–P2–P3").variant=="on")
+click("Cancel")
+requested[heads[2]]=nil
+-- The scenarios below plan two levels of upgrades.
+flb.defaults={depth=2,upgrades=true}
 win.import.scripts.OnClick(win.import,"LeftButton")
 assert(F.hub.overlay.frame:visible() and modalHas("Loading items: 0/1") and requested[heads[2]]==1)
 assert(modalHas("Fire") and modalHas("FLB Score (Raids)") and modalHas("P1: 1   P2: 1"))
@@ -431,6 +508,9 @@ click("Cancel")
 -- A passed-over set token is listed in the preview with its reason.
 give(piece,1,0)
 click("Import FLB")
+-- Set pieces take P1 only when the player asks: the button starts off.
+assert(modalHas("Set P1: —") and modalHas("Not an upgrade"))
+click("Set P1: —")
 assert(modalHas("Set P1: 2") and not modalHas("Not an upgrade"))
 click("Set P1: 2")
 assert(modalHas("Set P1: 4"))
@@ -439,7 +519,7 @@ assert(modalHas("Set P1: —") and modalHas("Not an upgrade"))
 click("Upgrades only")
 assert(modalHas("Outside P1–P2–P3") or modalHas("Outside P1–P2"))
 F.language="uk" F.relabel() F.hub.close() flb.open()
-assert(modalHas("Сет P1: 2"))
+assert(modalHas("Сет P1: —"))
 F.language="en" F.relabel() F.hub.close()
 scores[piece],gains[piece]=nil,nil
 click("Import FLB")
@@ -720,7 +800,7 @@ fresh(rings[3])
 assert(F.me.wishlist[rings[3]].p==1)
 local saved=sync.state()
 assert(saved.options.spec=="Fire" and saved.options.mode=="fill" and saved.options.depth==2
-    and saved.options.upgrades and saved.options.set==2 and saved.options.source=="score")
+    and saved.options.upgrades and saved.options.set==0 and saved.options.source=="score")
 assert(saved.imported[heads[1]].p==1 and saved.imported[heads[2]].p==2 and saved.imported[heads[3]].p==2)
 assert(not saved.imported[rings[3]] and sync.enabled())
 swap()

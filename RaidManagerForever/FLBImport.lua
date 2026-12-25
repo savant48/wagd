@@ -7,6 +7,9 @@ F.flb=flb
 local T=F.T
 
 local CUTOFF=.65
+-- Rings and trinkets offer few scored raid items, often far behind one with an
+-- effect: P2 and P3 take every one of them.
+local NO_CUTOFF={FINGER=true,TRINKET=true}
 local LOAD_TIMEOUT,DEBOUNCE=2.5,.15
 local SLOTS={"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LEGS","FEET",
     "FINGER","TRINKET","WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
@@ -14,7 +17,7 @@ local SLOT_INDEX={}
 for i,slot in ipairs(SLOTS) do SLOT_INDEX[slot]=i end
 local SETUPS={twohand="Two-Hand",dualwield="Dual Wield",shield="Shield",held="Off-hand",onehand="One-hander"}
 local QUALITY={epic="a335ee",rare="0070dd",uncommon="1eff00",common="ffffff"}
-local TIER_COLORS={"fbbf24","38bdf8","cbd5e1"}
+local TIER_COLORS={"fbbf24","38bdf8","4ade80"}
 
 -- Adapter --------------------------------------------------------------------
 function flb.api() return _G.ForeverLevelingBiS_API end
@@ -147,7 +150,62 @@ local function equipLoc(id)
     return str(loc)
 end
 
-local function rate(id,line,pending)
+-- Best in slot -----------------------------------------------------------------
+-- The public API does not give FLB's Best in slot list, so it is read off the
+-- block FLB adds to item tooltips: the spec's row there carries a star. The
+-- list counts every source, set bonuses and the player's FLB filters.
+local bisCache={}
+
+local function plainText(text)
+    return (text:gsub("|T.-|t",""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("^%s+",""):gsub("%s+$",""))
+end
+
+-- Whether FLB drew its block, and whether the row of this spec line has the star.
+local function readTooltip(id,line)
+    local label
+    if line and line>1 then
+        for _,v in ipairs(flb.specLines()) do
+            if v.line==line then label=plainText(v.label) end
+        end
+    end
+    GameTooltip:SetOwner(UIParent,"ANCHOR_NONE")
+    GameTooltip:SetItemByID(id)
+    local title,star=false,false
+    for i=1,GameTooltip:NumLines() do
+        local region=_G["GameTooltipTextLeft"..i]
+        local text=region and str(region:GetText())
+        if text then
+            if not title then title=text:find("Forever Leveling BiS",1,true)~=nil
+            else
+                -- FLB puts blank spacer lines around its rows.
+                local words=plainText(text)
+                if words~="" and (not label or words:find(label,1,true)) then
+                    star=text:find("TipStar",1,true)~=nil
+                    break
+                end
+            end
+        end
+    end
+    GameTooltip:Hide()
+    return title,star
+end
+
+-- true or false, or nil while it cannot be told: the item is still loading, the
+-- player is looking at a tooltip, or FLB shows no block (flb.unreadable).
+local function isBis(id,line,pending)
+    local key=(line or 1)..":"..id
+    if bisCache[key]~=nil then return bisCache[key] end
+    local cached=C_Item.IsItemDataCachedByID
+    if cached and not cached(id) or GameTooltip:IsShown() then pending[id]=true return end
+    local title,star=readTooltip(id,line)
+    if not title then flb.unreadable=true return end
+    bisCache[key]=star
+    return star
+end
+
+-- With `check`, a Best in slot piece wins over a higher score, and the fourth
+-- result says whether the chosen one is Best in slot.
+local function rate(id,line,pending,check)
     local slot=tokenSlot[id]
     local queries={}
     if slot then
@@ -155,23 +213,26 @@ local function rate(id,line,pending)
         if not class or F.tierTokens[class.family][slot]~=id then return end
         for _,variant in ipairs(class) do queries[#queries+1]=variant[slot] end
     else queries[1]=id end
-    local best,bestScore,bestGain
+    local best,bestScore,bestGain,bestBis
     for _,query in ipairs(queries) do
         -- A weapon that only goes in the off hand is worth its off-hand score.
         local value,loadingScore=score(query,equipLoc(query)=="INVTYPE_WEAPONOFFHAND",line)
         local plus,loadingGain=gain(query,line)
         if loadingScore or loadingGain then pending[query]=true end
-        if value and plus and (not bestScore or value>bestScore) then
-            best,bestScore,bestGain=query,value,plus
+        if value and plus then
+            local bis=check and isBis(query,line,pending) or false
+            if not bestScore or bis and not bestBis or bis==bestBis and value>bestScore then
+                best,bestScore,bestGain,bestBis=query,value,plus,bis
+            end
         end
     end
-    return best,bestScore,bestGain
+    return best,bestScore,bestGain,bestBis
 end
 
 -- True while FLB cannot rate the item yet.
 function flb.loading(id,line)
     local pending={}
-    rate(id,line,pending)
+    rate(id,line,pending,true)
     return next(pending)~=nil
 end
 
@@ -295,6 +356,13 @@ local function put(list,id,slot,p)
 end
 flb.put=put
 
+-- P2 is for upgrades: a piece that is not one (FLB's tooltip shows a loss,
+-- set bonuses counted) waits for P3. Best in slot, rings and trinkets are exempt.
+local function levelOK(c,slot,p)
+    if p~=2 or c.bis or NO_CUTOFF[slot] then return true end
+    return c.gain==nil or c.gain>=threshold()
+end
+
 -- Hands an item may take with this setup.
 local function hands(id,kind,setup)
     if kind=="TWO" then
@@ -330,7 +398,7 @@ local function scorePools(options,pending,waiting)
         local slots=hands(id,kind,options.setup)
         if #slots>0 then
             local loading={}
-            local query,value,plus=rate(id,options.line,loading)
+            local query,value,plus,bis=rate(id,options.line,loading,true)
             local off
             if query and kind=="ONE" and #slots==2 then
                 local offLoading
@@ -342,7 +410,7 @@ local function scorePools(options,pending,waiting)
             -- Unfinished items join the plan once loaded or after the timeout.
             if query and (not wait or not waiting) then
                 if tokenSlot[id] then
-                    tokens[#tokens+1]={id=id,query=query,score=value,gain=plus,slot=slots[1],group=slots[1]}
+                    tokens[#tokens+1]={id=id,query=query,score=value,gain=plus,slot=slots[1],group=slots[1],bis=bis}
                 end
                 for i,slot in ipairs(slots) do
                     local rating=value
@@ -352,9 +420,12 @@ local function scorePools(options,pending,waiting)
                         top[group]=math.max(top[group] or 0,rating)
                         local wanted=rating>0
                         if options.upgrades then wanted=plus>=minimum end
+                        -- A Best in slot piece stays wanted even when it is a loss
+                        -- on its own (a set started one piece at a time), unless worn.
+                        if bis then wanted=not (options.upgrades and plus==0) end
                         if wanted then
                             pools[group]=pools[group] or {}
-                            table.insert(pools[group],{id=id,query=query,score=rating,gain=plus,slot=slot,group=group})
+                            table.insert(pools[group],{id=id,query=query,score=rating,gain=plus,slot=slot,group=group,bis=bis})
                         end
                     end
                 end
@@ -438,7 +509,8 @@ local function allocateScore(pools,top,base,options,overrides,picks)
         for _,group in ipairs(groupOrder(pools,options.setup,p)) do
             for _,c in ipairs(pools[group] or {}) do
                 if not used[c.id] and not sim[c.id]
-                    and (p==1 or c.score>=top[group]*CUTOFF)
+                    and (p==1 and c.bis or p>1 and (NO_CUTOFF[group] or c.score>=top[group]*CUTOFF))
+                    and levelOK(c,c.slot,p)
                     and fits(sim,c.id,c.slot,p) then
                     placeRow(rows,sim,used,c,p)
                 end
@@ -461,8 +533,8 @@ local function listEntries(ids,options,pending)
         local kind=F.kind(id)
         local slots={F.slot(id)}
         if kind=="ONE" and options.setup=="dualwield" then slots[2]="WEAPON_OFF" end
-        local query,value,plus=rate(id,options.line,pending)
-        entries[#entries+1]={id=id,query=query or id,score=value,gain=plus,slots=slots,
+        local query,value,plus,bis=rate(id,options.line,pending,true)
+        entries[#entries+1]={id=id,query=query or id,score=value,gain=plus,slots=slots,bis=bis,
             group=kind=="TWO" and "TWO" or slots[1],order=#entries+1}
     end
     return entries
@@ -482,7 +554,11 @@ local function allocateList(entries,base,options,overrides)
     end
     for _,c in ipairs(entries) do
         for p=1,options.depth do
-            for _,slot in ipairs(c.slots) do try(c,slot,p) end
+            if p>1 or c.bis then
+                for _,slot in ipairs(c.slots) do
+                    if levelOK(c,slot,p) then try(c,slot,p) end
+                end
+            end
         end
     end
     return rows,used
@@ -493,6 +569,7 @@ end
 -- around, instead of what the mode implies). Never writes to the wishlist.
 function flb.plan(options)
     local pending,overrides={},options.overrides or {}
+    flb.unreadable=false
     local base=options.base or (options.mode=="replace" and {} or F.me.wishlist)
     local rows,used,ideal,top,tokens
     local ignored=0
@@ -558,7 +635,7 @@ function flb.plan(options)
         if a.score~=b.score then return (a.score or 0)>(b.score or 0) end
         return a.id<b.id
     end)
-    return {rows=rows,pending=pending,ignored=ignored}
+    return {rows=rows,pending=pending,ignored=ignored,noBis=flb.unreadable and next(bisCache)==nil}
 end
 
 -- Moves one preview row to the next level that can hold it, swapping if full.
@@ -670,7 +747,7 @@ end
 
 -- Raid Browser badges: the main-spec gain, cached until FLB reports a change.
 local cache,badgeLoading={},{}
-function flb.invalidate() cache,badgeLoading={},{} end
+function flb.invalidate() cache,badgeLoading,bisCache={},{},{} end
 
 local function request(id)
     if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
@@ -695,6 +772,18 @@ function flb.upgrade(id)
     return value or nil
 end
 
+-- The set piece FLB would take from this token, nil until it can tell.
+function flb.piece(id)
+    if not flb.available() or not tokenSlot[id] then return end
+    local pending={}
+    local best=rate(id,1,pending)
+    if next(pending) then
+        for q in pairs(pending) do request(q) end
+        return
+    end
+    return best
+end
+
 -- Preview window ------------------------------------------------------------
 local session
 local paint
@@ -712,6 +801,8 @@ local function compute()
         if not found then session.options.source="score" end
     end
     session.options.waiting=not session.timedOut
+    -- A tooltip left open would keep Best in slot from being read.
+    GameTooltip:Hide()
     local plan=flb.plan(session.options)
     session.plan=plan
     local count=0
@@ -977,6 +1068,7 @@ paint=function()
     end
     local confirmed=signature and session.confirm==signature
     if loading then m:label(312,447,200,24,loading,H.muted,11)
+    elseif plan.noBis then m:label(312,447,200,24,T("flb_no_bis"),"fb7185",11)
     elseif removed>0 then m:label(312,447,200,24,T("flb_removes"):format(removed),"fb7185",11) end
     m:button(516,447,96,24,T("Cancel"),H.close,"plain")
     local apply=m:button(618,447,124,24,confirmed and T("flb_replace_confirm"):format(removed) or T("flb_apply"),function()
@@ -992,7 +1084,8 @@ paint=function()
         F.refresh()
     end,confirmed and "bad" or "primary")
     -- With auto-sync on, an import that adds nothing still records the settings.
-    apply:SetEnabled(selected>0 or auto and o.mode=="fill" and #plan.rows>0)
+    -- Best in slot unknown: nothing to import by.
+    apply:SetEnabled(not plan.noBis and (selected>0 or auto and o.mode=="fill" and #plan.rows>0))
 
     local entries={}
     if session.menu=="source" then
@@ -1021,12 +1114,15 @@ end
 
 function flb.previewOpen() return alive() and true or false end
 
+-- What a freshly opened preview starts with.
+flb.defaults={depth=3,upgrades=false}
+
 function flb.open()
     if not flb.available() or not F.me then return end
     subscribe()
     local lines=flb.specLines()
     session={lines=lines,wait=0,left=0,total=0,seen={},unchecked={},
-        options={source="score",line=lines[1].line,setup=lines[1].setup,depth=2,mode="fill",
-            upgrades=true,set=2,overrides={}}}
+        options={source="score",line=lines[1].line,setup=lines[1].setup,depth=flb.defaults.depth,mode="fill",
+            upgrades=flb.defaults.upgrades,set=0,overrides={}}}
     restart()
 end

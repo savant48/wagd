@@ -308,6 +308,36 @@ for _,class in pairs(F.tierClasses) do
     end
 end
 
+-- The set piece a wished token turns into for this character. A class with several
+-- sets is decided by the piece already held for that slot, then by FLB (own
+-- character only), then by the set held most. nil when nothing tells them apart.
+function F.tierPiece(token,className,record,own)
+    local class=F.tierClasses[className]
+    local info=class and class.lookup[token]
+    if not info or info.code~=1 then return end
+    local slot=info.slot
+    if #class==1 then return class[1][slot] end
+    local held={}
+    for i=1,#F.tierSlots do
+        local code=tonumber(record.tier and record.tier:sub(i,i))
+        if code and class[code-1] then held[i]=code-1 end
+    end
+    for _,id in pairs(record.equip or {}) do
+        local piece=class.lookup[id]
+        if piece and piece.code>1 then held[piece.slot]=piece.code-1 end
+    end
+    if held[slot] then return class[held[slot]][slot] end
+    local rated=own and F.flb.piece(token)
+    if rated then return rated end
+    local count,best,most,tied={},nil,0,false
+    for _,variant in pairs(held) do count[variant]=(count[variant] or 0)+1 end
+    for variant,n in pairs(count) do
+        if n>most then best,most,tied=variant,n,false
+        elseif n==most then tied=true end
+    end
+    if best and not tied then return class[best][slot] end
+end
+
 function F.scanTier()
     local class = F.tierClasses[F.me.class]
     if not class or not C_Container then return end

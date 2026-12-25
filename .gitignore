@@ -36,3 +36,6 @@ ehthumbs.db
 Desktop.ini
 .DS_Store!
 !RaidManagerForever/Media/
+
+# Kept on this machine only.
+/ideas.md

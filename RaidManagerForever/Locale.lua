@@ -500,6 +500,7 @@ local uk = {
     ["flb_status_full"]="Слот зайнятий",
     ["flb_status_noupgrade"]="Не апгрейд",
     ["flb_set_pieces"]="Сет P1: %s",
+    ["flb_no_bis"]="Увімкни тултипи FLB: BiS не читається",
     ["flb_status_below"]="Поза %s",
     ["flb_non_raid_skipped"]="Поза рейдами: %d",
     ["flb_show_badges"]="Показувати апгрейди FLB у Raid Browser",
@@ -549,6 +550,7 @@ local en={theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern",slot_back="Back
     flb_status_full="Slot full",
     flb_status_noupgrade="Not an upgrade",
     flb_set_pieces="Set P1: %s",
+    flb_no_bis="Turn on FLB tooltips to read BiS",
     flb_status_below="Outside %s",
     flb_non_raid_skipped="Non-raid: %d",
     flb_show_badges="Show FLB upgrade badges in Raid Browser",
@@ -564,6 +566,7 @@ local en={theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern",slot_back="Back
 -- Quest head and its reward.
 for key,value in pairs({
     ["Linked with: %s"]="Пов'язано з: %s",
+    ["From token: %s"]="З токена: %s",
     ["Reward not chosen"]="Нагороду не обрано",
     ["Reward owned"]="Нагорода вже є",
     ["Head received"]="Голову отримано",

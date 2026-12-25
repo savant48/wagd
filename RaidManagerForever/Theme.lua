@@ -26,7 +26,7 @@ local themes={
         inputBg="110f0d",inputBorder="3e3429",inputFocusBorder="c8a04b",scrollTrack="110f0d",scrollThumb="6b5638",
         scrollThumbHover="b8934a",divider="3b3228",
         textPrimary="f0e8d8",textSecondary="b8aa95",textMuted="7d7365",textHeading="e4c16b",textAccent="e3b852",
-        p1="fbbf24",p2="38bdf8",p3="cbd5e1",success="6ee7b7",warning="fbbf24",danger="fda4af",info="7dd3fc",
+        p1="fbbf24",p2="38bdf8",p3="4ade80",success="6ee7b7",warning="fbbf24",danger="fda4af",info="7dd3fc",
         staticOwnBg="142642",staticOwnBorder="3b6eb5",modalBorder="8c6f3e",
         successBg="142a20",successBorder="3f6b4a",popupBg="1d1a16",shadow=1,
     },
@@ -48,7 +48,7 @@ local themes={
         inputBg="0d111a",inputBorder="2b354f",inputFocusBorder="d4af37",scrollTrack="0b0e16",scrollThumb="41506b",
         scrollThumbHover="5a6c90",divider="252d42",
         textPrimary="e2e8f0",textSecondary="94a3b8",textMuted="687792",textHeading="f5d77f",textAccent="f5d77f",
-        p1="fbbf24",p2="38bdf8",p3="cbd5e1",success="6ee7b7",warning="fbbf24",danger="fda4af",info="7dd3fc",
+        p1="fbbf24",p2="38bdf8",p3="4ade80",success="6ee7b7",warning="fbbf24",danger="fda4af",info="7dd3fc",
         staticOwnBg="142642",staticOwnBorder="3f73aa",modalBorder="876e33",
         successBg="0c3029",successBorder="166452",popupBg="141926",shadow=0,
     },
@@ -112,6 +112,10 @@ for name,c in pairs({
     slotEmpty={"0e131e","1b2233"},whisper={"1b1628","734471"},
     check={"141926","333f5c"},checked={"d4af37","fff0b3"},
 }) do variants[name]={fixed=c,button=true} end
+-- A My Character card whose worn item is already wished, tinted by that priority.
+for name,c in pairs({wishP1={"2b2310","8a6d24"},wishP2={"10222f","2f6480"},wishP3={"11251a","2f7048"}}) do
+    variants[name]={fixed=c}
+end
 -- Roster columns are tinted by class: a dark fill under a brighter edge.
 for class,hex in pairs({MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
     PRIEST="ffffff",SHAMAN="489afc",PALADIN="f58cba",WARLOCK="9898ff"}) do

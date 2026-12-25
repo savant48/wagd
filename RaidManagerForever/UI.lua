@@ -15,7 +15,7 @@ local function syncScope()
 end
 local demandRaid,demandBoss,demandText=nil,nil,""
 local gold, muted = "f5d77f", "94a3b8"
-local tier = {"fbbf24","38bdf8","cbd5e1"}
+local tier = {"fbbf24","38bdf8","4ade80"}
 local function color(value,hex) return "|cff"..F.ThemeManager.text(hex)..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
 
@@ -108,6 +108,7 @@ local function subtab(b,on)
 end
 local function tooltip(b)
     if b.id and b.id > 0 and (not b.tipZone or b.tipZone(b)) then
+        -- b.pictured is the item pictured in place of b.id, a class piece for a token.
         if b.tipZone then
             -- A browser row: one fixed spot over its P1-P3 buttons, clear of the names.
             GameTooltip:SetOwner(b,"ANCHOR_NONE")
@@ -116,7 +117,8 @@ local function tooltip(b)
         else
             GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
         end
-        GameTooltip:SetItemByID(b.id)
+        GameTooltip:SetItemByID(b.pictured or b.id)
+        if b.pictured then GameTooltip:AddLine(T("From token: %s"):format(F.flb.name(b.id)),1,.84,.45) end
         -- b.wishes is the list of the player this widget describes, if not mine.
         local other=F.partner(b.wishes or F.me and F.me.wishlist,b.id)
         if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.flb.name(other)),1,.84,.45) end
@@ -204,12 +206,12 @@ end
 -- Raids & Wishlist icons link on Shift; F.ui.icon stays plain for the loot window.
 local function linkIcon(parent,x,y,size,action)
     return icon(parent,x,y,size,function(self,...)
-        if not shiftLink(self.id) and action then action(self,...) end
+        if not shiftLink(self.pictured or self.id) and action then action(self,...) end
     end)
 end
 local function setIcon(b,id)
     b.id = id
-    b.wishes = nil
+    b.wishes, b.pictured = nil, nil
     if id and id > 0 then
         local _, texture = item(id)
         b.tex:SetTexture(texture)
@@ -1035,7 +1037,20 @@ local function buildCharacter(page)
         model:SetShown(unit~=nil)
         if unit and unit~=currentUnit then model:SetUnit(unit) end
         currentUnit=unit
+        local member=state.roster[viewed]
+        local className=member and member.class or record.class
+        local class=F.tierClasses[className]
         for slot,card in pairs(cards) do
+            -- What is worn here; a set piece also fulfils a wish for its token.
+            local worn,best={},nil
+            for _,index in ipairs(F.slots[slot]) do
+                local id=record.equip[index]
+                if id then
+                    worn[id]=true
+                    local piece=class and class.lookup[id]
+                    if piece then worn[F.tierTokens[class.family][piece.slot]]=true end
+                end
+            end
             for i,b in ipairs(card.gear) do
                 local index=F.slots[slot][i]
                 setIcon(b,record.equip[index])
@@ -1048,15 +1063,24 @@ local function buildCharacter(page)
             end
             for p=1,3 do
                 local ids=F.occupants(record.wishlist,slot,p)
+                for _,id in ipairs(ids) do
+                    if worn[id] then best=best or p end
+                end
                 card.count[p]=#ids
                 card.empty[p]:SetShown(#ids==0)
                 for i,b in ipairs(card.wishes[p]) do
                     setIcon(b,ids[i])
                     b.wishes=record.wishlist
+                    local piece=ids[i] and F.tierPiece(ids[i],className,record,not test and viewed==F.name)
+                    if piece then
+                        b.pictured=piece
+                        b.tex:SetTexture(select(2,item(piece)))
+                    end
                     b:SetShown(ids[i]~=nil)
                 end
             end
             positionWishes(card)
+            style(card,best and "wishP"..best or "card")
         end
     end
     page:SetScript("OnShow",function() currentUnit=nil end)

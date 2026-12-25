@@ -2962,6 +2962,39 @@ local function testQuestHead()
 end
 testQuestHead()
 
+local function testWornWish()
+    local me=F.me
+    local saved={me.wishlist,me.equip,me.class,F.roster[F.name]}
+    F.roster[F.name]=nil
+    me.class="MAGE"
+    local head
+    for id in pairs(F.index) do
+        if F.slot(id)=="HEAD" and not F.questHead[id] then head=math.min(head or id,id) end
+    end
+    if not F.mainVisible() then F.toggle() end
+    F.hub.go(1) click("My Character")
+    local function card()
+        F.refresh() advance(1)
+        for _,w in ipairs(frames) do
+            if w.value=="Head" and w.parent.variant and w:visible() then return w.parent.variant end
+        end
+    end
+    local token,piece=F.tierTokens[F.tierClasses.MAGE.family][1],F.tierClasses.MAGE[1][1]
+    for p=1,3 do
+        me.wishlist,me.equip={[head]={p=p,slot="HEAD"}},{[1]=head}
+        assert(card()=="wishP"..p)
+        me.equip={}
+        assert(card()=="card")
+        -- A worn set piece fulfils the wish for its token.
+        me.wishlist,me.equip={[token]={p=p,slot="HEAD"}},{[1]=piece}
+        assert(card()=="wishP"..p)
+    end
+    me.wishlist,me.equip,me.class,F.roster[F.name]=unpack(saved,1,4)
+    F.refresh() advance(1)
+    print("My Character: worn wishes tint the card by priority, tier tokens included OK")
+end
+testWornWish()
+
 -- "Back" is two things: the cloak slot here, the error log's return button above.
 -- The slot stays English in Ukrainian too.
 local function testBackSlot()
@@ -3249,3 +3282,49 @@ local function testBrowserControls()
     print("Raid Browser type and slot filters and minimum width OK")
 end
 testBrowserControls()
+
+local function testTierPiece()
+    local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece}
+    local shift,linked=false,nil
+    IsShiftKeyDown=function() return shift end
+    ChatFrameUtil.LinkItem=function(id) linked=id end
+    C_Item.GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,id end
+
+    local token=F.tierTokens.Warden[1]
+    local druid=F.tierClasses.DRUID
+    local function pick(record,own) return F.tierPiece(token,"DRUID",record,own) end
+    F.flb.piece=function() return nil end
+    assert(F.tierPiece(token,"MAGE",{},false)==F.tierClasses.MAGE[1][1])
+    assert(not F.tierPiece(token,nil,{},false) and not F.tierPiece(F.tierTokens.Sentinel[1],"MAGE",{},false))
+    assert(not F.tierPiece(druid[1][1],"DRUID",{},false),"a class piece is not a token")
+    assert(not pick({},true),"nothing tells a druid's sets apart")
+    -- The bag code or the worn piece of this slot, then the set held most.
+    assert(pick({tier="300000"})==druid[2][1])
+    assert(pick({equip={[1]=druid[3][1]}})==druid[3][1])
+    assert(pick({equip={[3]=druid[4][2],[5]=druid[4][3],[10]=druid[2][4]}})==druid[4][1])
+    assert(not pick({equip={[3]=druid[4][2],[10]=druid[2][4]}}),"a tie stays a token")
+    F.flb.piece=function() return druid[2][1] end
+    assert(pick({},true)==druid[2][1] and not pick({},false),"FLB rates only my own character")
+    assert(pick({equip={[1]=druid[3][1]}},true)==druid[3][1])
+    F.flb.piece=saved[5]
+
+    F.me.wishlist={}
+    assert(F.assign(token,"HEAD",1))
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) F.showCharacter(F.name) advance(1)
+    local function wishIcon()
+        for _,w in ipairs(frames) do
+            if w.id==token and w.tex and w:visible() then return w end
+        end
+    end
+    local w=assert(wishIcon(),"wished token icon")
+    assert(w.pictured==F.tierClasses.MAGE[1][1])
+    shift=true w.scripts.OnClick(w,"LeftButton")
+    assert(linked==w.pictured)
+
+    F.hub.close()
+    F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece=
+        saved[1],saved[2],saved[3],saved[4],saved[5]
+    print("My Character shows the class set piece for a wished token OK")
+end
+testTierPiece()
