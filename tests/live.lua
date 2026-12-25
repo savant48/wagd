@@ -1199,3 +1199,106 @@ local function testChat()
     print("chat: saved guild history, club history merge, secrets, lockdown, community modes and missing API OK")
 end
 testChat()
+
+-- Gear Check: addon users only, fed by the wishlist snapshot they already send.
+local function testGear()
+    -- Silence every earlier client, including what its timers still send.
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+    local a,b=client(names.raid1),client(names.raid2)
+    local other=names.raid3
+    tick(20)
+    local function gear(head)
+        local e={} for i=1,19 do e[i]=0 end
+        e[1],e[16]=head,500
+        return e
+    end
+    a.me.equip,b.me.equip=gear(101),gear(102)
+    active=a a.changed() tick(12)
+    local wish=b.hints.HEAD[1]
+    active=b b.assign(wish,"HEAD",2) b.changed() tick(12)
+    local record=a.gear.record(b.name)
+    assert(record.source=="self" and record.equip[1]==102)
+    assert(a.gear.record(a.name).source=="own" and not a.gear.record(other))
+
+    -- Search: part of a name or surname, any case, Cyrillic too. Only addon users.
+    local function found(query) return table.concat(a.gear.search(query),",") end
+    assert(found("ligh")=="" and #a.gear.search("")==2,"no addon, not listed")
+    assert(found("rai")==b.name and found("  SUMMER ")==b.name and found("er r")==b.name and found("zzz")=="")
+    local extra={"Остап Вишня","Їжак Ґедзь"}
+    for _,name in ipairs(extra) do
+        a.guild.members[name]={rank=2,class="MAGE"}
+        a.guild.peers[name]=true
+    end
+    assert(found("виш")==extra[1] and found("ОСТАП")==extra[1])
+    assert(found("їжак")==extra[2] and found("ґЕДЗЬ")==extra[2])
+
+    -- The tab: filtering while typing, the model, an empty result and the clear button.
+    -- Only this window: earlier clients may have left theirs open.
+    local before=#frames
+    local function shown(text)
+        for i=before+1,#frames do
+            local w=frames[i]
+            if w:visible() and tostring(w.value or ""):find(text,1,true) then return w end
+        end
+    end
+    local function press(label)
+        for i=before+1,#frames do
+            local w=frames[i]
+            if w:visible() and w.scripts.OnClick and w.label and w.label.value==label then
+                return w.scripts.OnClick(w,"LeftButton")
+            end
+        end
+        error("no button "..label)
+    end
+    active=a a.toggle()
+    press("Gear Check") advance(1)
+    local box,model
+    for i=before+1,#frames do
+        local w=frames[i]
+        if w.scripts.OnTextChanged and w.scripts.OnEscapePressed and w:visible() then box=w end
+        if w.unit then model=w end
+    end
+    local function icon(id)
+        for i=before+1,#frames do
+            local w=frames[i]
+            if w.id==id and w:visible() then return w end
+        end
+    end
+    assert(box and icon(101) and not icon(102),"own gear is selected first")
+    assert(model and model.unit=="player" and model:visible(),"own model")
+    box:SetText("rain") advance(1)
+    assert(shown(b.name) and icon(102) and not icon(101))
+    assert(icon(wish),"their wishes are drawn next to the gear")
+    assert(model.unit=="raid2" and model:visible(),"a group member is drawn")
+    local seen=names.raid2 names.raid2=nil
+    box:SetText("rai") advance(1)
+    assert(not model:visible() and shown("The model appears"),"race still unknown")
+    -- With the race and sex from the roster GUID a bare body stands in.
+    local roster=GetGuildRosterInfo
+    GetGuildRosterInfo=function(i)
+        local row={({names.raid1,seen,names.raid3})[i],"Rank",2,60}
+        row[9],row[11],row[17]=true,"MAGE","Player-"..i
+        return unpack(row,1,17)
+    end
+    GetPlayerInfoByGUID=function(guid)
+        if guid=="Player-2" then return "Mage","MAGE","Night Elf","NightElf",3 end
+    end
+    box:SetText("summ") advance(1)
+    assert(model:visible() and model.display==56 and shown("The model appears"))
+    GetGuildRosterInfo,GetPlayerInfoByGUID=roster,nil
+    names.raid2=seen
+    box:SetText("rain") advance(1)
+    assert(model.unit=="raid2" and not shown("The model appears"))
+    box:SetText("zzz") advance(1)
+    assert(shown("Nobody with the addon found.") and not icon(102))
+    press("X") advance(1)
+    assert(box:GetText()=="" and icon(101))
+    box:SetText("Вишня") advance(1)
+    assert(shown("No gear data"))
+    RaidManagerForeverWindow:Hide()
+    print("Gear Check: own data, addon-only list, search, tab and model OK")
+end
+testGear()

@@ -8,7 +8,7 @@ local function widget(parent)
     frames[#frames+1]=w
     return w
 end
-for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID EnableKeyboard SetFocus SetUnit AddMessage"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID EnableKeyboard SetFocus AddMessage"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
 function methods:SetScrollChild(child) self.child=child end
@@ -38,6 +38,8 @@ methods.SetFromAlpha,methods.SetToAlpha,methods.SetDuration,methods.SetLooping=n
 function methods:Play() self.playing=true end
 function methods:Stop() self.playing=false end
 function methods:IsPlaying() return self.playing or false end
+function methods:SetUnit(unit) self.unit,self.display=unit,nil end
+function methods:SetDisplayInfo(id) self.display,self.unit=id,nil end
 methods.SetThickness,methods.SetStartPoint,methods.SetEndPoint=noop,noop,noop
 methods.CreateTexture=widget
 methods.CreateFontString=widget

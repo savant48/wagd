@@ -296,7 +296,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
 end
 
 F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
-    item=item,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
+    item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
 
 local function buildEditor()
     dialog = panel(win,0,0,F.hub.w,F.hub.h)
@@ -546,6 +546,7 @@ for _,option in ipairs({{"Main hand","ONE","WEAPON_MAIN"},{"Off hand","ONE","WEA
     for i=2,#option do kinds[option[i]]=true end
     slotOptions[#slotOptions+1]={label=option[1],kinds=kinds}
 end
+F.slotOptions=slotOptions
 -- Filters read the client's item data. An item it cannot describe yet is requested
 -- and left out until the next refresh; nothing is remembered about it.
 local function filterItems(ids,armor,slot)
@@ -896,7 +897,10 @@ local function exportWishlist()
     selectAll()
 end
 
-local function buildCharacter(page)
+-- The paper doll of My Character. Gear Check draws it narrower for another player:
+-- "options" then gives name(), draw(model,name), center and compact.
+local function buildCharacter(page,options)
+    local shown,own
     local columns={
         {"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST"},
         {"HANDS","WAIST","LEGS","FEET","FINGER","TRINKET"},
@@ -917,7 +921,7 @@ local function buildCharacter(page)
     end)
     local function change(b,mouse)
         if not b.id then return end
-        if mouse=="RightButton" and not test and viewed==F.name then edit(b.id)
+        if mouse=="RightButton" and own then edit(b.id)
         elseif altDown() then F.showLoot("Selected item",{b.id},b.id) end
     end
     local function createCard(slot,weapon)
@@ -975,7 +979,7 @@ local function buildCharacter(page)
         local height=math.min(raidPageHeight,h-1)
         local step=math.min(62,math.floor((height-top-gap-weaponH)/6))
         local armorHeight=top+6*step
-        local centerW=math.floor(w*202/984)
+        local centerW=math.floor(w*(options and options.center or 202/984))
         local sideW=math.floor((w-centerW-2*gap)/2)
         local nameW=math.floor(sideW*.22)
         local gearW=math.floor(sideW*.19)
@@ -1007,7 +1011,7 @@ local function buildCharacter(page)
         for i,slot in ipairs(weapons) do
             local card=cards[slot]
             local width=weaponStep-gap
-            local compact=width<175
+            local compact=width<(options and options.compact or 175)
             local gear=math.floor(width*.31)
             local headerY=compact and 21 or 4
             local iconY=headerY+18
@@ -1024,20 +1028,27 @@ local function buildCharacter(page)
         "Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged","Tabard"}
     local currentUnit
     page.render=function()
-        local state=test or F
-        local record=state.db[viewed] or F.me
+        -- Gear Check always shows live data, even while a test view is open.
+        local state=not options and test or F
+        if options then shown=options.name() else shown=viewed end
+        own=state==F and shown==F.name
+        local record=state.db[shown] or F.me
         local count,sums=0,{0,0,0}
         for _,wish in pairs(record.wishlist) do count=count+1 sums[wish.p]=sums[wish.p]+1 end
         totals:SetText(priority(1).."  "..sums[1].."    "..priority(2).."  "..sums[2].."    "..priority(3).."  "..sums[3])
-        title:SetText(viewed)
+        title:SetText(shown)
         stats:SetText(F.wishCount(count).."   /   "..date("%d %b %H:%M",record.updatedAt))
-        back:SetShown(test~=nil or viewed~=F.name)
+        back:SetShown(not options and (test~=nil or viewed~=F.name))
         back.label:SetText(test and T("Back to loot") or T("My character"))
-        local unit=state.roster[viewed] and state.roster[viewed].unit
-        model:SetShown(unit~=nil)
-        if unit and unit~=currentUnit then model:SetUnit(unit) end
-        currentUnit=unit
-        local member=state.roster[viewed]
+        local member=state.roster[shown]
+        if options then
+            options.draw(model,shown)
+        else
+            local unit=member and member.unit
+            model:SetShown(unit~=nil)
+            if unit and unit~=currentUnit then model:SetUnit(unit) end
+            currentUnit=unit
+        end
         local className=member and member.class or record.class
         local class=F.tierClasses[className]
         for slot,card in pairs(cards) do
@@ -1055,7 +1066,7 @@ local function buildCharacter(page)
                 local index=F.slots[slot][i]
                 setIcon(b,record.equip[index])
                 b.wishes=record.wishlist
-                if not test and viewed==F.name and GetInventoryItemTexture then
+                if own and GetInventoryItemTexture then
                     local tex=GetInventoryItemTexture("player",index)
                     if not tex and GetInventorySlotInfo then tex=select(2,GetInventorySlotInfo(inventorySlots[index].."Slot")) end
                     if tex then b.tex:SetTexture(tex) b.tex:Show() b.label:SetText("") end
@@ -1071,7 +1082,7 @@ local function buildCharacter(page)
                 for i,b in ipairs(card.wishes[p]) do
                     setIcon(b,ids[i])
                     b.wishes=record.wishlist
-                    local piece=ids[i] and F.tierPiece(ids[i],className,record,not test and viewed==F.name)
+                    local piece=ids[i] and F.tierPiece(ids[i],className,record,own)
                     if piece then
                         b.pictured=piece
                         b.tex:SetTexture(select(2,item(piece)))
@@ -1085,6 +1096,7 @@ local function buildCharacter(page)
     end
     page:SetScript("OnShow",function() currentUnit=nil end)
 end
+F.ui.paperDoll=buildCharacter
 
 local function buildLoot(page)
     local previous,previousSource,previousQuery,previousScope
@@ -1421,6 +1433,7 @@ local hints = {
     "Right-click: edit a wish. Shift-click: link in chat. Alt-click: demand.",
     "Click a player to view their wishlist. Shift-click an item to link it in chat.",
     "Click a slot header for missing pieces, P1 first. Cell: token demand, Shift: chat link. ? = incomplete data. Bank flags are manual.",
+    "Click a player to see their gear and wishes. Shift-click: link in chat. Alt-click: demand.",
 }
 render = function()
     syncScope()
@@ -1484,10 +1497,10 @@ local function build()
     local geometry,lists={},{}
     placements,raidLists=geometry,lists
     tabs,pages={},{}
-    local labels={"Raid Browser","My Character","Demand","Set Priority"}
-    local widths={128,120,96,136}
+    local labels={"Raid Browser","My Character","Demand","Set Priority","Gear Check"}
+    local widths={128,120,96,136,124}
     local x=0
-    for _,index in ipairs({1,2,4,3}) do
+    for _,index in ipairs({1,2,4,3,5}) do
         tabs[index]=button(area,x,0,widths[index],M.subTabH,labels[index],function()
             if test and index==1 then return end
             if index==2 then viewed=(test or F).name end
@@ -1514,7 +1527,7 @@ local function build()
     win.import:SetScript("OnLeave",function() GameTooltip:Hide() end)
     win.import:Hide()
     style(panel(area,0,29,984,1),"divider")
-    for i=1,4 do
+    for i=1,5 do
         pages[i]=panel(area,0,37,984,raidPageHeight)
         pages[i]:Hide()
     end
@@ -1528,6 +1541,7 @@ local function build()
     buildCharacter(pages[2])
     buildLoot(pages[3])
     buildSets(pages[4])
+    F.gear.build(pages[5])
     -- Import FLB is as wide as its caption and stays on the right edge, so the
     -- proportional layout leaves it alone.
     for i=#placements,1,-1 do
@@ -1598,7 +1612,7 @@ selectTab = function(index)
     F.hub.go(1)
     win:Show()
     for i,b in pairs(tabs) do subtab(b,tab == i) end
-    for i=1,4 do
+    for i=1,5 do
         pages[i]:SetShown(tab == i)
     end
     if tab == 4 and not test then F.scanTier() end
