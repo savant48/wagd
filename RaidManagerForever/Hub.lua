@@ -28,6 +28,58 @@ function H.measure(value,size,bold)
 end
 local Surface={}
 Surface.__index=Surface
+-- The unit of a guild member, when the game can see them right now.
+local around={"target","mouseover"}
+for i=1,4 do around[#around+1]="party"..i end
+for i=1,40 do around[#around+1]="raid"..i end
+for i=1,40 do around[#around+1]="nameplate"..i end
+function H.unitOf(name)
+    if name==F.name then return "player" end
+    for _,unit in ipairs(around) do
+        if F.unitName(unit)==name and (not UnitIsVisible or UnitIsVisible(unit)) then return unit end
+    end
+end
+-- Level, race and zone as the guild roster has them; the race only once the client
+-- knows it, the zone only while the member is online.
+local function rosterRow(name)
+    if not GetGuildRosterInfo then return end
+    for i=1,GetNumGuildMembers() do
+        local row={GetGuildRosterInfo(i)}
+        if F.guild.name(row[1])==name then
+            local level,class,guid,race=row[4],row[5],row[17],nil
+            local zone,online=row[6],row[9]
+            if not (F.readable(online) and online and F.readable(zone) and zone~="") then zone=nil end
+            if GetPlayerInfoByGUID and F.readable(guid) and guid then
+                race=select(3,GetPlayerInfoByGUID(guid))
+            end
+            return F.readable(level) and level,F.readable(class) and class,F.readable(race) and race,zone
+        end
+    end
+end
+-- The game's own character tooltip, in the game's own corner. Without a unit the
+-- same lines come from the guild roster; there is no health bar to show then.
+function H.playerTip(owner,name)
+    local tip=GameTooltip
+    if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(tip,owner)
+    else tip:SetOwner(owner,"ANCHOR_RIGHT") end
+    local unit=H.unitOf(name)
+    local level,class,race,zone=rosterRow(name)
+    if unit then
+        tip:SetUnit(unit)
+    else
+        tip:SetText(name,1,1,1)
+        if level then
+            local guild=F.guild.key and F.guild.key:match(":(.+)$")
+            if guild then tip:AddLine(guild,1,1,1) end
+            tip:AddLine((LEVEL or "Level").." "..level..(race and " "..race or "").." ("..(PLAYER or "Player")..")",1,1,1)
+            if class then tip:AddLine(class,1,1,1) end
+            local _,faction=UnitFactionGroup("player")
+            if faction then tip:AddLine(faction,1,1,1) end
+        end
+    end
+    if zone then tip:AddLine(zone,1,1,1) end
+    tip:Show()
+end
 function H.surface(parent,x,y,w,h,level)
     local frame=U.panel(parent,x,y,w,h)
     frame:SetFrameLevel(parent:GetFrameLevel()+level)
@@ -81,7 +133,7 @@ function Surface:get(kind,x,y,w,h)
             obj=U.panel(self.frame,0,0,1,1)
             obj:SetFrameLevel(self.frame:GetFrameLevel())
         else
-            obj=U.button(self.frame,0,0,1,1,"",action,kind=="item")
+            obj=U.button(self.frame,0,0,1,1,"",action,kind=="item" or kind=="name")
             obj:SetScript("OnEnter",enter)
             obj:SetFrameLevel(self.frame:GetFrameLevel()+(kind=="top" and 4 or 2))
         end
@@ -91,6 +143,26 @@ function Surface:get(kind,x,y,w,h)
     U.place(obj,x,y,w,h)
     obj:Show()
     return obj
+end
+-- A hover area over a written name: tooltip, and the menu on a right click.
+-- "click" keeps what lies under it clickable.
+function Surface:playerHover(x,y,w,h,name,click)
+    local b=self:get("name",x,y,w,h)
+    F.ui.style(b,"chromeless")
+    b:SetAlpha(1)
+    b:SetEnabled(true)
+    if b.glyph then b.glyph:Hide() end
+    if b.picture then b.picture:Hide() end
+    if b.refreshMark then b.refreshMark:Hide() end
+    b.label:SetText("")
+    b:SetScript("OnClick",function(_,key)
+        if key=="RightButton" then GameTooltip:Hide() H.playerMenu(b,name)
+        elseif click then click() end
+    end)
+    b:EnableMouse(true)
+    b.enter=function() H.playerTip(b,name) end
+    b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    return b
 end
 function Surface:box(x,y,w,h,variant)
     local b=self:get("box",x,y,w,h)
@@ -166,8 +238,9 @@ function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
     l:SetText(value)
     return b
 end
-function Surface:field(x,y,w,h,placeholder,value,change)
-    h=M.inputH
+-- "tall" keeps the asked height, to line up with the dropdowns of a form.
+function Surface:field(x,y,w,h,placeholder,value,change,tall)
+    if not tall then h=M.inputH end
     self:box(x,y,w,h,"input")
     local e=self:get("field",x+10,y,w-20,h)
     -- Pooled boxes may have been numeric a moment ago.
@@ -483,12 +556,10 @@ local function copyChord(key)
     return key=="C" and (IsControlKeyDown() or IsMetaKeyDown and IsMetaKeyDown())
         and not IsShiftKeyDown() and not IsAltKeyDown()
 end
-local function requestFeature()
-    local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local version=get and get("RaidManagerForever","Version")
-    local url=REQUEST_SERVER.."/?"..(version and "v="..version.."&" or "").."lang="..F.language
-    local s=H.modal(460,212,T("Request Feature"))
-    wrapped(s,18,46,424,T("The addon cannot open a browser. Copy this link and open it in your browser to send an idea with screenshots."))
+-- An addon may not write to the clipboard itself, so the text is offered selected.
+local function copyWindow(title,note,value)
+    local s=H.modal(460,212,title)
+    if note then wrapped(s,18,46,424,note) end
     s:box(18,90,424,32,"input")
     local list=s:scroll("requestURL",26,96,416,20)
     local box=list.editor
@@ -518,12 +589,63 @@ local function requestFeature()
     end
     list:finish(20,0)
     box.copying=nil
-    box.url=url
-    box:SetText(url)
+    box.url=value
+    box:SetText(value)
     box:SetFocus()
     box:HighlightText()
     s:label(18,128,424,20,T("Press Ctrl+C to copy, then the window closes"),muted,M.fontSm)
     s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
+end
+local function requestFeature()
+    local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local version=get and get("RaidManagerForever","Version")
+    copyWindow(T("Request Feature"),
+        T("The addon cannot open a browser. Copy this link and open it in your browser to send an idea with screenshots."),
+        REQUEST_SERVER.."/?"..(version and "v="..version.."&" or "").."lang="..F.language)
+end
+-- What the game's own menu would offer: invite, or ask to join someone already in a group.
+local function inviteType(guid)
+    if GetDisplayedInviteType then return GetDisplayedInviteType(guid) end
+    if not IsInGroup() and guid and C_SocialQueue and C_SocialQueue.GetGroupForPlayer then
+        local group,solo=C_SocialQueue.GetGroupForPlayer(guid)
+        if group and not solo then return "REQUEST_INVITE" end
+    end
+    return "INVITE"
+end
+local function inMyGroup(name)
+    local unit=H.unitOf(name)
+    return unit and (UnitInParty and UnitInParty(unit) or UnitInRaid and UnitInRaid(unit)) and true or false
+end
+function H.playerMenu(owner,name)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local guid,online
+    if GetGuildRosterInfo then
+        for i=1,GetNumGuildMembers() do
+            local row={GetGuildRosterInfo(i)}
+            if F.guild.name(row[1])==name then
+                guid=F.readable(row[17]) and row[17] or nil
+                online=F.readable(row[9]) and row[9] and true or false
+                break
+            end
+        end
+    end
+    MenuUtil.CreateContextMenu(owner,function(_,menu)
+        menu:CreateTitle(name)
+        -- Someone outside the guild roster may well be online; an offline member is not.
+        if name~=F.name and online~=false then
+            if not inMyGroup(name) then
+                if inviteType(guid)=="REQUEST_INVITE" then
+                    menu:CreateButton(REQUEST_INVITE or "Request to Join Group",function() C_PartyInfo.RequestInviteFromUnit(name) end)
+                else
+                    menu:CreateButton(INVITE or "Invite",function() C_PartyInfo.InviteUnit(name) end)
+                end
+            end
+            menu:CreateButton(WHISPER or "Whisper",function() H.whisper({name=name}) end)
+        end
+        menu:CreateButton(COPY_CHARACTER_NAME or "Copy Character Name",function()
+            copyWindow(T("Copy Character Name"),nil,name)
+        end)
+    end)
 end
 -- The shortcut is an override binding: the game's saved bindings are never written.
 -- hotkey: nil is the default (only while the game leaves it free), false is none,
@@ -970,8 +1092,12 @@ function H.draw()
     local split=w-(H.chat and H.chatW or 0)
     local left,top=M.sidebarW+10,46
     local cw,ch=split-left-10,h-54
-    H.body.w,H.body.h=cw,ch
-    position(H.body.frame,left,top,cw,ch)
+    -- Rosters and Calendar read larger than the other tabs: draw them 5% smaller.
+    -- The frame's offsets and size are in its own scaled units, hence the division.
+    local zoom=(H.section==2 or H.section==3) and .95 or 1
+    H.body.frame:SetScale(zoom)
+    H.body.w,H.body.h=math.floor(cw/zoom),math.floor(ch/zoom)
+    position(H.body.frame,left/zoom,top/zoom,H.body.w,H.body.h)
     position(H.raids,left,top,cw,ch)
     if F.resizeRaids then F.resizeRaids(cw,ch) end
     local chatTop=M.headerH

@@ -57,18 +57,6 @@ function R.age(at)
     return T("%d d ago"):format(math.floor(seconds/86400))
 end
 
--- The game can only draw a player it currently sees.
-local around={"target","mouseover"}
-for i=1,4 do around[#around+1]="party"..i end
-for i=1,40 do around[#around+1]="raid"..i end
-for i=1,40 do around[#around+1]="nameplate"..i end
-local function unitOf(name)
-    if name==F.name then return "player" end
-    for _,unit in ipairs(around) do
-        if F.unitName(unit)==name and (not UnitIsVisible or UnitIsVisible(unit)) then return unit end
-    end
-end
-
 -- Otherwise a bare body of the same race and sex: the base display of each.
 local bodies={Human={49,50},Orc={51,52},Dwarf={53,54},NightElf={55,56},
     Scourge={57,58},Tauren={59,60},Gnome={1563,1564},Troll={1478,1479}}
@@ -140,7 +128,7 @@ function R.build(page)
             line:SetWordWrap(true)
             F.caption(line,"The model appears when the player is near you or in your group.")
         end
-        local unit=unitOf(name)
+        local unit=F.hub.unitOf(name)
         local body=not unit and bodyOf(name)
         model:SetShown(unit~=nil or body~=nil)
         local key=(unit or body) and (unit or body).."\n"..name

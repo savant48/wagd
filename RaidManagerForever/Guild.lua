@@ -39,12 +39,55 @@ local function eventTitle(e)
     if e.title then return e.title end
     return e.raid.." ("..T(e.note or names[e.group])..")"
 end
+-- A roster's schedule is one line of text, "Tue / Thu 20:00–23:00  •  description".
+-- Every version syncs and shows that line, so the form only writes it in this shape
+-- and reads it back; text of any other shape is a description without a schedule.
+local function parseSchedule(text)
+    text=(text or ""):gsub("—","-"):gsub("–","-")
+    local head,h1,m1,h2,m2,note=text:match("^(.-)%s*(%d%d?):(%d%d)%s*%-%s*(%d%d?):(%d%d)(.*)$")
+    if not head then return end
+    local order,days={},{}
+    for word in head:gmatch("[^%s/,]+") do
+        local found
+        for i,v in ipairs(weekdays) do
+            if word==v or word==T(v) then found=i end
+        end
+        if not found then return end
+        order[#order+1],days[found]=found,true
+    end
+    if #order==0 then return end
+    note=note:gsub("^%s+",""):gsub("^•",""):gsub("^%s+","")
+    return {order=order,days=days,note=note,from=("%02d:%s"):format(h1,m1),to=("%02d:%s"):format(h2,m2)}
+end
+local function scheduleText(text)
+    local plan=parseSchedule(text)
+    if not plan then return T(text) end
+    local days={}
+    for _,i in ipairs(plan.order) do days[#days+1]=T(weekdays[i]) end
+    return table.concat(days," / ").." "..plan.from.."–"..plan.to..(plan.note~="" and "  •  "..plan.note or "")
+end
+local function clock(text)
+    local h,m=text:match("^%s*(%d%d?):(%d%d)%s*$")
+    if h and tonumber(h)<24 and tonumber(m)<60 then return tonumber(h),tonumber(m) end
+end
+-- The line to save from the form; nil when a picked day has no usable times.
+local function composeSchedule(chosen,from,to,note)
+    note=note:match("^%s*(.-)%s*$")
+    local days={}
+    for i,v in ipairs(weekdays) do if chosen[i] then days[#days+1]=v end end
+    if #days==0 then return note end
+    local h1,m1=clock(from)
+    local h2,m2=clock(to)
+    if not h1 or not h2 or h1==h2 and m1==m2 then return end
+    return ("%s %02d:%02d–%02d:%02d"):format(table.concat(days," / "),h1,m1,h2,m2)..(note~="" and "  •  "..note or "")
+end
+G.schedule={parse=parseSchedule,compose=composeSchedule}
 local function rosterModal(existing)
     local original=existing and G.db.ROSTERS[existing]
     local sizeChoice=original and original.size or 10
-    local s=H.modal(466,334,T(original and "Edit roster" or "Create new roster"))
+    local s=H.modal(466,464,T(original and "Edit roster" or "Create new roster"))
     s:label(18,46,420,25,T("Roster name"),muted)
-    local title=s:field(18,74,430,34,T("Evening group"),original and original.name)
+    local title=s:field(18,74,430,32,T("Evening group"),original and original.name,nil,true)
     s:label(18,116,420,24,T("Raid size"),muted)
     local buttons={}
     for i,size in ipairs({10,20,40}) do
@@ -57,19 +100,39 @@ local function rosterModal(existing)
             end
         end,size==sizeChoice and "primary" or "dark")
     end
-    s:label(18,186,420,24,T("Description / schedule"),muted)
-    local schedule=s:field(18,214,430,34,T("Tue / Thu 20:00–23:00"),original and original.schedule)
+    local old=original and original.schedule or ""
+    local plan=parseSchedule(old)
+    local chosen={}
+    s:label(18,186,130,24,T("Raid days"),muted)
+    for i,v in ipairs(weekdays) do
+        chosen[i]=plan and plan.days[i] or nil
+        local b
+        b=s:button(18+(i-1)*62,214,58,32,T(v),function()
+            chosen[i]=not chosen[i] or nil
+            local variant=chosen[i] and "primary" or "dark"
+            F.ui.style(b,variant)
+            F.ui.tint(b.label,F.ThemeManager.ink(variant))
+        end,chosen[i] and "primary" or "dark")
+    end
+    s:label(18,252,211,24,T("Raid start"),muted)
+    s:label(237,252,211,24,T("Raid end"),muted)
+    local from=s:field(18,278,211,32,"20:00",plan and plan.from or "20:00",nil,true)
+    local to=s:field(237,278,211,32,"23:00",plan and plan.to or "23:00",nil,true)
+    s:label(18,318,420,24,T("Description"),muted)
+    local about=s:field(18,344,430,32,T("For example: evening raids"),plan and plan.note or not plan and old or "",nil,true)
     if original then
-        s:button(18,280,128,34,T("Delete"),function()
+        s:button(18,410,128,34,T("Delete"),function()
             G.confirm(T("Delete roster?"),function() G.delete("ROSTERS",existing) end)
         end,"bad")
     end
-    s:button(180,280,128,34,T("Cancel"),H.close)
-    s:button(318,280,130,34,T(original and "Save" or "Create"),function()
+    s:button(180,410,128,34,T("Cancel"),H.close)
+    s:button(318,410,130,34,T(original and "Save" or "Create"),function()
         if not live then return H.demo() end
         local r=original and G.copy(original) or {owner=F.name,core={F.name},bench={}}
         if #r.core>sizeChoice or not title:GetText():find("%S") then return end
-        r.name,r.schedule,r.size=title:GetText(),schedule:GetText(),sizeChoice
+        local schedule=composeSchedule(chosen,from:GetText(),to:GetText(),about:GetText())
+        if not schedule then F.say(T("Check the raid times.")) return end
+        r.name,r.schedule,r.size=title:GetText(),schedule,sizeChoice
         selectedId=existing or G.id()
         if G.put("ROSTERS",selectedId,r,"ROSTER_UPD",3) then H.close() H.redraw() end
     end,"primary")
@@ -181,7 +244,7 @@ local function eventFields(s,g,height,original)
     local leader=S.people[g.leader]
     local prefix=leader.name:match("^%S+").." "..g.size
     s:label(18,42,354,22,T("Event name"),muted)
-    local title=s:field(18,65,354,32,T("Event name"),prefix)
+    local title=s:field(18,65,354,32,T("Event name"),prefix,nil,true)
     s:label(384,42,248,22,T("Raid").."  "..F.ui.color("("..raidSize(g.size)..")",gold),muted)
     local options={}
     for _,raid in ipairs(F.raids) do
@@ -217,15 +280,33 @@ local function eventFields(s,g,height,original)
     s.raidPicker=picker
     picker.label:SetWidth(204)
     H.symbol(picker,11,221,8,16,available and gold or muted)
+    -- Nothing to choose between: the only raid of this size is already the choice.
+    if not original and #options==1 then selectRaid(options[1]) end
     s:label(18,103,614,22,T("Short comment"),muted)
-    local comment=s:field(18,126,614,32,T("Instructions for the raid group..."),original and original.comment)
+    local comment=s:field(18,126,614,32,T("Instructions for the raid group..."),original and original.comment,nil,true)
     s:label(18,164,194,22,T("Raid date"),muted)
     eventDatePicker(s,height)
+    local plan=parseSchedule(g.schedule)
+    if plan and not clock(plan.from) then plan=nil end
     if live then s:label(126,164,86,22,T("Local time"),gold,10,false,"RIGHT") end
     for i,label in ipairs({"Raid start","Raid end"}) do
         local x=18+i*208
         s:label(x,164,194,22,T(label),muted)
-        s:field(x,187,194,32,"",original and date("%H:%M",i==1 and original.startTs or original.endTs) or i==1 and "20:00" or "23:00")
+        local usual=plan and (i==1 and plan.from or plan.to) or i==1 and "20:00" or "23:00"
+        s:field(x,187,194,32,"",original and date("%H:%M",i==1 and original.startTs or original.endTs) or usual,nil,true)
+    end
+    -- A new event starts on the roster's next raid day; today counts until it begins.
+    if plan and not original then
+        local today=raidToday()
+        local hour,minute=clock(plan.from)
+        for ahead=0,7 do
+            local d=calendarDate(today.year,today.month,today.day+ahead)
+            if plan.days[mondayIndex(d)] and (ahead>0 or
+                time({year=d.year,month=d.month,day=d.day,hour=hour,min=minute,sec=0})>GetServerTime()) then
+                s.selectDate(d)
+                break
+            end
+        end
     end
     if original then
         selected=original.raid
@@ -325,7 +406,7 @@ local function eventModal(event)
         end,H.roleStyle("TANK"),nil,false,10)
     end
     if choices~=s then choices:finish(math.ceil(#g.bench/3)*30,0) end
-    local guest=s:field(18,bottom,473,32,T("Add a guest by name..."))
+    local guest=s:field(18,bottom,473,32,T("Add a guest by name..."),nil,nil,true)
     s:button(502,bottom,130,32,T("+ Add"),function()
         local name=guest:GetText():match("^%s*(.-)%s*$")
         if name=="" then return end
@@ -397,6 +478,7 @@ local function memberCard(s,p,x,y,w,bench)
     local buttons=canEdit() and 49 or 0
     local badges=(p.off and 80 or 40)+buttons
     local label=s:label(x+6,y,w-badges-10,29,H.name(p),white,H.measure(p.name,11,true)>w-badges-19 and 9 or 11,true)
+    s:playerHover(x+6,y,math.min(w-badges-10,label:GetStringWidth()),29,p.name)
     local badgeX=x+math.min(w-badges,19+label:GetStringWidth())
     s:role(badgeX,y+6,p.main)
     s:role(badgeX+40,y+6,p.off,true)
@@ -442,8 +524,18 @@ local function roster(s,g)
     s:button(heart,0,25,25,"",function() favorites[group]=not favorites[group] if live then G.db.favorites[g.id]=favorites[group] end H.redraw() end,
         favorites[group] and "bad" or "nav",12)
     s:badge(heart+32,3,86,20,T("Format").." "..g.size,gold,"badgeGold")
-    s:label(0,28,w-155,20,T("RL").."   "..S.people[g.leader].name,white,12,true)
-    s:label(0,49,w-155,21,T(times[group]),muted,12)
+    -- The leader is written the way the member list writes people.
+    local leader=S.people[g.leader]
+    local caption=s:label(0,28,150,20,T("Raid Leader"),muted,12)
+    local lx=math.min(150,caption:GetStringWidth())+10
+    s:label(lx,27,10,21,"•",leader.online and green or "475569",15,true)
+    local room=w-155-lx-12-(leader.off and 81 or 40)
+    local name=s:label(lx+12,28,room,20,H.name(leader),white,12,true)
+    local width=math.min(room,name:GetStringWidth())
+    s:playerHover(lx+12,28,width,20,leader.name)
+    s:role(lx+width+20,30,leader.main)
+    s:role(lx+width+60,30,leader.off,true)
+    s:label(0,49,w-155,21,scheduleText(times[group]),muted,12)
     if live and canEdit() then s:button(w-146,36,146,26,T("Edit roster"),function() rosterModal(g.id) end) end
     if canEdit() then s:button(w-146,0,146,29,T("Create event"),eventModal,"primary",3,true) end
     s:box(0,80,w,1,"divider")
@@ -510,6 +602,7 @@ local function guildRow(list,id,g,y)
     end
     list:label(8,y+5,10,23,"•",p.online and green or "475569",15,true)
     local name=list:label(20,y+5,available,23,H.name(p),white,11,true)
+    list:playerHover(20,y+5,math.min(available,name:GetStringWidth()),23,p.name)
     local rx=narrow and 10 or math.min(available+20,33+name:GetStringWidth())
     local roleY=narrow and y+49 or y+9
     list:role(rx,roleY,p.main)
@@ -646,9 +739,8 @@ end
 local function eventCard(list,index,y)
     local e=S.events[index]
     local w=list.w
-    local card=list:card(0,y,w,1,index==eventIndex,function()
-        eventIndex=index reveal=true H.redraw()
-    end)
+    local function pick() eventIndex=index reveal=true H.redraw() end
+    local card=list:card(0,y,w,1,index==eventIndex,pick)
     if index==eventIndex then F.ui.style(card,"cardSelected") end
     local fav=favorites[e.group]
     local x=fav and 35 or 11
@@ -711,6 +803,8 @@ local function eventCard(list,index,y)
         for _,a in ipairs(rows) do
             list:box(11,top,w-22,narrow and 46 or 25,guests and "rowGuest" or "inset")
             local name=list:label(18,top,narrow and w-32 or w-156,25,H.name(a),white,11,true)
+            list:playerHover(18,top,math.min(narrow and w-32 or w-156,name:GetStringWidth()),25,
+                a.name,pick)
             if narrow then list:role(18,top+23,a.role)
             else list:role(math.min(w-137,30+name:GetStringWidth()),top+4,a.role) end
             local tint=a.status=="Confirmed" and green or a.status=="Declined" and "fb7185" or gold

@@ -2331,11 +2331,18 @@ local function testGuildHub()
         local s=H.dialog
         local title,comment=s.pool.field[1],s.pool.field[2]
         assert(visible(F.T("Event name")) and visible(F.T("Short comment")))
-        assert(title:GetText()==prefix and comment:GetText()=="")
+        local sized={}
+        for _,raid in ipairs(F.raids) do
+            if raid.size==F.samples.groups[i].size then sized[#sized+1]=raid.name end
+        end
+        -- The only raid of a size comes preselected, in the picker and the title.
+        local only=#sized==1 and sized[1]
+        if only then assert(s.raidPicker.label:GetText()==only) end
+        assert(title:GetText()==(only and prefix.." — "..only or prefix) and comment:GetText()=="")
         assert(s.pool.field[3]:GetText()=="20:00" and s.pool.field[4]:GetText()=="23:00")
         assert(not visible(F.T("Accepted")) and not visible(F.T("Pending")))
         comment:SetText("Bring flasks")
-        click(F.T("Select a raid"))
+        s.raidPicker.scripts.OnClick(s.raidPicker)
         local menu=s.raidMenu.scrolls.raids
         local options={}
         for _,raid in ipairs(F.raids) do
@@ -2366,6 +2373,26 @@ local function testGuildHub()
     testEventFields(3,"Savant 10","Additional test raid")
     table.remove(F.raids)
     testEventFields(1,"Persetron 10","Barrow Deeps")
+    -- A roster with picked raid days sets the new event's day and times.
+    local S=F.guild.schedule
+    local plan=S.parse("Вт / Thu 9:30-22:00  •  Farm")
+    assert(plan.days[2] and plan.days[4] and plan.from=="09:30" and plan.to=="22:00" and plan.note=="Farm")
+    assert(not S.parse("Farm nights 20:00-23:00") and not S.parse("Tue / Thu") and not S.parse(nil))
+    assert(S.compose({[4]=true,[2]=true},"20:00","23:00","")=="Tue / Thu 20:00–23:00")
+    local line=S.compose({[2]=true},"20:00","23:00"," Вечірні рейди ")
+    assert(line=="Tue 20:00–23:00  •  Вечірні рейди" and S.parse(line).note=="Вечірні рейди")
+    assert(S.compose({},"","","Farm")=="Farm" and not S.compose({true},"25:00","23:00",""))
+    F.samples.groups[1].schedule="Tue / Thu 19:30–22:00"
+    pressCard(H.body,1)
+    click(F.T("Create event"))
+    local wday=H.dialog.datePicker.raidDate.wday
+    assert((wday==3 or wday==5) and H.dialog.pool.field[3]:GetText()=="19:30" and H.dialog.pool.field[4]:GetText()=="22:00")
+    H.close()
+    F.samples.groups[1].schedule=nil
+    click("Створити ростер")
+    click(F.T("Tue"))
+    assert(visible(F.T("Raid days")) and H.dialog.pool.field[2]:GetText()=="20:00")
+    H.close()
     click("Створити подію")
     assert(visible("Дата рейду") and H.dialog.scrolls.invites.limit>0)
     click("+ Vaelen Sunstrider")
@@ -2474,7 +2501,9 @@ local function testGuildHub()
     assert(H.win.height==530)
     drag(H.handles.corner,-500,-500)
     assert(H.win.width==980 and H.win.height==500 and H.chatW==220)
-    assert(H.body.w==H.w-H.chatW-F.ui.M.sidebarW-20 and H.body.h==446 and day.offset<=day.limit)
+    -- Calendar is drawn 5% smaller, so its own units cover proportionally more.
+    assert(H.body.frame:GetScale()==.95 and H.body.w==math.floor((H.w-H.chatW-F.ui.M.sidebarW-20)/.95))
+    assert(H.body.h==math.floor(446/.95) and day.offset<=day.limit)
     assert(RaidManagerForeverDB.layout.width==980 and RaidManagerForeverDB.layout.chat==220)
     drag(H.handles.corner,200,80)
     drag(H.handles.split,-16,0)
@@ -2996,6 +3025,58 @@ local function testWornWish()
     print("My Character: worn wishes tint the card by priority, tier tokens included OK")
 end
 testWornWish()
+local function testPlayerTip()
+    local H,tip=F.hub,GameTooltip
+    local saved={GetNumGuildMembers,GetGuildRosterInfo,GetPlayerInfoByGUID,UnitFactionGroup,tip.AddLine,tip.SetText,tip.SetOwner,tip.unit}
+    local lines,online={},false
+    GetNumGuildMembers=function() return 1 end
+    GetGuildRosterInfo=function() return "Aggre Sivve","Member",3,34,"Rogue","Duskwood","","",online,0,"ROGUE",0,0,false,false,0,"Player-1" end
+    GetPlayerInfoByGUID=function() return "Rogue","ROGUE","Night Elf","NightElf",2,"Aggre Sivve" end
+    UnitFactionGroup=function() return "Alliance","Alliance" end
+    tip.AddLine=function(_,v) lines[#lines+1]=v end
+    tip.SetText=function(_,v) lines[#lines+1]=v end
+    tip.SetOwner=function() end
+    tip.unit=nil
+    H.playerTip(UIParent,"Aggre Sivve")
+    local text=table.concat(lines,"|")
+    assert(text:find("Aggre Sivve",1,true) and text:find("Level 34 Night Elf (Player)|Rogue|Alliance",1,true),text)
+    assert(not text:find("Duskwood",1,true),"offline members have no current zone")
+    online,lines=true,{}
+    H.playerTip(UIParent,"Aggre Sivve")
+    assert(lines[#lines]=="Duskwood")
+    -- The right-click menu follows the roster: invite or request, whisper, copy.
+    local menu,items,did={MenuUtil,GetDisplayedInviteType,C_PartyInfo},{},nil
+    MenuUtil={CreateContextMenu=function(_,build)
+        items={}
+        build(nil,{CreateTitle=function(_,t) items.title=t end,
+            CreateButton=function(_,t,fn) items[#items+1]=t items[t]=fn end})
+    end}
+    local invite="INVITE"
+    GetDisplayedInviteType=function() return invite end
+    C_PartyInfo={InviteUnit=function(n) did="invite "..n end,RequestInviteFromUnit=function(n) did="request "..n end}
+    H.playerMenu(UIParent,"Aggre Sivve")
+    assert(items.title=="Aggre Sivve" and table.concat(items,"|")=="Invite|Whisper|Copy Character Name")
+    items.Invite()
+    assert(did=="invite Aggre Sivve")
+    invite="REQUEST_INVITE"
+    H.playerMenu(UIParent,"Aggre Sivve")
+    items["Request to Join Group"]()
+    assert(did=="request Aggre Sivve")
+    items["Copy Character Name"]()
+    assert(H.dialog.scrolls.requestURL.editor:GetText()=="Aggre Sivve")
+    H.close()
+    online=false
+    H.playerMenu(UIParent,"Aggre Sivve")
+    assert(#items==1 and items[1]=="Copy Character Name")
+    online=true
+    MenuUtil,GetDisplayedInviteType,C_PartyInfo=unpack(menu,1,3)
+    -- Someone the game can see gets the client's own unit tooltip.
+    H.playerTip(UIParent,F.name)
+    assert(tip.unit=="player")
+    GetNumGuildMembers,GetGuildRosterInfo,GetPlayerInfoByGUID,UnitFactionGroup,tip.AddLine,tip.SetText,tip.SetOwner,tip.unit=unpack(saved,1,8)
+    print("player tooltip: roster lines and visible unit OK")
+end
+testPlayerTip()
 
 -- "Back" is two things: the cloak slot here, the error log's return button above.
 -- The slot stays English in Ukrainian too.
