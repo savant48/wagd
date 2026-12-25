@@ -446,7 +446,7 @@ function H.modal(w,h,title,anchorX,anchorY)
     return m
 end
 -- Optional tabs by section number. Both switches are local and on by default.
-local optionalTabs={[4]="PROFS",[5]="BANK",[6]="DEBTS"}
+local optionalTabs={[4]="PROFS",[5]="BANK",[6]="DEBTS",[8]="LFG"}
 function H.tabShown(i)
     local settings=F.guild.settings
     local hidden=settings and settings.hiddenTabs
@@ -493,7 +493,7 @@ local function wrapped(s,x,y,w,value,align)
     line:SetHeight(h)
     return h
 end
-local tabNames={"Professions","Bank","Usury"}
+local tabNames={[4]="Professions",[5]="Bank",[6]="Usury",[8]="Looking for Group"}
 local function tabSettings(s,y,w,rowWidth)
     local G=F.guild
     local first,second=170,math.min(330,rowWidth-130)
@@ -501,9 +501,8 @@ local function tabSettings(s,y,w,rowWidth)
     caption(s,first-10,y,second-first,16,T("Show tab"),muted,M.fontSm,T("Show tab"),T("tip_col_show"))
     caption(s,second-10,y,140,16,T("Data exchange"),muted,M.fontSm,T("Data exchange"),T("tip_col_data"))
     y=y+18
-    for i,title in ipairs(tabNames) do
-        local section=i+3
-        local d=optionalTabs[section]
+    for _,section in ipairs({4,5,6,8}) do
+        local title,d=tabNames[section],optionalTabs[section]
         local shown,shares=H.tabShown(section),G.shares(d)
         local showTip,dataTip=T("tip_show_"..d),T("tip_data_"..d)
         caption(s,-10,y,first-8,20,T(title),white,M.fontMd,T(title),
@@ -776,6 +775,13 @@ local function settingsPage(s,view)
     option(s,0,y,230,"Auto Sync",auto,function()
         G.settings.autoUpdate=not auto H.draw()
     end,T("tip_autosync"))
+    y=y+22
+    local alerts=G.settings.lfgAlert~=false
+    option(s,0,y,230,"lfg_alert",alerts,function()
+        G.settings.lfgAlert=not alerts
+        F.lfg.refresh()
+        H.draw()
+    end,T("tip_lfg_alert"))
     y=y+26
     if F.flb.available() then
         rule()
@@ -1063,11 +1069,12 @@ function H.guildRank()
     b:SetShown(rank and true or false)
 end
 function H.navTitle(i,title)
-    local n=i==6 and F.usury.badge() or 0
+    local n=i==6 and F.usury.badge() or i==8 and F.lfg.count() or 0
     return T(title)..(n>0 and " "..U.color("("..n..")",gold) or "")
 end
 function H.refreshNav()
     if H.usuryNav then H.usuryNav.label:SetText(H.navTitle(6,"Usury")) end
+    if H.lfgNav then H.lfgNav.label:SetText(H.navTitle(8,"Looking for Group")) end
 end
 -- The current guild; the addon name when there is none.
 function H.title()
@@ -1184,17 +1191,20 @@ function H.draw()
     local navW=M.sidebarW-12
     local navY=48
     -- Pooled buttons get reused: a stale one must not receive the debt badge.
-    H.usuryNav=nil
-    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Usury"}) do
-        if H.tabShown(i) then
-            local b=s:button(6,navY,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
-                H.section==i and "tabActive" or "tab",i==6 and "Coins" or i,true,12)
-            if i==6 then H.usuryNav=b end
-            navY=navY+34
-        end
+    H.usuryNav,H.lfgNav=nil,nil
+    local function tab(i,title,icon)
+        if not H.tabShown(i) then return end
+        local b=s:button(6,navY,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
+            H.section==i and "tabActive" or "tab",icon,true,12)
+        navY=navY+34
+        return b
     end
+    for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank"}) do tab(i,title,i) end
+    H.usuryNav=tab(6,"Usury","Coins")
+    -- Cell 9 of the atlas is the magnifier.
+    H.lfgNav=tab(8,"Looking for Group",9)
     s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "tabActive" or "tab",6,true)
-    if not G.active() and H.section>1 and H.section<7 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
+    if not G.active() and H.section>1 and H.section~=7 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()

@@ -7,8 +7,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-# The released 1.0.0, for the compatibility scenarios in live.lua.
-RELEASE = "4fec41f"
+# The released 1.0.0 and 1.0.9, for the compatibility scenarios in live.lua.
+RELEASES = {"OLD_ADDON": "4fec41f", "LAST_ADDON": "0373179"}
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -19,11 +19,13 @@ LuaRuntime().execute((root / "tests" / "smoke.lua").read_text(encoding="utf-8"))
 
 stubs = (root / "tests" / "smoke.lua").read_text(encoding="utf-8").split("local function testForeverNames()")[0]
 with tempfile.TemporaryDirectory() as old:
-    archive = subprocess.run(["git", "archive", RELEASE, "RaidManagerForever"],
-                             check=True, capture_output=True).stdout
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(old)
-    release = f"OLD_ADDON=[[{Path(old).as_posix()}/RaidManagerForever]]\n"
+    release = ""
+    for name, commit in RELEASES.items():
+        archive = subprocess.run(["git", "archive", commit, "RaidManagerForever"],
+                                 check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(Path(old) / commit)
+        release += f"{name}=[[{Path(old).as_posix()}/{commit}/RaidManagerForever]]\n"
     LuaRuntime().execute(release + stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "flb.lua").read_text(encoding="utf-8"))
