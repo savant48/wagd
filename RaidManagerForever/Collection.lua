@@ -238,7 +238,7 @@ function G.bankView(s)
     local tabWidth=math.min(120,math.floor((panelW-18)/math.max(1,#tabs)))
     for j,tab in ipairs(tabs) do
         local name,icon=GetGuildBankTabInfo(tab)
-        local title=name or "Tab "..tab
+        local title=name or T("Tab").." "..tab
         local count=0
         if search~="" then
             for _,entry in pairs(db.tabs[tab].slots) do if matches(entry.id) then count=count+1 end end
@@ -259,7 +259,7 @@ function G.bankView(s)
     local occupied=0
     for _ in pairs(snapshot.slots) do occupied=occupied+1 end
     local title=GetGuildBankTabInfo(bankTab)
-    s:label(9,41,panelW-317,M.btnH,(title or "Tab "..bankTab).."  "..occupied.."/98",H.gold,M.fontLg,true)
+    s:label(9,41,panelW-317,M.btnH,(title or T("Tab").." "..bankTab).."  "..occupied.."/98",H.gold,M.fontLg,true)
     local gridY=104
     local point,footer=H.bankGrid(s,0,gridY,panelW,h-gridY-51)
     s:box(8,footer,panelW-16,29,"inset")

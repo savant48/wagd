@@ -351,8 +351,8 @@ local function buildEditor()
         local reward = head and F.partner(list,id) or nil
         setIcon(pic,id)
         title:SetText((item(id)))
-        local about = F.labels[slot]..(F.kind(id) == "TWO" and "  /  "..T("Both hands") or "")..
-            (w and "    "..T("Current").."  "..priority(w.p).."  "..F.labels[w.slot] or "")
+        local about = F.slotName(slot)..(F.kind(id) == "TWO" and "  /  "..T("Both hands") or "")..
+            (w and "    "..T("Current").."  "..priority(w.p).."  "..F.slotName(w.slot) or "")
         if head then
             local state = F.pairState(F,F.name,id,reward)
             about = about.."    "..(reward and F.flb.name(reward) or T("Reward not chosen"))
@@ -379,7 +379,7 @@ local function buildEditor()
                 b.pic:SetTexture(texture)
                 b.title:SetText(link)
                 b.stats:SetText(color(data and data[3] or "","52dbaa"))
-                b.where:SetText(color(F.labels[rewardSlot].."  "..#F.occupants(list,rewardSlot,pickP,list[rewardID] and rewardID)
+                b.where:SetText(color(F.slotName(rewardSlot).."  "..#F.occupants(list,rewardSlot,pickP,list[rewardID] and rewardID)
                     .."/"..F.capacity(rewardSlot,pickP),muted))
                 active(b,rewardID == (reward or picked))
             end
@@ -389,7 +389,7 @@ local function buildEditor()
             for _,other in ipairs(blocked.ids) do
                 if list[other] then ids[#ids+1] = other end
             end
-            prompt:SetText(color(T("%s is full. Click an item to replace it."):format(F.labels[F.slot(blocked.item)]),gold))
+            prompt:SetText(color(T("%s is full. Click an item to replace it."):format(F.slotName(F.slot(blocked.item))),gold))
         elseif picking then
             prompt:SetText(color(T("Choose the reward you want for the head."),gold))
         elseif replaceP then
@@ -510,7 +510,7 @@ local armorSlots={HEAD=true,SHOULDER=true,CHEST=true,WRIST=true,HANDS=true,WAIST
 local slotOptions={}
 for _,slot in ipairs({"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LEGS","FEET",
     "FINGER","TRINKET"}) do
-    slotOptions[#slotOptions+1]={label=F.labels[slot],kinds={[slot]=true}}
+    slotOptions[#slotOptions+1]={label=F.slotKey(slot),kinds={[slot]=true}}
 end
 for _,option in ipairs({{"Main hand","ONE","WEAPON_MAIN"},{"Off hand","ONE","WEAPON_OFF"},
     {"Two-hand","TWO"},{"Ranged","RANGED"},{"Other","OTHER"}}) do
@@ -740,7 +740,7 @@ local function buildBrowser(page)
             local state=F.pairState(F,F.name,id,reward)
             row.source:SetText(color(F.flb.name(reward)..(state and "   /   "..T(pairText[state]) or ""),gold))
         end
-        local slot = F.labels[wish and wish.slot or F.slot(id)]
+        local slot = F.slotName(wish and wish.slot or F.slot(id))
         if F.kind(id)=="TWO" then slot="Two-hand" end
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
         local caption=color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted)
@@ -765,7 +765,7 @@ local function buildBrowser(page)
         results,waiting=filterItems(results,armor,slotFilter)
         pending=pending or waiting
         armorButton.label:SetText(armor and armorTypes[armor] or T("All types"))
-        slotButton.label:SetText(slotFilter and slotFilter.label or T("All slots"))
+        slotButton.label:SetText(T(slotFilter and slotFilter.label or "All slots"))
         active(armorButton,armor~=nil)
         active(slotButton,slotFilter~=nil)
         for i,b in ipairs(armorMenu.buttons) do active(b,armorChoices[i].value==armor) end
@@ -828,7 +828,7 @@ local function exportWishlist()
     local csv,count=F.wishlistCSV(viewed,record.wishlist)
     local H=F.hub
     local s=H.modal(740,450,T("Export Wish List").."   •   "..viewed)
-    s:label(18,43,700,24,"CSV    /    "..count.." "..T("wishes"),muted)
+    s:label(18,43,700,24,"CSV    /    "..F.wishCount(count),muted)
     s:box(18,74,704,306,"input")
     local list=s:scroll("wishlistCSV",29,84,685,286)
     local box=list.editor
@@ -892,7 +892,7 @@ local function buildCharacter(page)
         local card=panel(page,0,0,1,1)
         cards[slot]=card
         style(card,"card")
-        card.name=text(card,0,0,1,1,F.labels[slot],weapon and "GameFontNormal" or "GameFontHighlightSmall")
+        card.name=text(card,0,0,1,1,F.slotKey(slot),weapon and "GameFontNormal" or "GameFontHighlightSmall")
         card.gear,card.wishes,card.empty,card.count,card.headers={},{},{},{},{}
         for i=1,#F.slots[slot] do card.gear[i]=linkIcon(card,0,0,M.iconMd) end
         for p=1,3 do
@@ -998,7 +998,7 @@ local function buildCharacter(page)
         for _,wish in pairs(record.wishlist) do count=count+1 sums[wish.p]=sums[wish.p]+1 end
         totals:SetText(priority(1).."  "..sums[1].."    "..priority(2).."  "..sums[2].."    "..priority(3).."  "..sums[3])
         title:SetText(viewed)
-        stats:SetText(count.." "..T("wishes").."   /   "..date("%d %b %H:%M",record.updatedAt))
+        stats:SetText(F.wishCount(count).."   /   "..date("%d %b %H:%M",record.updatedAt))
         back:SetShown(test~=nil or viewed~=F.name)
         back.label:SetText(test and T("Back to loot") or T("My character"))
         local unit=state.roster[viewed] and state.roster[viewed].unit

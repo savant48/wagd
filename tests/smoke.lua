@@ -1723,6 +1723,13 @@ local function testErrorLog()
     assert(report.highlighted==report:GetText() and report:GetText():find("Entries: 1",1,true)
         and report:GetText():find("Hub.lua:1",1,true))
     click("Back")
+    -- The return button is "Назад", not the cloak slot.
+    local language=F.language
+    F.language="uk"
+    click("Export all")
+    assert(visible("Назад"))
+    F.language=language
+    click("Назад")
     click("Export all")
     assert(report:GetText():find("Entries: 2",1,true) and report:GetText():find("Sync.lua:397",1,true))
     click("Back")
@@ -1763,12 +1770,12 @@ local function testRequestFeature()
         click(lang=="uk" and "Запропонувати функцію" or "Request Feature")
         local box=H.dialog.scrolls.requestURL.editor
         local url=box:GetText()
-        assert(url:find("^http://192%.168%.50%.181:8090/%?") and url:find("lang="..lang.."$"),url)
+        assert(url:find("^http://savantcloud%.duckdns%.org:8090/%?") and url:find("lang="..lang.."$"),url)
         local version=C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("RaidManagerForever","Version")
         assert(not version or url:find("v="..version,1,true),url)
         assert(not url:find(UnitName("player"),1,true))
         assert(box:visible() and box.highlighted==url)
-        assert(visible(lang=="uk" and "Натисни Ctrl+C" or "Press Ctrl+C"))
+        assert(visible(lang=="uk" and "Натисніть Ctrl+C" or "Press Ctrl+C"))
         -- Typing over or erasing the link restores it.
         for _,typed in ipairs({"x",""}) do
             box.value,box.highlighted=typed,nil
@@ -1778,9 +1785,54 @@ local function testRequestFeature()
         box.scripts.OnEscapePressed(box)
         assert(not box:visible())
     end
+    -- Ctrl+C or Cmd+C closes the window when C is released, not while it is pressed.
+    local saved={IsControlKeyDown,IsMetaKeyDown,IsShiftKeyDown,IsAltKeyDown}
+    local held={}
+    IsControlKeyDown=function() return held.ctrl end
+    IsMetaKeyDown=function() return held.meta end
+    IsShiftKeyDown=function() return held.shift end
+    IsAltKeyDown=function() return held.alt end
+    local function open()
+        held={}
+        click(F.T("Request Feature"))
+        return H.dialog.scrolls.requestURL.editor
+    end
+    local function stroke(box,key,mods,release)
+        held=mods
+        box.scripts.OnKeyDown(box,key)
+        assert(box:visible(),"the box must survive the key press")
+        held=release or mods
+        box.scripts.OnKeyUp(box,key)
+    end
+    for _,mods in ipairs({{ctrl=true},{meta=true}}) do
+        for _,release in ipairs({mods,{}}) do
+            local box=open()
+            stroke(box,"C",mods,release)
+            assert(not box:visible(),"copy closes the window")
+        end
+    end
+    local box=open()
+    stroke(box,"C",{})
+    stroke(box,"C",{},{ctrl=true})
+    stroke(box,"A",{ctrl=true})
+    stroke(box,"LCTRL",{ctrl=true})
+    stroke(box,"C",{shift=true})
+    stroke(box,"C",{alt=true})
+    stroke(box,"C",{ctrl=true,shift=true})
+    stroke(box,"C",{ctrl=true,alt=true})
+    assert(box:visible())
+    -- A press whose release never arrived does not carry over to the next opening.
+    held={ctrl=true}
+    box.scripts.OnKeyDown(box,"C")
+    box.scripts.OnEscapePressed(box)
+    box=open()
+    stroke(box,"C",{})
+    assert(box:visible())
+    box.scripts.OnEscapePressed(box)
+    IsControlKeyDown,IsMetaKeyDown,IsShiftKeyDown,IsAltKeyDown=unpack(saved,1,4)
     F.language=language
     H.redraw()
-    print("request feature button, link, languages, read-only field and Escape OK")
+    print("request feature button, link, languages, read-only field, Ctrl+C close and Escape OK")
 end
 testRequestFeature()
 local function testUsuryDemo()
@@ -2513,7 +2565,7 @@ local function testGuildHub()
     H.body.pool.field[2]:SetText("healing")
     assert(visible("Enchant Weapon - Healing Power") and not visible("Enchant Weapon - Spell Power"))
     H.body.pool.field[2]:SetText("")
-    click("Sync професій")
+    click("Оновити професії")
     assert(visible("Tailoring") and visible("Skinning"))
     pressCard(H.dialog,4)
     click("Синхронізувати")
@@ -2827,6 +2879,51 @@ local function testQuestHead()
     print("Quest head: faction, reward choice, replacement, pair edits, demand, loot and tooltips OK")
 end
 testQuestHead()
+
+-- "Back" is two things: the cloak slot here, the error log's return button above.
+-- The slot stays English in Ukrainian too.
+local function testBackSlot()
+    local language=F.language
+    local function exact(s)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.value==s then return w end
+        end
+    end
+    F.language="uk" F.relabel()
+    F.showCharacter(F.name)
+    assert(exact("Back") and not exact("Назад"))
+    click(F.T("Raid Browser"))
+    click(F.T("All slots"))
+    click("Back")
+    advance(1)
+    -- The menu entry is hidden now: this is the filter button itself.
+    assert(exact("Back") and not exact("Назад"))
+    click("Back")
+    click(F.T("All slots"))
+    advance(1)
+    F.language="en" F.relabel()
+    F.showCharacter(F.name)
+    assert(exact("Back") and not exact("slot_back"))
+    assert(F.labels.BACK=="Back" and F.T("Back")=="Back")
+    F.language=language F.relabel()
+    F.showCharacter(F.name)
+    F.hub.win:Hide()
+    print("Back slot and return button: slot stays English, button translated OK")
+end
+testBackSlot()
+
+local function testWishCount()
+    local language=F.language
+    F.language="uk"
+    for n,word in pairs({[0]="побажань",[1]="побажання",[4]="побажання",[5]="побажань",[11]="побажань",
+        [14]="побажань",[21]="побажання",[54]="побажання",[111]="побажань"}) do
+        assert(F.wishCount(n)==n.." "..word,F.wishCount(n))
+    end
+    F.language="en" assert(F.wishCount(5)=="5 wishes")
+    F.language=language
+    print("Ukrainian wish counts OK")
+end
+testWishCount()
 
 -- Raid Browser: P1-P3 on every row, type and slot filters, Shift links, Alt demand.
 local function testBrowserControls()

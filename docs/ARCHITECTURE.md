@@ -6,7 +6,7 @@
 
 | Модуль | Відповідальність |
 | --- | --- |
-| [Locale.lua](../RaidManagerForever/Locale.lua) | Українські підписи, `F.T`, `F.caption`, оновлення підписів через `F.relabel` |
+| [Locale.lua](../RaidManagerForever/Locale.lua) | Українські підписи, `F.T`, `F.caption`, оновлення підписів через `F.relabel`. Ключ — англійський напис; де одне слово має два значення, один із них отримує власний ключ: «Back» — кнопка повернення («Назад»), `slot_back` — слот плаща (назви слотів лишаються англійськими: «Back»). До гравця інтерфейс звертається на «ви». Назву слота для екрана бери через `F.slotName(slot)` (у `text`/`button` передавай `F.slotKey(slot)`); `F.labels` не перекладається, його пише CSV-експорт |
 | [LootData.lua](../RaidManagerForever/LootData.lua) | Рейди, боси, ID дропів, підказки слотів, токени та класові варіанти Tier 1; голови Оніксії та нагороди за квест (окремо від каталогу) |
 | [Catalog.lua](../RaidManagerForever/Catalog.lua) | Англійські назви предметів, рівень і характеристики для браузера та експорту |
 | [Samples.lua](../RaidManagerForever/Samples.lua) | Приклади складу, подій, луту, професій і банку для демонстраційного UI |
@@ -19,7 +19,8 @@
 | [UI.lua](../RaidManagerForever/UI.lua) | Головне вікно, Raid Browser, My Character, Demand, Set Priority, CSV та мінікарта. Тут створюється `F.ui` |
 | [Hub.lua](../RaidManagerForever/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
 | [Sync.lua](../RaidManagerForever/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |
-| [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP, гільдчат і передача історії роздачі в календар |
+| [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP і передача історії роздачі в календар |
+| [Chat.lua](../RaidManagerForever/Chat.lua) | Одразу після `Live.lua`. `F.chat`: права панель гільдії та ігрової спільноти, збереження історії в SavedVariables, злиття з історією клієнта (`C_Club`), перемикачі режиму, каналу й адресата, надсилання. Має власний фрейм подій `CLUB_*` |
 | [Invites.lua](../RaidManagerForever/Invites.lua) | `F.guild.invites`: автозбір рейду за подією. Маяк, черга інвайтів РЛа, миготливе віконце, whitelist-прийом, кнопки шапки й календаря |
 | [Usury.lua](../RaidManagerForever/Usury.lua) | `F.usury`: права домену `DEBTS`, стан боргу, підсумки, бейдж вкладки та весь UI «Лихварства» (`H.builders[6]`). Налаштування тепер `H.builders[7]` |
 | [ErrorLog.lua](../RaidManagerForever/ErrorLog.lua) | Стоїть першим у TOC і не залежить від інших модулів. `F.ErrorLog`, `F.captureError`, `F.showErrors`: ланцюжок `geterrorhandler`, журнал, звіт, аварійне вікно |

@@ -724,7 +724,7 @@ local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
     session,paused,G.online,G.syncDue,G.bankDue,G.catching=nil,false,false,nil,nil,nil
-    G.key,G.members,G.peers,G.chat=key,{},{},{}
+    G.key,G.members,G.peers=key,{},{}
     G.started=nil
     G.pausedUntil=nil
     H.officer=false
@@ -738,7 +738,7 @@ local function switch(key)
     F.db={[F.name]=F.me}
     for n,v in pairs(db.WISHLIST) do if n~=F.name then F.db[n]=v end end
     if H.win then H.close() end
-    H.draft=nil
+    H.draft,H.clubDraft=nil,nil
     if G.reset then G.reset() end
 end
 local function removeMember(n)

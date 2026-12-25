@@ -470,7 +470,12 @@ local function setScale(scale)
 end
 -- The addon cannot open a browser or send HTTP, so it only shows the link to copy.
 -- The link carries the addon version and language, nothing about the player.
-local REQUEST_SERVER="http://192.168.50.181:8090"
+local REQUEST_SERVER="http://savantcloud.duckdns.org:8090"
+-- Ctrl+C, or Cmd+C on a Mac, with no other modifier.
+local function copyChord(key)
+    return key=="C" and (IsControlKeyDown() or IsMetaKeyDown and IsMetaKeyDown())
+        and not IsShiftKeyDown() and not IsAltKeyDown()
+end
 local function requestFeature()
     local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
     local version=get and get("RaidManagerForever","Version")
@@ -490,18 +495,27 @@ local function requestFeature()
         U.font(box,M.fontMd)
         U.tint(box,"e2e8f0")
         box:SetScript("OnEscapePressed",H.close)
-        box:SetScript("OnHide",function(self) self:ClearFocus() end)
+        box:SetScript("OnHide",function(self) self.copying=nil self:ClearFocus() end)
         box:SetScript("OnMouseUp",function(self) self:HighlightText() end)
         box:SetScript("OnTextChanged",function(self,user)
             if user then self:SetText(self.url) self:HighlightText() end
         end)
+        -- The client copies on key down and a box hidden right then may copy nothing,
+        -- so close on release. Ctrl may already be up by then.
+        box:SetScript("OnKeyDown",function(self,key)
+            if copyChord(key) then self.copying=true end
+        end)
+        box:SetScript("OnKeyUp",function(self,key)
+            if key=="C" and self.copying then H.close() end
+        end)
     end
     list:finish(20,0)
+    box.copying=nil
     box.url=url
     box:SetText(url)
     box:SetFocus()
     box:HighlightText()
-    s:label(18,128,424,20,T("Press Ctrl+C to copy"),muted,M.fontSm)
+    s:label(18,128,424,20,T("Press Ctrl+C to copy, then the window closes"),muted,M.fontSm)
     s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
 end
 -- The scrollable part of Settings. Returns the height it needs.
@@ -695,19 +709,23 @@ local function drawChat()
     local s=H.dock
     s:begin()
     s.frame:SetShown(H.chat)
+    H.chatLive=false
     if not H.chat then return end
     local w,h=s.w,s.h
     s:box(0,0,w,h,"sidebar")
-    symbol(s.frame,7,14,13,17,"40ff40")
-    s:label(38,0,w-114,42,T("Guild chat"),"40ff40",12,true)
-    if F.guild.active() then
-        F.guild.chatLines(s)
-        H.input=s:field(12,h-36,w-55,M.inputH,T("Write to /g..."),H.draft,function(v) H.draft=v end)
-        s:button(w-37,h-36,M.btnH,M.btnH,"",F.guild.sendChat,"good",14)
-        H.input:SetScript("OnEnterPressed",F.guild.sendChat)
+    -- With a community the mode buttons take the place of the title.
+    local switcher=F.chat.header(s,w)
+    if s.frame.glyph then s.frame.glyph:SetShown(not switcher) end
+    if not switcher then
+        symbol(s.frame,7,14,13,17,"40ff40")
+        s:label(38,0,w-114,42,T("Guild chat"),"40ff40",12,true)
+    end
+    if F.chat.live() then
+        H.chatLive=true
+        F.chat.draw(s)
         return
     end
-    s:label(w-89,0,79,42,"!FWL  /  "..T("Demo"),muted,10,false,"RIGHT")
+    if not switcher then s:label(w-89,0,79,42,"!FWL  /  "..T("Demo"),muted,10,false,"RIGHT") end
     s:box(0,42,w,1,"divider")
     local y=52
     for i,id in ipairs({2,8,6}) do

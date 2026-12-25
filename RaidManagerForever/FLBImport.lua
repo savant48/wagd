@@ -944,7 +944,7 @@ paint=function()
     for _,row in ipairs(plan.rows) do
         if row.slot~=slot then
             slot=row.slot
-            preview:label(6,y,300,20,F.labels[slot],H.gold,11,true)
+            preview:label(6,y,300,20,F.slotName(slot),H.gold,11,true)
             y=y+20
         end
         drawRow(preview,row,y)

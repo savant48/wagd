@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: RaidManagerForever
 ## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /rmf.
-## Version: 1.0.2
+## Version: 1.0.3
 ## SavedVariables: RaidManagerForeverDB
 ## OptionalDeps: ForeverLevelingBiS
 ## IconTexture: Interface\AddOns\RaidManagerForever\Media\Icon
@@ -21,6 +21,7 @@ UI.lua
 Hub.lua
 Sync.lua
 Live.lua
+Chat.lua
 Collection.lua
 Guild.lua
 Trades.lua

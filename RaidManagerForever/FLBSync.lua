@@ -238,7 +238,7 @@ local function show(result)
     shown=result
     local lines={}
     local function add(id,sign,tint,slot,p)
-        lines[#lines+1]={text=sign..flb.name(id).."  ("..F.labels[slot]..", "..p..")",tint=tint}
+        lines[#lines+1]={text=sign..flb.name(id).."  ("..F.slotName(slot)..", "..p..")",tint=tint}
     end
     for _,id in ipairs(result.removed) do
         local w=F.me.wishlist[id]

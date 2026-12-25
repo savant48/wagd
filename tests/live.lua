@@ -874,3 +874,220 @@ do -- Quest head pairs against a real 1.0.0 client, taken from git by run.py.
     print("Quest head compatibility: 1.0.0 receives, patches, relays and draws pairs; its heads arrive unchanged OK")
 end
 print("Live Hub: two peers, access, queued changes, failover codes, RSVP, loot, partial bank, professions, pull sync, themes and guild isolation OK")
+-- Guild and community chat: saved history, merge with the client's club history,
+-- secret values, lockdown and a client without communities.
+local function testChat()
+    -- One fresh guild client; the earlier ones stop listening.
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    local F=client(names.raid1)
+    F.guild.bind()
+    local H,C,G=F.hub,F.chat,F.guild
+    local savedSecret,savedSay=issecretvalue,F.say
+    local said,guildSent,clubSent={},{},{}
+    F.say=function(text) said[#said+1]=text end
+    C_ChatInfo.SendChatMessage=function(text,channel) guildSent[#guildSent+1]={text,channel} end
+    issecretvalue=function(v) return v=="hidden" end
+    local function shown(text)
+        for _,w in ipairs(frames) do
+            if w:visible() and type(w.value)=="string" and w.value:find(text,1,true) then return true end
+        end
+        return false
+    end
+    assert(G.active())
+    local home=G.key
+    assert(home)
+    RaidManagerForeverDB.chatLog,RaidManagerForeverDB.chatView=nil,nil
+    local log=function() return RaidManagerForeverDB.chatLog["g:"..G.key] end
+
+    -- Without C_Club the panel is the guild chat, and it is kept.
+    assert(not C_Club)
+    F.openSettings()
+    H.chat=true H.draw()
+    event("CHAT_MSG_GUILD","first line","Lyra Dawnwhisper-Realm")
+    event("CHAT_MSG_GUILD","hidden","Lyra Dawnwhisper")
+    assert(#log()==1 and log()[1].n=="Lyra Dawnwhisper" and log()[1].t==GetServerTime())
+    assert(shown("first line") and C.mode()=="guild" and not C.available())
+    H.chat=false H.draw()
+    H.chat=true H.draw()
+    assert(shown("first line"))
+    G.key="Horde:Other" H.draw()
+    assert(not shown("first line"))
+    G.key=home H.draw()
+    assert(shown("first line"))
+    H.input:SetText("to the guild")
+    C.send()
+    assert(guildSent[1][1]=="to the guild" and guildSent[1][2]=="GUILD" and H.input:GetText()=="")
+
+    -- The client's club history fills the gaps without doubling what was heard.
+    local function message(n,age,text,author)
+        return {messageId={epoch=(GetServerTime()-age)*1000000,position=n},content=text,
+            author={name=author or "Lyra Dawnwhisper"}}
+    end
+    local streams={
+        guild={message(1,500,"said while offline"),message(2,0,"first line"),message(3,400,"hidden")},
+        friends={message(4,100,"community hello","Vaelen Sunstrider")},
+    }
+    local clubs={{clubId="7",name="Night Owls",clubType=1},{clubId="1",name="Guild",clubType=2}}
+    local focused,requests,refuse={},0,false
+    C_Club={
+        IsEnabled=function() return true end,
+        IsRestricted=function() return 0 end,
+        GetSubscribedClubs=function() return clubs end,
+        GetGuildClubId=function() return "1" end,
+        GetStreams=function(id)
+            if id=="1" then return {{streamId="g",name="Guild",streamType=1}} end
+            return {{streamId="f",name="General",streamType=0}}
+        end,
+        FocusStream=function(_,stream) focused[stream]=true return true end,
+        GetMessageRanges=function(id)
+            local list=streams[id=="1" and "guild" or "friends"]
+            return {{newestMessageId=list[#list].messageId}}
+        end,
+        GetMessagesBefore=function(id) return streams[id=="1" and "guild" or "friends"] end,
+        GetMessageInfo=function(_,_,messageId) return messageId.full end,
+        RequestMoreMessagesBefore=function() requests=requests+1 end,
+        SendMessage=function(id,stream,text)
+            if refuse then event("ADDON_ACTION_BLOCKED","RaidManagerForever","C_Club.SendMessage()") return end
+            clubSent[#clubSent+1]={id,stream,text}
+        end,
+    }
+    denied=true H.draw()
+    assert(#log()==1 and requests==0)
+    denied=false H.draw()
+    assert(#log()==2 and log()[1].text=="said while offline" and log()[2].id and log()[2].heard)
+    assert(requests==1 and focused.g and not focused.f)
+    H.draw()
+    event("CLUB_MESSAGE_HISTORY_RECEIVED","1","g")
+    assert(#log()==2 and requests==1)
+    -- History that arrives before the live event claims it as well.
+    streams.guild[#streams.guild+1]=message(5,0,"same words")
+    event("CLUB_MESSAGE_HISTORY_RECEIVED","1","g")
+    event("CHAT_MSG_GUILD","same words","Lyra Dawnwhisper")
+    assert(#log()==3)
+    event("CHAT_MSG_GUILD","same words","Lyra Dawnwhisper")
+    assert(#log()==4)
+
+    -- Community and both: the community is followed only after it is chosen.
+    assert(C.available() and RaidManagerForeverDB.chatLog["c:7:f"]==nil)
+    H.draw()
+    click("Community")
+    local own=RaidManagerForeverDB.chatLog["c:7:f"]
+    assert(C.mode()=="club" and focused.f and #own==1 and shown("community hello") and not shown("said while offline"))
+    local new=message(6,0,"fresh news","Vaelen Sunstrider")
+    event("CLUB_MESSAGE_ADDED","7","f",{epoch=new.messageId.epoch,position=6,full=new})
+    assert(#own==2 and shown("fresh news"))
+    H.input:SetText("hi all")
+    C.send()
+    assert(#clubSent==1 and clubSent[1][1]=="7" and clubSent[1][2]=="f" and #guildSent==1 and H.input:GetText()=="")
+    refuse=true
+    H.input:SetText("kept text")
+    C.send()
+    assert(#clubSent==1 and H.input:GetText()=="kept text" and #said==1)
+    refuse=false
+    click("Both")
+    assert(C.target()=="guild" and shown("community hello") and shown("said while offline"))
+    H.input:SetText("guild again")
+    C.send()
+    assert(#guildSent==2 and #clubSent==1)
+    click("Send to: Guild")
+    assert(C.target()=="club")
+    H.input:SetText("club again")
+    C.send()
+    assert(#guildSent==2 and #clubSent==2)
+    -- Third target: both chats at once, all or nothing.
+    click("Send to: Community")
+    assert(C.target()=="both")
+    H.input:SetText("to everyone")
+    C.send()
+    assert(#guildSent==3 and #clubSent==3 and guildSent[3][1]=="to everyone" and clubSent[3][3]=="to everyone")
+    refuse=true
+    H.input:SetText("nobody gets it")
+    C.send()
+    assert(#guildSent==3 and #clubSent==3 and H.input:GetText()=="nobody gets it")
+    refuse=false
+    click("Send to: Both chats")
+    assert(C.target()=="guild")
+    click("Send to: Guild")
+    -- A lockdown shows a warning above the input, without a redraw, until it ends.
+    local warning="Chat is not updating"
+    assert(not shown(warning))
+    local box=H.input
+    denied=true
+    event("ADDON_RESTRICTION_STATE_CHANGED")
+    assert(shown(warning) and H.input==box)
+    denied=false
+    event("ADDON_RESTRICTION_STATE_CHANGED")
+    assert(not shown(warning))
+    click("Night Owls")
+    assert(H.overlay.frame:visible())
+    H.close()
+
+    -- A token from the client's history and the readable live line are one message,
+    -- in either order; rereading it after a fight adds nothing.
+    local function count(text)
+        local n=0
+        for _,e in ipairs(log()) do if e.text==text then n=n+1 end end
+        return n
+    end
+    local before=#log()
+    event("CHAT_MSG_GUILD","live first","Nyx Ember")
+    streams.guild={message(10,1,"|Kw1|k","Nyx Ember")}
+    event("CLUB_MESSAGE_HISTORY_RECEIVED","1","g")
+    assert(#log()==before+1 and count("live first")==1 and count("|Kw1|k")==0)
+    streams.guild[2]=message(11,0,"|Kw2|k","Nyx Ember")
+    event("CLUB_MESSAGE_HISTORY_RECEIVED","1","g")
+    assert(count("|Kw2|k")==1)
+    event("CHAT_MSG_GUILD","live second","Nyx Ember")
+    event("ADDON_RESTRICTION_STATE_CHANGED")
+    H.draw()
+    assert(#log()==before+2 and count("live first")==1 and count("live second")==1 and count("|Kw2|k")==0)
+    for _,e in ipairs(log()) do if e.text:find("live",1,true) then assert(e.id and e.heard and not e.temp) end end
+    -- The same token on both sides.
+    event("CHAT_MSG_GUILD","|Kw3|k","Nyx Ember")
+    streams.guild[3]=message(12,0,"|Kw3|k","Nyx Ember")
+    event("CLUB_MESSAGE_HISTORY_RECEIVED","1","g")
+    assert(#log()==before+3 and count("|Kw3|k")==1)
+    -- Offline messages of one author seconds apart stay separate.
+    streams.guild={message(13,203,"|Kw4|k","Nyx Ember"),message(14,200,"|Kw5|k","Nyx Ember")}
+    H.draw()
+    assert(#log()==before+5)
+    -- After /reload tokens are dropped, readable lines stay, the client refills once.
+    local copy={}
+    for k,v in pairs(RaidManagerForeverDB.chatLog) do
+        copy[k]={}
+        for i,e in ipairs(v) do
+            local line={} for a,b in pairs(e) do line[a]=b end
+            copy[k][i]=line
+        end
+    end
+    RaidManagerForeverDB.chatLog=copy
+    streams.guild={message(10,1,"|Kw6|k","Nyx Ember"),message(13,203,"|Kw7|k","Nyx Ember"),message(14,200,"|Kw8|k","Nyx Ember")}
+    H.draw()
+    assert(count("live first")==1 and count("|Kw6|k")==0 and count("|Kw3|k")==0)
+    assert(count("|Kw7|k")==1 and count("|Kw8|k")==1)
+
+    -- The Communities window takes the subscription away: take it back and reread.
+    focused.f=nil
+    streams.friends[#streams.friends+1]=message(15,0,"while unsubscribed","Vaelen Sunstrider")
+    event("CLUB_STREAM_UNSUBSCRIBED","7","f")
+    assert(focused.f and shown("while unsubscribed"))
+    local asked=requests
+    event("CLUB_STREAM_SUBSCRIBED","7","f")
+    assert(requests==asked+1 and #clubSent==3)
+
+    for i=1,250 do event("CHAT_MSG_GUILD","line "..i,"Lyra Dawnwhisper") end
+    assert(#log()==200 and log()[200].text=="line 250")
+
+    -- Communities switched off or left: the plain guild chat again, choice kept.
+    clubs={}
+    H.draw()
+    assert(C.mode()=="guild" and shown("line 250") and RaidManagerForeverDB.chatView.mode=="both")
+    C_Club.IsEnabled=function() error("unavailable") end
+    H.draw()
+    assert(C.mode()=="guild")
+
+    C_Club,C_ChatInfo.SendChatMessage,issecretvalue,F.say=nil,nil,savedSecret,savedSay
+    print("chat: saved guild history, club history merge, secrets, lockdown, community modes and missing API OK")
+end
+testChat()

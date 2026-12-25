@@ -187,35 +187,6 @@ function G.raidLeaders()
     G.picker=fill
     fill()
 end
-function G.events.CHAT_MSG_GUILD(msg,sender)
-    if not F.readable(msg) or not F.readable(sender) then return end
-    local n=G.name(sender)
-    if not n or not G.key then return end
-    local log=G.chat
-    log[#log+1]={time=date("%H:%M"),n=n,text=msg}
-    if #log>100 then table.remove(log,1) end
-    if H.win and H.win:IsShown() and G.active() and H.chat then G.chatLines(H.dock) end
-end
-function G.chatLines(s)
-    local l=s:scroll("messages",9,49,s.w-14,s.h-108)
-    local y=0
-    for _,a in ipairs(G.chat) do
-        local prefix=F.ui.color("["..a.time.."] ",H.muted)..H.name({name=a.n,classID=(G.members[a.n] or {}).class})..": "
-        local line=l:label(0,y,l.w,1,prefix..a.text,"40ff40",12)
-        line:SetWordWrap(true)
-        line:SetHeight(0)
-        local h=math.max(15,line:GetStringHeight()+3)
-        line:SetHeight(h)
-        y=y+h
-    end
-    l:finish(y,y)
-end
-function G.sendChat()
-    local text=H.input:GetText()
-    if not G.key or not F.readable(text) or not text:find("%S") or #text>255 then return end
-    (C_ChatInfo.SendChatMessage or SendChatMessage)(text,"GUILD")
-    H.input:SetText("")
-end
 -- Only publish bosses whose distribution was explicitly or automatically finished.
 local function attach(n,run,fallback)
     local event,id
