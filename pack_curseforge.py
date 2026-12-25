@@ -30,6 +30,7 @@ def build_archive(repo: Path) -> Path:
         "Media/NotoSans-Regular.ttf",
         "Media/OFL.txt",
         "Media/Symbols.tga",
+        "Media/Coins.tga",
     ))
 
     bundle = io.BytesIO()

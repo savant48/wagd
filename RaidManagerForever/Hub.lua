@@ -124,9 +124,16 @@ local function symbol(owner,id,x,y,size,tint)
     if not t then t=owner:CreateTexture(nil,"ARTWORK") owner.glyph=t end
     t:ClearAllPoints()
     U.place(t,x,y,size,size)
-    t:SetTexture("Interface\\AddOns\\RaidManagerForever\\Media\\Symbols.tga")
-    local l,r=(id%4)*.25,math.floor(id/4)*.25
-    t:SetTexCoord(l+.016,l+.234,r+.016,r+.234)
+    local media="Interface\\AddOns\\RaidManagerForever\\Media\\"
+    -- A number is a cell of the 4x4 atlas; a string is a file holding one icon.
+    if type(id)=="string" then
+        t:SetTexture(media..id..".tga")
+        t:SetTexCoord(0,1,0,1)
+    else
+        t:SetTexture(media.."Symbols.tga")
+        local l,r=(id%4)*.25,math.floor(id/4)*.25
+        t:SetTexCoord(l+.016,l+.234,r+.016,r+.234)
+    end
     t:SetVertexColor(U.rgb(F.ThemeManager.text(tint)))
     t:Show()
     return t
@@ -1055,7 +1062,7 @@ function H.draw()
     for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Usury"}) do
         if H.tabShown(i) then
             local b=s:button(6,navY,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
-                H.section==i and "tabActive" or "tab",i==6 and 0 or i,true,12)
+                H.section==i and "tabActive" or "tab",i==6 and "Coins" or i,true,12)
             if i==6 then H.usuryNav=b end
             navY=navY+34
         end
