@@ -7,7 +7,7 @@ local function reset() F.me.wishlist={} end
 local function window() if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end F.hub.go(1) advance(1) end
 local function settingsHas(text)
     F.openSettings() advance(1)
-    for _,w in ipairs(F.hub.body.pool.button) do
+    for _,w in ipairs(F.hub.body.scrolls.settings.pool.button) do
         if w:visible() and tostring(w.label.value):find(text,1,true) then return true end
     end
 end
@@ -889,10 +889,11 @@ for _,language in ipairs({"en","uk"}) do
     H.w,H.h,H.chat=980,500,true
     H.draw()
     local bottom=0
-    for _,l in ipairs(H.body.pool.label) do
+    local page=H.body.scrolls.settings
+    for _,l in ipairs(page.pool.label) do
         if l:visible() then bottom=math.max(bottom,-l.relative+l.height) end
     end
-    assert(bottom<=H.body.h,"settings page overflows: "..bottom)
+    assert(bottom<=page.h+page.limit,"settings page overflows: "..bottom)
     click(F.T("flb_auto"))
     assert(not sync.enabled())
     click(F.T("flb_auto"))

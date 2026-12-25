@@ -1298,8 +1298,22 @@ local function testRaidLoot()
     local H=F.hub
     assert(F.mainVisible() and H.section==7 and not RaidManagerForeverSettings)
     assert(visible("Response buttons") and not visible("Loot popup scale"))
-    click("[x]   Upgrade")
-    assert(L.options.responses==2 and visible("[ ]   Upgrade"))
+    -- The label and the 18px box left of it share a row.
+    local function upgrade()
+        local page,label=H.body.scrolls.settings
+        for _,w in ipairs(page.pool.button) do
+            if w:visible() and w.label.value==F.T("Upgrade") then label=w break end
+        end
+        for _,w in ipairs(page.pool.button) do
+            if w:visible() and w.width==18 and w.relativeTo==label.relativeTo-18 and w.relative==label.relative-1 then
+                return label,w.variant=="checked"
+            end
+        end
+    end
+    local label,on=upgrade()
+    assert(on)
+    label.scripts.OnClick(label,"LeftButton")
+    assert(L.options.responses==2 and not select(2,upgrade()))
     -- Losing raid lead removes the whole section from the open page.
     leader=false
     event("PARTY_LEADER_CHANGED") advance(1)
@@ -1322,7 +1336,8 @@ local function testRaidLoot()
     popup:Hide()
     click("Settings")
     assert(H.section==7 and not council:visible())
-    click("[ ]   Upgrade")
+    local again=upgrade()
+    again.scripts.OnClick(again,"LeftButton")
     assert(L.options.responses==3)
     H.win:Hide()
     SlashCmdList.RAIDMANAGERFOREVER("loot")
@@ -1874,7 +1889,7 @@ local function testCommandList()
     L.canConfigure=function() return true end
     local function texts()
         local found={}
-        for _,l in ipairs(H.body.pool.label) do
+        for _,l in ipairs(H.body.scrolls.settings.pool.label) do
             if l:visible() then found[tostring(l.value)]=l end
         end
         return found
@@ -1897,7 +1912,8 @@ local function testCommandList()
                     bottom=math.max(bottom,-found[name].relative+found[name].height)
                 end
             end
-            assert(bottom<=H.body.h,"command list leaves the page: "..bottom)
+            local page=H.body.scrolls.settings
+            assert(bottom<=page.h+page.limit,"command list leaves the page: "..bottom)
             local response=found[F.T("Applied to new votes. Need and Pass stay visible.")]
             assert(-response.relative+response.height<-found[F.T("Chat commands")].relative)
         end
@@ -1923,13 +1939,20 @@ local function testTabSettings()
     end
     -- Checkboxes of the Tabs table: [1] Show tab, [2] Data exchange, top to bottom.
     local function boxes()
-        local out={{},{}}
-        for _,b in ipairs(H.body.pool.button) do
-            if b:visible() and b.width==18 and (b.relativeTo==170 or b.relativeTo==math.min(360,H.body.w-150)) then
-                table.insert(out[b.relativeTo==170 and 1 or 2],b)
+        local page,out=H.body.scrolls.settings,{{},{}}
+        for row,title in ipairs({"Professions","Bank","Usury"}) do
+            local name
+            for _,b in ipairs(page.pool.button) do
+                if b:visible() and b.relativeTo==-10 and b.label.value==F.T(title) then name=b end
             end
+            local found={}
+            for _,b in ipairs(page.pool.button) do
+                if b:visible() and b.width==18 and b.relative==name.relative-1 then found[#found+1]=b end
+            end
+            table.sort(found,function(p,q) return p.relativeTo<q.relativeTo end)
+            assert(#found==2)
+            out[1][row],out[2][row]=found[1],found[2]
         end
-        for _,list in ipairs(out) do table.sort(list,function(p,q) return p.relative>q.relative end) end
         return out
     end
     local function press(column,row) local b=boxes()[column][row] b.scripts.OnClick(b,"LeftButton") end
@@ -1969,38 +1992,96 @@ local function testTabSettings()
     assert(G.shares("ROSTERS") and G.shares("EVENTS") and G.shares("WISHLIST"))
     G.setShares("WISHLIST",false)
     assert(G.shares("WISHLIST"))
-    local hint=boxes()[2][3]
-    hint.enter()
-    assert(boxes()[2][1].enter==nil)
     for row=1,3 do press(2,row) end
     assert(G.shares("PROFS") and G.shares("BANK") and G.shares("DEBTS") and not next(G.settings.noSync))
 
-    -- Everything Settings can hold still fits the smallest window.
+    -- Every checkbox and every label beside one explains itself, in both languages.
     L.canConfigure=function() return true end
     F.flb.available=function() return true end
+    local function tipOf(w)
+        GameTooltip.value,GameTooltip.line=nil,nil
+        w.enter()
+        local title,body=GameTooltip.value,GameTooltip.line
+        GameTooltip:Show()
+        w.scripts.OnLeave(w)
+        assert(not GameTooltip:IsShown())
+        assert(title and body and not title:find("tip_",1,true) and not body:find("tip_",1,true),title)
+        return title.."|"..body
+    end
     for _,language in ipairs({"en","uk"}) do
-        for _,chat in ipairs({true,false}) do
-            F.language=language
-            F.openSettings()
-            -- The splitter leaves the chat at most H.w-760 wide.
-            H.w,H.h,H.chat,H.chatW=980,500,chat,220
-            H.draw()
-            local found={}
-            for _,l in ipairs(H.body.pool.label) do if l:visible() then found[tostring(l.value)]=l end end
-            local note=assert(found[F.T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted.")])
-            local commands=assert(found[F.T("Chat commands")])
-            assert(-note.relative+note.height<=-commands.relative,"the Tabs table overlaps the commands")
-            for _,kind in ipairs({"button","label"}) do
-                for _,w in ipairs(H.body.pool[kind]) do
-                    if w:visible() then
-                        assert(-w.relative+w.height<=H.body.h,"Settings leaves the page")
-                        -- The hidden demo button of an error log row has no size to check.
-                        assert(w.relativeTo+w.width<=H.body.w or w.relativeTo==0,"Settings is wider than the page")
+        F.language=language
+        F.openSettings()
+        local page=H.body.scrolls.settings
+        local count,seen=0,{}
+        for _,box in ipairs(page.pool.button) do
+            if box:visible() and box.width==18 then
+                count=count+1
+                local text=tipOf(box)
+                assert(not seen[text],"two options share a tooltip: "..text)
+                seen[text]=true
+            end
+        end
+        -- Auto Sync, two FLB options, six switches in Tabs and two response buttons.
+        assert(count==11,count)
+        for _,name in ipairs({"Auto Sync","flb_show_badges","flb_auto","Professions","Bank","Usury",
+            "Show tab","Data exchange","Upgrade","Offspec"}) do
+            local label
+            for _,w in ipairs(page.pool.button) do
+                if w:visible() and w.width~=18 and w.label.value==F.T(name) then label=w end
+            end
+            tipOf(assert(label,name))
+        end
+    end
+
+    -- Everything Settings can hold fits or scrolls, without overlaps, at any window size.
+    local function rect(w) return w.relativeTo,-w.relative,w.relativeTo+w.width,-w.relative+w.height end
+    for _,leader in ipairs({true,false}) do
+        for _,flb in ipairs({true,false}) do
+            L.canConfigure=function() return leader end
+            F.flb.available=function() return flb end
+            for _,language in ipairs({"en","uk"}) do
+                -- The splitter leaves the chat at most H.w-760 wide.
+                for _,size in ipairs({{980,500,true},{980,500,false},{1180,580,false},{1600,900,true}}) do
+                    F.language=language
+                    F.openSettings()
+                    H.w,H.h,H.chat,H.chatW=size[1],size[2],size[3],220
+                    H.draw()
+                    local page=H.body.scrolls.settings
+                    local drawn={}
+                    for _,kind in ipairs({"button","label"}) do
+                        for i=1,page.used[kind] do
+                            local w=page.pool[kind][i]
+                            if w:visible() then drawn[#drawn+1]=w end
+                        end
                     end
+                    for i,w in ipairs(drawn) do
+                        local x,y,r,bottom=rect(w)
+                        assert(r<=page.w,"Settings is wider than the page: "..tostring(w.value or w.label.value))
+                        assert(bottom<=page.h+page.limit,"Settings leaves the page")
+                        for j=i+1,#drawn do
+                            local x2,y2,r2,bottom2=rect(drawn[j])
+                            assert(r<=x2 or r2<=x or bottom<=y2 or bottom2<=y,"overlap at "..language.." "..size[1]..": "
+                                ..tostring(w.value or w.label.value).." / "..tostring(drawn[j].value or drawn[j].label.value))
+                        end
+                    end
+                    assert(page.rail:IsShown()==(page.limit>0))
+                    assert((page.w<H.body.w)==(page.limit>0),"the scrollbar takes width only when it is there")
+                    if size[1]==1600 then assert(page.limit==0) end
                 end
             end
         end
     end
+    -- Opening Settings again starts at the top.
+    F.language="en"
+    H.w,H.h,H.chat=980,500,true
+    H.draw()
+    local page=H.body.scrolls.settings
+    page:scrollTo(page.limit)
+    assert(page.offset>0)
+    H.redraw()
+    assert(page.offset>0,"a redraw keeps the place")
+    F.openSettings()
+    assert(page.offset==0)
     F.language,L.canConfigure,F.flb.available=saved.language,saved.can,saved.flb
     H.w,H.h,H.chat,H.chatW=saved.w,saved.h,saved.chat,saved.chatW
     H.draw()

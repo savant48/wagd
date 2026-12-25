@@ -194,7 +194,7 @@ for _,theme in ipairs({"modern","hybrid"}) do
     H.win:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",36,696)
     local anchorX,anchorY=H.win.x*H.win:GetScale(),H.win.y*H.win:GetScale()
     local function scaleButton(scale)
-        for _,w in ipairs(H.body.pool.button) do
+        for _,w in ipairs(H.body.scrolls.settings.pool.button) do
             if w:visible() and w.label:GetText()==scale.."%" then return w end
         end
     end

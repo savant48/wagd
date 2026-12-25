@@ -98,16 +98,16 @@ function F.openErrorDialog()
     open()
 end
 
--- Diagnostics row at the bottom of Settings.
-function H.errorRow(s,y)
+-- Diagnostics block in the lower right corner of Settings.
+function H.errorRow(s,x,y,w)
     E.purge()
     local records=E.entries()
     local n=#records
-    local button=s:button(0,y,241,M.btnH,string.format(T("Error Logs (%d)"),n),n>0 and open or nil,n>0 and "bad" or "plain")
+    local button=s:button(x,y,w,M.btnH,string.format(T("Error Logs (%d)"),n),n>0 and open or nil,n>0 and "bad" or "plain")
     button:SetEnabled(n>0)
     button:SetAlpha(n>0 and 1 or .45)
     local note=T("Stored locally for 30 days. Never shared over the network.")
     if n>0 then note=T("Last seen")..": "..when(records[1].lastSeen).."  •  "..note end
-    local line=s:label(253,y,s.w-253,M.btnH,note,muted,M.fontSm)
+    local line=s:label(x,y+M.btnH+3,w,28,note,muted,M.fontSm,false,"RIGHT")
     line:SetWordWrap(true)
 end

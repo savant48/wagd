@@ -372,67 +372,204 @@ function H.tabShown(i)
     local hidden=settings and settings.hiddenTabs
     return not (hidden and optionalTabs[i] and hidden[optionalTabs[i]])
 end
-local function checkbox(s,x,y,on,fn,hint)
-    local box=s:button(x,y,18,18,"",fn,on and {"checked","100f09"} or {"check",white})
-    if on then symbol(box,15,1,1,16,"0b0e16") end
-    box.enter=hint and function()
-        GameTooltip:SetOwner(box,"ANCHOR_RIGHT")
-        GameTooltip:SetText(hint)
+local function hideTip() GameTooltip:Hide() end
+-- Above the control, so the tooltip never covers the label it explains.
+local function hint(widget,title,body)
+    widget.enter=title and function()
+        GameTooltip:SetOwner(widget,"ANCHOR_TOPLEFT")
+        GameTooltip:SetText(title,1,.82,0)
+        GameTooltip:AddLine(body,1,1,1,true)
         GameTooltip:Show()
     end or nil
-    box:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    widget:SetScript("OnLeave",hideTip)
+end
+-- A caption that does nothing on click but still explains itself on hover.
+local function caption(s,x,y,w,h,value,tint,size,title,body)
+    local b=s:button(x,y,w,h,value,nil,{"nav",tint},nil,true,size)
+    b:EnableMouse(true)
+    hint(b,title,body)
+    return b
+end
+local function checkbox(s,x,y,on,fn,title,body)
+    local box=s:button(x,y,18,18,"",fn,on and {"checked","100f09"} or {"check",white})
+    if on then symbol(box,15,1,1,16,"0b0e16") end
+    hint(box,title,body)
     return box
 end
-local function tabSettings(s,y)
+-- A checkbox with a clickable label; both show the same tooltip.
+local function option(s,x,y,w,label,on,fn,body)
+    local title=T(label)
+    checkbox(s,x,y+1,on,fn,title,body)
+    hint(s:button(x+18,y,w-18,20,title,fn,{"nav",white},nil,true),title,body)
+end
+local function heading(s,x,y,w,value)
+    s:label(x,y,w,16,T(value),gold,M.fontMd,true)
+end
+local function wrapped(s,x,y,w,value,align)
+    local line=s:label(x,y,w,0,value,muted,M.fontSm,false,align)
+    line:SetWordWrap(true)
+    line:SetHeight(0)
+    local h=math.max(14,math.ceil(line:GetStringHeight()))
+    line:SetHeight(h)
+    return h
+end
+local tabNames={"Professions","Bank","Usury"}
+local function tabSettings(s,y,w,rowWidth)
     local G=F.guild
-    local first,second=170,math.min(360,s.w-150)
-    s:label(0,y,first-8,16,T("Tabs"),white,M.fontMd,true)
-    s:label(first,y,second-first-8,16,T("Show tab"),muted,M.fontSm)
-    s:label(second,y,s.w-second,16,T("Data exchange"),muted,M.fontSm)
-    for i,title in ipairs({"Professions","Bank","Usury"}) do
+    local first,second=170,math.min(330,rowWidth-130)
+    heading(s,0,y,first-10,"Tabs")
+    caption(s,first-10,y,second-first,16,T("Show tab"),muted,M.fontSm,T("Show tab"),T("tip_col_show"))
+    caption(s,second-10,y,140,16,T("Data exchange"),muted,M.fontSm,T("Data exchange"),T("tip_col_data"))
+    y=y+18
+    for i,title in ipairs(tabNames) do
         local section=i+3
         local d=optionalTabs[section]
-        local row=y+18+(i-1)*20
         local shown,shares=H.tabShown(section),G.shares(d)
-        s:label(0,row,first-8,18,T(title),white,M.fontSm)
-        checkbox(s,first,row,shown,function()
+        local showTip,dataTip=T("tip_show_"..d),T("tip_data_"..d)
+        caption(s,-10,y,first-8,20,T(title),white,M.fontMd,T(title),
+            T("Show tab")..". "..showTip.."\n\n"..T("Data exchange")..". "..dataTip)
+        checkbox(s,first,y+1,shown,function()
             G.settings.hiddenTabs=G.settings.hiddenTabs or {}
             G.settings.hiddenTabs[d]=shown or nil
             H.draw()
-        end)
-        checkbox(s,second,row,shares,function()
+        end,T("Show tab")..": "..T(title),showTip)
+        checkbox(s,second,y+1,shares,function()
             G.setShares(d,not shares)
             H.draw()
-        end,d=="DEBTS" and T("With exchange off you will not receive new debts or requests.") or nil)
+        end,T("Data exchange")..": "..T(title),dataTip)
+        y=y+21
     end
-    local note=s:label(0,y+79,s.w,28,T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted."),muted,M.fontSm)
-    note:SetWordWrap(true)
-    return y+107
+    return y+2+wrapped(s,0,y+2,rowWidth,T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted."))
 end
--- Chat commands, pinned to the bottom of Settings in two columns.
-local function commandList(s,top)
+local function chatCommands()
     local list={}
     for _,c in ipairs(F.commands) do
         if not c.dev or F.hasDevModule() then list[#list+1]=c end
     end
+    return list,24+math.ceil(#list/2)*16
+end
+local function commandList(s,list,top,w)
     local rows=math.ceil(#list/2)
-    local half=math.floor(s.w/2)
-    local y=math.max(top,s.h-24-rows*16)
-    s:box(0,y,s.w,1,"divider")
-    s:label(0,y+5,s.w,18,T("Chat commands"),white,M.fontMd,true)
+    local half=math.floor(w/2)
+    s:box(0,top,w,1,"divider")
+    s:label(0,top+5,w,18,T("Chat commands"),white,M.fontMd,true)
     for i,c in ipairs(list) do
         local x=(i>rows and half or 0)
-        local row=y+24+((i-1)%rows)*16
+        local row=top+24+((i-1)%rows)*16
         s:label(x,row,108,16,c[1]=="" and F.slash or F.slash.." "..c[1],gold,M.fontSm,true)
         s:label(x+112,row,half-116,16,T(c[2]),muted,M.fontSm)
     end
 end
-local managing=false
-H.onOpen[7]=function() managing=false end
-H.builders[7]=function(s)
+local function setScale(scale)
+    local G=F.guild
+    if G.settings.uiScale==scale then return end
+    G.settings.uiScale=scale
+    F.fitMain()
+    H.redraw()
+    F.refresh()
+end
+-- The scrollable part of Settings. Returns the height it needs.
+local function settingsPage(s,view)
     local G=F.guild
     local L=F.Loot
-    H.configShown=L.canConfigure()
+    local w=s.w
+    local y=0
+    heading(s,0,y,w,"Interface language")
+    local pick=math.min(164,math.floor((w-8)/2))
+    for i,lang in ipairs({"uk","en"}) do
+        s:button((i-1)*(pick+8),y+18,pick,M.btnH,i==1 and "Українська" or "English",function()
+            if F.language==lang then return end
+            F.language,RaidManagerForeverDB.language=lang,lang
+            F.relabel()
+            H.draw()
+            F.refresh()
+        end,F.language==lang and "on" or "plain")
+    end
+    y=y+48
+    if F.ThemeManager.allowSwitch then
+        heading(s,0,y,w,"Appearance")
+        for i,k in ipairs({"hybrid","modern"}) do
+            s:button((i-1)*(pick+8),y+18,pick,M.btnH,T("theme_"..k),
+                function() F.ThemeManager.apply(k) end,F.ThemeManager.theme==k and "on" or "plain")
+        end
+        y=y+48
+    end
+    heading(s,0,y,w,"UI Scale")
+    local reset=112
+    local step=math.min(44,math.floor((w-reset-38)/11))
+    for scale=65,115,5 do
+        s:button((scale-65)/5*(step+3),y+18,step,M.btnH,scale.."%",function() setScale(scale) end,
+            G.settings.uiScale==scale and "on" or "plain")
+    end
+    s:button(11*step+38,y+18,reset,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain",nil,false,M.fontSm)
+    y=y+50
+
+    -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.
+    local errorWidth,errorHeight=250,56
+    local beside=w>=720
+    local left=beside and w-errorWidth-16 or w
+    local rules={}
+    local function rule()
+        rules[#rules+1]=y
+        y=y+8
+    end
+    rule()
+    local auto=G.settings.autoUpdate~=false
+    option(s,0,y,230,"Auto Sync",auto,function()
+        G.settings.autoUpdate=not auto H.draw()
+    end,T("tip_autosync"))
+    y=y+26
+    if F.flb.available() then
+        rule()
+        heading(s,0,y,left,"Forever Leveling BiS")
+        y=y+19
+        local badges=RaidManagerForeverDB.flbBadges~=false
+        option(s,0,y,left-30,"flb_show_badges",badges,function()
+            RaidManagerForeverDB.flbBadges=not badges
+            H.redraw()
+            F.refresh()
+        end,T("tip_flb_badges"))
+        y=y+22
+        local follow=F.flbsync.enabled()
+        option(s,0,y,left-30,"flb_auto",follow,function()
+            F.flbsync.setEnabled(not follow)
+            H.redraw()
+        end,T("tip_flb_auto"))
+        y=y+24
+    end
+    rule()
+    y=tabSettings(s,y,w,left)
+    if H.configShown then
+        y=y+6
+        rule()
+        heading(s,0,y,left,"Response buttons")
+        y=y+19
+        for i=2,3 do
+            option(s,(i-2)*170,y,150,L.labels[i],L.enabled(L.options.responses,i),function()
+                L.toggleResponse(i)
+                H.redraw()
+            end,T("tip_response_"..i))
+        end
+        y=y+22
+        y=y+wrapped(s,0,y,left,T("Applied to new votes. Need and Pass stay visible."))
+    end
+
+    local commands,commandsHeight=chatCommands()
+    local top=math.max(y+8+(beside and 0 or errorHeight+8),view-commandsHeight)
+    local errorTop=top-errorHeight-8
+    for _,at in ipairs(rules) do
+        -- Stop short of the Error Logs block where the two share a height.
+        s:box(0,at,at>=errorTop-4 and left or w,1,"divider")
+    end
+    if H.errorRow then H.errorRow(s,w-errorWidth,errorTop,errorWidth) end
+    commandList(s,commands,top,w)
+    return top+commandsHeight
+end
+local managing,toTop=false,false
+H.onOpen[7]=function() managing,toTop=false,true end
+H.builders[7]=function(s)
+    local G=F.guild
+    H.configShown=F.Loot.canConfigure()
     if G.active() and G.admin(F.name) then
         s:button(s.w-235,0,235,33,T(managing and "Settings" or "Manage permissions"),function()
             managing=not managing H.redraw()
@@ -446,82 +583,16 @@ H.builders[7]=function(s)
     if leaders then s:button(s.w-423,0,180,33,T("Add raid leader"),G.raidLeaders,"soft") end
     s:label(0,0,s.w-(leaders and 431 or 245),32,T("Settings"),gold,M.fontLg,true)
     s:box(0,38,s.w,1,"divider")
-    -- Language and skin share a row: the minimum window has no height to spare.
-    local showSkins=F.ThemeManager.allowSwitch
-    local pick=math.min(164,math.floor((s.w-28)/4))
-    s:label(0,42,2*pick+8,16,T("Interface language"),white,M.fontMd,true)
-    for i,lang in ipairs({"uk","en"}) do
-        local selected=F.language==lang
-        s:button((i-1)*(pick+8),59,pick,M.btnH,i==1 and "Українська" or "English",function()
-            if F.language==lang then return end
-            F.language,RaidManagerForeverDB.language=lang,lang
-            F.relabel()
-            H.draw()
-            F.refresh()
-        end,selected and "on" or "plain")
+    -- The title stays put, the rest scrolls. The bar takes width only when needed.
+    local view=s.h-44
+    local page=s:scroll("settings",0,44,s.w+12,view)
+    local height=settingsPage(page,view)
+    if height>view then
+        page=s:scroll("settings",0,44,s.w,view)
+        height=settingsPage(page,view)
     end
-    if showSkins then
-        local x=2*pick+20
-        s:label(x,42,2*pick,16,T("Appearance"),gold,M.fontMd,true)
-        for i,k in ipairs({"hybrid","modern"}) do
-            s:button(x+(i-1)*(pick+8),59,pick,M.btnH,T("theme_"..k),
-                function() F.ThemeManager.apply(k) end,F.ThemeManager.theme==k and "on" or "plain")
-        end
-    end
-    local function setScale(scale)
-        if G.settings.uiScale==scale then return end
-        G.settings.uiScale=scale
-        F.fitMain()
-        H.redraw()
-        F.refresh()
-    end
-    local scaleWidth=math.min(56,math.floor((s.w-60)/11))
-    local scaleRowWidth=11*scaleWidth+60
-    s:label(0,86,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
-    for scale=65,115,5 do
-        local x=(scale-65)/5*(scaleWidth+6)
-        s:button(x,111,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
-            G.settings.uiScale==scale and "on" or "plain")
-    end
-    s:button(scaleRowWidth-148,86,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
-    local auto=G.settings.autoUpdate~=false
-    s:button(0,138,241,M.btnH,T("Auto Sync"),function()
-        G.settings.autoUpdate=not auto H.draw()
-    end,auto and "on" or "plain",auto and 15 or nil,true)
-    if H.errorRow then H.errorRow(s,164) end
-    local y=192
-    if F.flb.available() then
-        local on=RaidManagerForeverDB.flbBadges~=false
-        local function toggle()
-            RaidManagerForeverDB.flbBadges=not on
-            H.redraw()
-            F.refresh()
-        end
-        checkbox(s,0,y+3,on,toggle)
-        local split=math.floor(s.w*.56)
-        s:button(24,y,split-30,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
-        local auto=F.flbsync.enabled()
-        local function toggleAuto()
-            F.flbsync.setEnabled(not auto)
-            H.redraw()
-        end
-        checkbox(s,split,y+3,auto,toggleAuto)
-        s:button(split+24,y,s.w-split-24,M.btnH,T("flb_auto"),toggleAuto,"nav",nil,true)
-        y=y+28
-    end
-    if H.configShown then
-        s:label(0,y,200,M.btnH,T("Response buttons"),white,M.fontMd,true)
-        for i=2,3 do
-            local on=L.enabled(L.options.responses,i)
-            s:button(208+(i-2)*176,y,168,M.btnH,(on and "[x]   " or "[ ]   ")..T(L.labels[i]),function()
-                L.toggleResponse(i)
-                H.redraw()
-            end,on and "on" or "plain")
-        end
-        s:label(0,y+25,s.w,16,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
-        y=y+45
-    end
-    commandList(s,tabSettings(s,y+1))
+    page:finish(height,toTop and 0 or nil)
+    toTop=false
 end
 local function setRoles()
     if F.guild.active() then
