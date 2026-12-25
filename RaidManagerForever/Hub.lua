@@ -362,6 +362,50 @@ function H.modal(w,h,title,anchorX,anchorY)
     m:button(w-40,8,30,30,"",H.close,"plain",13)
     return m
 end
+-- Optional tabs by section number. Both switches are local and on by default.
+local optionalTabs={[4]="PROFS",[5]="BANK",[6]="DEBTS"}
+function H.tabShown(i)
+    local settings=F.guild.settings
+    local hidden=settings and settings.hiddenTabs
+    return not (hidden and optionalTabs[i] and hidden[optionalTabs[i]])
+end
+local function checkbox(s,x,y,on,fn,hint)
+    local box=s:button(x,y,18,18,"",fn,on and {"checked","100f09"} or {"check",white})
+    if on then symbol(box,15,1,1,16,"0b0e16") end
+    box.enter=hint and function()
+        GameTooltip:SetOwner(box,"ANCHOR_RIGHT")
+        GameTooltip:SetText(hint)
+        GameTooltip:Show()
+    end or nil
+    box:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    return box
+end
+local function tabSettings(s,y)
+    local G=F.guild
+    local first,second=170,math.min(360,s.w-150)
+    s:label(0,y,first-8,16,T("Tabs"),white,M.fontMd,true)
+    s:label(first,y,second-first-8,16,T("Show tab"),muted,M.fontSm)
+    s:label(second,y,s.w-second,16,T("Data exchange"),muted,M.fontSm)
+    for i,title in ipairs({"Professions","Bank","Usury"}) do
+        local section=i+3
+        local d=optionalTabs[section]
+        local row=y+18+(i-1)*20
+        local shown,shares=H.tabShown(section),G.shares(d)
+        s:label(0,row,first-8,18,T(title),white,M.fontSm)
+        checkbox(s,first,row,shown,function()
+            G.settings.hiddenTabs=G.settings.hiddenTabs or {}
+            G.settings.hiddenTabs[d]=shown or nil
+            H.draw()
+        end)
+        checkbox(s,second,row,shares,function()
+            G.setShares(d,not shares)
+            H.draw()
+        end,d=="DEBTS" and T("With exchange off you will not receive new debts or requests.") or nil)
+    end
+    local note=s:label(0,y+79,s.w,28,T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted."),muted,M.fontSm)
+    note:SetWordWrap(true)
+    return y+107
+end
 -- Chat commands, pinned to the bottom of Settings in two columns.
 local function commandList(s,top)
     local list={}
@@ -399,10 +443,13 @@ H.builders[7]=function(s)
     if leaders then s:button(s.w-423,0,180,33,T("Add raid leader"),G.raidLeaders,"soft") end
     s:label(0,0,s.w-(leaders and 431 or 245),32,T("Settings"),gold,M.fontLg,true)
     s:box(0,38,s.w,1,"divider")
-    s:label(0,44,s.w,18,T("Interface language"),white,M.fontLg,true)
+    -- Language and skin share a row: the minimum window has no height to spare.
+    local showSkins=F.ThemeManager.allowSwitch
+    local pick=math.min(164,math.floor((s.w-28)/4))
+    s:label(0,42,2*pick+8,16,T("Interface language"),white,M.fontMd,true)
     for i,lang in ipairs({"uk","en"}) do
         local selected=F.language==lang
-        s:button((i-1)*172,64,164,M.btnH,i==1 and "Українська" or "English",function()
+        s:button((i-1)*(pick+8),59,pick,M.btnH,i==1 and "Українська" or "English",function()
             if F.language==lang then return end
             F.language,RaidManagerForeverDB.language=lang,lang
             F.relabel()
@@ -410,10 +457,11 @@ H.builders[7]=function(s)
             F.refresh()
         end,selected and "on" or "plain")
     end
-    if F.ThemeManager.allowSwitch then
-        s:label(0,94,s.w,18,T("Appearance"),gold,M.fontLg,true)
+    if showSkins then
+        local x=2*pick+20
+        s:label(x,42,2*pick,16,T("Appearance"),gold,M.fontMd,true)
         for i,k in ipairs({"hybrid","modern"}) do
-            s:button((i-1)*172,114,164,M.btnH,T("theme_"..k),
+            s:button(x+(i-1)*(pick+8),59,pick,M.btnH,T("theme_"..k),
                 function() F.ThemeManager.apply(k) end,F.ThemeManager.theme==k and "on" or "plain")
         end
     end
@@ -426,14 +474,19 @@ H.builders[7]=function(s)
     end
     local scaleWidth=math.min(56,math.floor((s.w-60)/11))
     local scaleRowWidth=11*scaleWidth+60
-    s:label(0,146,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
+    s:label(0,86,212,M.btnH,T("UI Scale"),white,M.fontMd,true)
     for scale=65,115,5 do
         local x=(scale-65)/5*(scaleWidth+6)
-        s:button(x,172,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
+        s:button(x,111,scaleWidth,M.btnH,scale.."%",function() setScale(scale) end,
             G.settings.uiScale==scale and "on" or "plain")
     end
-    s:button(scaleRowWidth-148,146,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
-    if H.errorRow then H.errorRow(s,232) end
+    s:button(scaleRowWidth-148,86,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
+    local auto=G.settings.autoUpdate~=false
+    s:button(0,138,241,M.btnH,T("Auto Sync"),function()
+        G.settings.autoUpdate=not auto H.draw()
+    end,auto and "on" or "plain",auto and 15 or nil,true)
+    if H.errorRow then H.errorRow(s,164) end
+    local y=192
     if F.flb.available() then
         local on=RaidManagerForeverDB.flbBadges~=false
         local function toggle()
@@ -441,21 +494,19 @@ H.builders[7]=function(s)
             H.redraw()
             F.refresh()
         end
-        local check=s:button(0,263,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
-        if on then symbol(check,15,1,1,16,"0b0e16") end
+        checkbox(s,0,y+3,on,toggle)
         local split=math.floor(s.w*.56)
-        s:button(24,260,split-30,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
+        s:button(24,y,split-30,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
         local auto=F.flbsync.enabled()
         local function toggleAuto()
             F.flbsync.setEnabled(not auto)
             H.redraw()
         end
-        local box=s:button(split,263,18,18,"",toggleAuto,auto and {"checked","100f09"} or {"check",white})
-        if auto then symbol(box,15,1,1,16,"0b0e16") end
-        s:button(split+24,260,s.w-split-24,M.btnH,T("flb_auto"),toggleAuto,"nav",nil,true)
+        checkbox(s,split,y+3,auto,toggleAuto)
+        s:button(split+24,y,s.w-split-24,M.btnH,T("flb_auto"),toggleAuto,"nav",nil,true)
+        y=y+28
     end
     if H.configShown then
-        local y=F.flb.available() and 288 or 260
         s:label(0,y,200,M.btnH,T("Response buttons"),white,M.fontMd,true)
         for i=2,3 do
             local on=L.enabled(L.options.responses,i)
@@ -464,14 +515,10 @@ H.builders[7]=function(s)
                 H.redraw()
             end,on and "on" or "plain")
         end
-        s:label(0,y+28,s.w,16,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
+        s:label(0,y+25,s.w,16,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
+        y=y+45
     end
-    local autoY=204
-    local auto=G.settings.autoUpdate~=false
-    s:button(0,autoY,241,M.btnH,T("Auto Sync"),function()
-        G.settings.autoUpdate=not auto H.draw()
-    end,auto and "on" or "plain",auto and 15 or nil,true)
-    commandList(s,336)
+    commandList(s,tabSettings(s,y+1))
 end
 local function setRoles()
     if F.guild.active() then
@@ -639,6 +686,7 @@ end
 function H.width() return H.w or 1180 end
 
 function H.go(i)
+    if not H.tabShown(i) then i=1 end
     H.close()
     H.section=i
     if H.onOpen[i] then H.onOpen[i]() end
@@ -691,6 +739,7 @@ end
 function H.draw()
     local G=F.guild
     local s,w,h=H.shell,H.w,H.h
+    if not H.tabShown(H.section) then H.section=1 end
     if H.manualSync then H.manualSync:SetScript("OnUpdate",nil) H.manualSync=nil end
     if H.indicator then
         H.indicator:SetScript("OnUpdate",nil)
@@ -791,10 +840,16 @@ function H.draw()
     s:button(w-41,y,31,M.btnH,"",function() H.win:Hide() end,"plain",13)
     s:box(0,M.headerH,M.sidebarW,h-M.headerH,"sidebar")
     local navW=M.sidebarW-12
+    local navY=48
+    -- Pooled buttons get reused: a stale one must not receive the debt badge.
+    H.usuryNav=nil
     for i,title in ipairs({"Raids & Wishlist","Rosters & Members","Calendar","Professions","Bank","Usury"}) do
-        local b=s:button(6,48+(i-1)*34,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
-            H.section==i and "tabActive" or "tab",i==6 and 0 or i,true,12)
-        if i==6 then H.usuryNav=b end
+        if H.tabShown(i) then
+            local b=s:button(6,navY,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
+                H.section==i and "tabActive" or "tab",i==6 and 0 or i,true,12)
+            if i==6 then H.usuryNav=b end
+            navY=navY+34
+        end
     end
     s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "tabActive" or "tab",6,true)
     if not G.active() and H.section>1 and H.section<7 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end

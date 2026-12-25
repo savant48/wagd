@@ -1909,6 +1909,105 @@ local function testCommandList()
     print("settings command list: both languages, minimum window, Dev row only with the module OK")
 end
 testCommandList()
+local function testTabSettings()
+    local H,G,L=F.hub,F.guild,F.Loot
+    local saved={w=H.w,h=H.h,chat=H.chat,chatW=H.chatW,language=F.language,can=L.canConfigure,flb=F.flb.available}
+    local function nav()
+        local rows={}
+        for _,b in ipairs(H.shell.pool.button) do
+            if b:visible() and b.relativeTo==6 then rows[#rows+1]={y=-b.relative,text=b.label.value} end
+        end
+        table.sort(rows,function(p,q) return p.y<q.y end)
+        return rows
+    end
+    -- Checkboxes of the Tabs table: [1] Show tab, [2] Data exchange, top to bottom.
+    local function boxes()
+        local out={{},{}}
+        for _,b in ipairs(H.body.pool.button) do
+            if b:visible() and b.width==18 and (b.relativeTo==170 or b.relativeTo==math.min(360,H.body.w-150)) then
+                table.insert(out[b.relativeTo==170 and 1 or 2],b)
+            end
+        end
+        for _,list in ipairs(out) do table.sort(list,function(p,q) return p.relative>q.relative end) end
+        return out
+    end
+    local function press(column,row) local b=boxes()[column][row] b.scripts.OnClick(b,"LeftButton") end
+    F.openSettings()
+    assert(#nav()==7 and #boxes()[1]==3 and #boxes()[2]==3)
+    for column=1,2 do for row=1,3 do assert(boxes()[column][row].variant=="checked") end end
+    for row,title in ipairs({"Professions","Bank","Usury"}) do
+        local section=row+3
+        H.go(section)
+        F.openSettings()
+        press(1,row)
+        local shown=nav()
+        assert(#shown==6 and not H.tabShown(section) and H.section==7)
+        for i=1,5 do
+            assert(shown[i].y==48+(i-1)*34,"gap in the menu")
+            assert(not tostring(shown[i].text):find(F.T(title),1,true))
+        end
+        H.go(section)
+        assert(H.section==1,"a hidden tab cannot be opened")
+        -- A hidden tab that is already selected moves to another one.
+        H.section=section
+        H.draw()
+        assert(H.section==1 and H.raids:IsShown() and not H.body.frame:IsShown())
+        F.openSettings()
+        press(1,row)
+        assert(#nav()==7 and H.tabShown(section))
+    end
+    for row=1,3 do press(1,row) end
+    assert(#nav()==4 and H.usuryNav==nil)
+    H.refreshNav()
+    for row=1,3 do press(1,row) end
+    assert(#nav()==7)
+    for row,d in ipairs({"PROFS","BANK","DEBTS"}) do
+        press(2,row)
+        assert(not G.shares(d) and G.settings.noSync[d] and H.tabShown(row+3),"the switches are independent")
+    end
+    assert(G.shares("ROSTERS") and G.shares("EVENTS") and G.shares("WISHLIST"))
+    G.setShares("WISHLIST",false)
+    assert(G.shares("WISHLIST"))
+    local hint=boxes()[2][3]
+    hint.enter()
+    assert(boxes()[2][1].enter==nil)
+    for row=1,3 do press(2,row) end
+    assert(G.shares("PROFS") and G.shares("BANK") and G.shares("DEBTS") and not next(G.settings.noSync))
+
+    -- Everything Settings can hold still fits the smallest window.
+    L.canConfigure=function() return true end
+    F.flb.available=function() return true end
+    for _,language in ipairs({"en","uk"}) do
+        for _,chat in ipairs({true,false}) do
+            F.language=language
+            F.openSettings()
+            -- The splitter leaves the chat at most H.w-760 wide.
+            H.w,H.h,H.chat,H.chatW=980,500,chat,220
+            H.draw()
+            local found={}
+            for _,l in ipairs(H.body.pool.label) do if l:visible() then found[tostring(l.value)]=l end end
+            local note=assert(found[F.T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted.")])
+            local commands=assert(found[F.T("Chat commands")])
+            assert(-note.relative+note.height<=-commands.relative,"the Tabs table overlaps the commands")
+            for _,kind in ipairs({"button","label"}) do
+                for _,w in ipairs(H.body.pool[kind]) do
+                    if w:visible() then
+                        assert(-w.relative+w.height<=H.body.h,"Settings leaves the page")
+                        -- The hidden demo button of an error log row has no size to check.
+                        assert(w.relativeTo+w.width<=H.body.w or w.relativeTo==0,"Settings is wider than the page")
+                    end
+                end
+            end
+        end
+    end
+    F.language,L.canConfigure,F.flb.available=saved.language,saved.can,saved.flb
+    H.w,H.h,H.chat,H.chatW=saved.w,saved.h,saved.chat,saved.chatW
+    H.draw()
+    H.go(1)
+    H.win:Hide()
+    print("tab settings: hide, restore, independent exchange switches and minimum window OK")
+end
+testTabSettings()
 local function testHeader()
     local H,G=F.hub,F.guild
     local saved={key=G.key,w=H.w,h=H.h,off=H.off}

@@ -363,12 +363,13 @@ H.builders[4]=function(s)
     end
     s:box(0,48,s.w,1,"divider")
     local synced=#S.people[1].jobs>0
-    local status=T(checking and "Checking..." or "Up to date")
+    local off=G.active() and not G.shares("PROFS")
+    local status=T(off and "Exchange off" or checking and "Checking..." or "Up to date")
     local syncX,y=s.w-162,4
     local statusW=H.measure(status,M.fontMd,true)
     local statusX=syncX-10-statusW
-    s:label(statusX,y,statusW,M.btnH,status,checking and gold or green,M.fontMd,true)
-    if not checking then
+    s:label(statusX,y,statusW,M.btnH,status,(off or checking) and gold or green,M.fontMd,true)
+    if not (off or checking) then
         local size=16
         local icon=s:box(statusX-6-size,y+(M.btnH-size)/2,size,size,"chromeless")
         H.symbol(icon,15,0,0,size,green)

@@ -361,7 +361,12 @@ H.builders[6]=function(s)
     local entries={}
     for _,e in ipairs(all) do if shown(e) then entries[#entries+1]=e end end
     table.sort(entries,order)
-    local list=s:scroll("debts",0,82,s.w,s.h-82)
+    local top=82
+    if G.active() and not G.shares("DEBTS") then
+        s:label(0,top,s.w,18,T("Exchange off: your changes will be sent after you turn it on."),gold,M.fontSm)
+        top=102
+    end
+    local list=s:scroll("debts",0,top,s.w,s.h-top)
     if #entries==0 then list:label(0,28,list.w,30,T("No debt records found."),muted,M.fontMd,false,"CENTER") end
     list:rows(entries,58,function(e,y) row(list,e,y,list.w) end)
 end

@@ -207,12 +207,13 @@ function G.bankView(s)
     local w,h=s.w,s.h
     local tabs=G.sorted(db.tabs)
     if not db.tabs[bankTab] then bankTab,selected=tabs[1] or 1,nil end
-    local due=math.max(0,math.ceil((G.bankDue or 0)-GetTime()))
+    local off=not G.shares("BANK")
+    local due=not off and math.max(0,math.ceil((G.bankDue or 0)-GetTime())) or 0
     local label=T("Request data")
-    local request=s:button(w-158,0,158,M.btnH,label..(due>0 and " ("..due..")" or ""),due==0 and function()
+    local request=s:button(w-158,0,158,M.btnH,label..(due>0 and " ("..due..")" or ""),due==0 and not off and function()
         if G.sync(true) then H.redraw() end
-    end or nil,due==0 and "primary" or "plain")
-    request:SetEnabled(due==0)
+    end or nil,due==0 and not off and "primary" or "plain")
+    request:SetEnabled(due==0 and not off)
     if due>0 and not G.countdown then
         G.countdown=true
         C_Timer.After(1,function()
@@ -220,7 +221,9 @@ function G.bankView(s)
             if G.active() and H.section==5 and F.mainVisible() then H.filter() end
         end)
     end
-    if db.by then s:label(0,0,w-170,M.btnH,T("Updated by").."  "..db.by.."  "..date("%d.%m %H:%M",db.at),H.muted) end
+    local updated=db.by and T("Updated by").."  "..db.by.."  "..date("%d.%m %H:%M",db.at)
+    if off then updated=T("Exchange off")..(updated and "  •  "..updated or "") end
+    if updated then s:label(0,0,w-170,M.btnH,updated,off and H.gold or H.muted) end
     local panelW=w
     s:box(0,32,panelW,h-32,"panel")
     local search=query:lower()

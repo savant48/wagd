@@ -17,6 +17,14 @@ function G.name(n)
     if F.readable(n) and type(n)=="string" then return (n:gsub("%-.*$","")) end
 end
 function G.active() return G.live and not F.preview end
+-- Only the domains behind optional tabs can be switched off. An absent setting
+-- means exchange is on. A switched-off domain is left out of hashes and manifests,
+-- which every released version already reads as "nothing to do here".
+local optional={PROFS=true,BANK=true,DEBTS=true}
+function G.shares(d)
+    local off=G.settings and G.settings.noSync
+    return not (optional[d] and off and off[d])
+end
 function G.usesAddon(n)
     return G.members[n] and (n==F.name or G.peers[n] or G.db.WISHLIST[n] or G.db.PROFS[n]) and true or false
 end
@@ -129,12 +137,13 @@ local function send(packet,target,bulk,done,key,cacheKey,version)
         if cacheKey then cached[cacheKey]={rev=version,data=data} end
     end
     if key then cancel(key) end
+    local domain=packet.d
     serial=(serial+1)%1000000
     local n=math.ceil(#data/230)
     local batch={}
     for i=1,n do
         local text=("1~%d~%d~%d~"):format(serial,i,n)..data:sub((i-1)*230+1,i*230)
-        queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,
+        queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,d=domain,
             target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil}
     end
     G.wake()
@@ -278,7 +287,7 @@ end
 local function transmit(d,k,target,base,cmd,dirty)
     local key=d..":"..k
     local v=G.db[d][k]
-    if not v then return end
+    if not v or not G.shares(d) then return end
     local packet={c=cmd or "SYNC_DATA",d=d,k=k,v=v}
     local cacheKey=packet.c..key
     local function packed(tag,body)
@@ -309,7 +318,10 @@ local function transmit(d,k,target,base,cmd,dirty)
         cacheKey..(packet.chain and ":"..base or ""),v.rev)
 end
 local function publish(row)
-    if row.by~=F.name or not G.online or G.db.dirty[row.d..":"..row.k]~=row then return end
+    if row.by~=F.name or G.db.dirty[row.d..":"..row.k]~=row then return end
+    -- Stays dirty until the player turns this exchange back on.
+    if not G.shares(row.d) then row.held=true return end
+    if not G.online then return end
     row.queued=true
     transmit(row.d,row.k,nil,row.base,row.cmd,row)
 end
@@ -327,7 +339,8 @@ function G.put(d,k,value,cmd,delay)
     local key=d..":"..k
     local prev=db.dirty[key]
     if prev then cancel(key) end
-    local row={d=d,k=k,cmd=cmd,by=F.name,dirtyLocal=true,base=prev and prev.base or old and old.rev or 0}
+    local row={d=d,k=k,cmd=cmd,by=F.name,dirtyLocal=true,base=prev and prev.base or old and old.rev or 0,
+        held=prev and prev.held}
     -- Keep the original revision through a burst, including across /reload.
     if d=="WISHLIST" and old then
         local origin=prev and prev.origin or not prev and old
@@ -353,6 +366,38 @@ function G.put(d,k,value,cmd,delay)
         C_Timer.After(delay,function() if db==G.db then publish(row) end end)
     else publish(row) end
     return v
+end
+-- Pull what was missed. A running session or the 15 s cooldown only delays it.
+local function catchUp()
+    if G.catching then return end
+    local db=G.db
+    G.catching=true
+    local function try(left)
+        if G.db~=db then return end
+        if G.sync() or left==0 then G.catching=nil
+        else C_Timer.After(5,function() try(left-1) end) end
+    end
+    C_Timer.After(1,function() try(6) end)
+end
+function G.setShares(d,on)
+    if not optional[d] or G.shares(d)==(on and true or false) then return end
+    G.settings.noSync=G.settings.noSync or {}
+    G.settings.noSync[d]=not on or nil
+    if not G.live or not G.db then return end
+    local rows={}
+    for _,key in ipairs(G.sorted(G.db.dirty)) do
+        if G.db.dirty[key].d==d then rows[#rows+1]=G.db.dirty[key] end
+    end
+    if on then
+        -- Own changes leave first; "1:" debt records sort before the "2:" answers.
+        for _,row in ipairs(rows) do publish(row) end
+        catchUp()
+    else
+        for i=#queue,1,-1 do if queue[i].d==d then table.remove(queue,i) end end
+        if not next(queue) then stop() end
+        for _,row in ipairs(rows) do row.held,row.queued=true,nil end
+        status()
+    end
 end
 function G.profile(cmd)
     if not G.key then return end
@@ -405,23 +450,28 @@ local function watchdog(s)
 end
 function G.sync(bank,attempt,exclude)
     if not G.key or F.preview or session or not G.ready or not G.members[F.name] then return end
+    if bank and not G.shares("BANK") then return end
     local key=bank and "bankDue" or "syncDue"
     if not attempt and GetTime()<(G[key] or 0) then return end
     G[key]=GetTime()+15
     local s={id=G.id(),bank=bank,db=G.db,last=GetTime(),attempt=attempt or 0}
     session=s
     local hashes={}
-    for _,d in ipairs(domains) do if not bank or d=="BANK" then hashes[d]=digest(d) end end
-    send({c=bank and "BANK_REQ" or "SYNC_CHECK",id=s.id,h=hashes,b=version("BANK","snapshot"),
-        w=version("WISHLIST",F.name),p=version("PROFS",F.name),exclude=exclude})
+    for _,d in ipairs(domains) do if (not bank or d=="BANK") and G.shares(d) then hashes[d]=digest(d) end end
+    send({c=bank and "BANK_REQ" or "SYNC_CHECK",id=s.id,h=hashes,b=G.shares("BANK") and version("BANK","snapshot") or 0,
+        w=version("WISHLIST",F.name),p=G.shares("PROFS") and version("PROFS",F.name) or 0,exclude=exclude})
     C_Timer.After(bank and 4 or 9,function() watchdog(s) end)
     return true
 end
 local function request(p,n)
     if p.exclude==F.name or serving[n] or paused then return end
-    local ds={}
+    if p.c=="BANK_REQ" and not G.shares("BANK") then return end
+    local ds,partial={},false
     for _,d in ipairs(domains) do
-        if p.h[d] and digest(d)~=p.h[d] then ds[#ds+1]=d end
+        if p.h[d] then
+            if not G.shares(d) then partial=true
+            elseif digest(d)~=p.h[d] then ds[#ds+1]=d end
+        end
     end
     if p.c=="BANK_REQ" and not G.db.BANK.snapshot then return end
     if #ds==0 and p.c=="BANK_REQ" and G.db.BANK.snapshot then ds[1]="BANK" end
@@ -431,7 +481,9 @@ local function request(p,n)
     -- Only an officer can pass on a role whose author is offline. If this one holds
     -- a role for the asker, it claims the request before anyone else.
     local vouch=db.ROSTERS["@"..n] and G.admin(F.name) and p.h.ROSTERS and digest("ROSTERS")~=p.h.ROSTERS
-    C_Timer.After(vouch and .1+math.random()*.3 or .5+math.random()*1.5,function()
+    -- A peer that shares everything asked for should answer before a partial one.
+    local delay=vouch and .1+math.random()*.3 or partial and 2.2+math.random()*.8 or .5+math.random()*1.5
+    C_Timer.After(delay,function()
         if db~=G.db or claims[p.id]~=n then return end
         claims[p.id]=nil
         local count=0
@@ -458,7 +510,7 @@ local function receive(p,n,ch)
         local m={}
         for _,domain in ipairs(domains) do
             for _,diffDomain in ipairs(p.ds) do
-                if diffDomain==domain and (not s.bank or domain=="BANK") then m[domain]=domain=="BANK" and {} or manifest(domain) end
+                if diffDomain==domain and G.shares(domain) and (not s.bank or domain=="BANK") then m[domain]=domain=="BANK" and {} or manifest(domain) end
             end
         end
         send({c="SYNC_MANIFEST",id=p.id,m=m},n)
@@ -469,7 +521,7 @@ local function receive(p,n,ch)
         local need={}
         for _,domain in ipairs(domains) do
             local m=p.m[domain]
-            if m then
+            if m and G.shares(domain) then
                 if domain=="BANK" then
                     if G.db.BANK.snapshot and check.h.BANK~=digest("BANK") then
                         transmit(domain,"snapshot",n)
@@ -542,6 +594,7 @@ local function receive(p,n,ch)
         if G.delegate then G.delegate(n,p.run) end
     else
         if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS") then return end
+        if not G.shares(d) then return end
         local old=G.db[d][k]
         local v=p.v
         if p.chain then
@@ -604,11 +657,21 @@ local function receive(p,n,ch)
             v=merged
         end
         local key=d..":"..k
-        if G.db.dirty[key] and (d~="BANK" or not old or old.rev~=v.rev) then
+        local mine,resend=G.db.dirty[key]
+        if mine and (d~="BANK" or not old or old.rev~=v.rev) then
+            -- Bank tabs captured while exchange was off must survive a newer snapshot
+            -- arriving first: sign the merged result again.
+            if d=="BANK" and mine.held and mine.by==F.name and old then
+                for tab,info in pairs(old.tabs) do
+                    if not v.tabs[tab] or v.tabs[tab].rev<info.rev then resend=true end
+                end
+                if (old.goldRev or 0)>(v.goldRev or 0) then resend=true end
+            end
             cancel(key) G.db.dirty[key]=nil
         end
         if old and old.rev==v.rev then cached={} end
         commit(d,k,v,p.chain)
+        if resend and G.put(d,k,G.db[d][k],"BANK_UPD") and G.db.dirty[key] then G.db.dirty[key].held=true end
         if s and s.grants and s.grants[k]==n and d=="ROSTERS" and v.by==n then
             s.grants[k]=nil
             local deferred=s.deferred
@@ -660,7 +723,7 @@ function G.push(d,k,target) transmit(d,k,target) end
 local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
-    session,paused,G.online,G.syncDue,G.bankDue=nil,false,false,nil,nil
+    session,paused,G.online,G.syncDue,G.bankDue,G.catching=nil,false,false,nil,nil,nil
     G.key,G.members,G.peers,G.chat=key,{},{},{}
     G.started=nil
     G.pausedUntil=nil

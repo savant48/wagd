@@ -534,6 +534,115 @@ do -- Usury: two keys, two signers, strikethrough history and cleanup.
     show(b) b.hub.go(2)
     print("Usury: signed halves, full cycle, rejection, pull sync order and retention OK")
 end
+do -- Optional tabs: a switched-off domain neither leaves nor enters; others do.
+    local off={"PROFS","BANK","DEBTS"}
+    local wire={}
+    local send=C_ChatInfo.SendAddonMessage
+    C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
+        local id=msg:match("^1~%d+~1~%d+~(%d+)")
+        if id then wire[#wire+1]={from=active.name,p=packets[tonumber(id)]} end
+        return send(tag,msg,ch,to)
+    end
+    -- What client "name" put on the wire about the switched-off domains.
+    local function leaked(name)
+        for _,m in ipairs(wire) do
+            local p=m.p
+            for _,d in ipairs(off) do
+                if m.from==name and (p.d==d or p.h and p.h[d] or p.m and p.m[d]) then return p.c.." "..d end
+                for _,r in ipairs(m.from==name and p.keys or {}) do
+                    if r[1]==d then return p.c.." "..d end
+                end
+            end
+        end
+    end
+    local function jobs(skill) return {jobs={[171]={skill=skill,recipes={[31]=true}}}} end
+    local count=5
+    local itemInfo=GetGuildBankItemInfo
+    GetGuildBankItemInfo=function(t,i) if i==1 then return 123,count end end
+    local function scanBank(c,tab,n)
+        current,count=tab,n
+        c.guild.events.GUILDBANKFRAME_OPENED()
+        c.guild.events.GUILDBANKBAGSLOTS_CHANGED()
+        c.guild.events.GUILDBANKFRAME_CLOSED()
+    end
+    local function stack(c,tab) return c.guild.db.BANK.snapshot.tabs[tab].slots[1].n end
+    local function debts(c,comment)
+        for _,e in ipairs(c.usury.entries()) do if e.comment==comment then return e end end
+    end
+    advance(30)
+    for _,d in ipairs(off) do g.setShares(d,false) end
+    tick(1)
+    wire={}
+
+    -- Mine stay with me...
+    g.put("PROFS",a.name,jobs(111),"PROFS_UPD")
+    scanBank(a,1,11)
+    assert(a.usury.create(b.name,500,"held by me"))
+    tick(5)
+    assert(h.db.PROFS[a.name].jobs[171].skill~=111 and stack(b,1)~=11 and not debts(b,"held by me"))
+    assert(g.db.dirty["PROFS:"..a.name] and g.db.dirty["BANK:snapshot"] and not g.status())
+    -- ...also when guildmates come back online.
+    g.online=false g.scan() tick(3)
+    -- ...and theirs do not reach me.
+    h.put("PROFS",b.name,jobs(222),"PROFS_UPD")
+    advance(1)
+    scanBank(b,2,22)
+    assert(b.usury.create(a.name,700,"made while I was away"))
+    tick(5)
+    assert((g.db.PROFS[b.name] or jobs(0)).jobs[171].skill~=222 and stack(a,2)~=22)
+    assert(not debts(a,"made while I was away") and a.usury.badge()==0)
+
+    -- The other domains keep working, live and through a pull sync, both ways.
+    local rid=g.id()
+    g.put("ROSTERS",rid,{owner=a.name,core={},bench={},size=10,name="Still shared"},"ROSTER_UPD")
+    tick(3)
+    assert(h.db.ROSTERS[rid])
+    h.db.ROSTERS[rid]=nil
+    advance(30)
+    active=b assert(h.sync()) tick(20)
+    assert(h.db.ROSTERS[rid] and not h.status(),"a partial peer still serves the rest")
+    local mine=g.db.ROSTERS[rid]
+    g.db.ROSTERS[rid]=nil
+    advance(30)
+    active=a assert(g.sync()) tick(20)
+    assert(g.db.ROSTERS[rid] and g.db.ROSTERS[rid].rev==mine.rev and not g.status())
+    assert(not g.sync(true),"bank data cannot be requested")
+    advance(30)
+    active=b h.sync(true) tick(12)
+    assert(not h.status(),"a bank request must not hang")
+    assert(h.db.PROFS[a.name].jobs[171].skill~=111 and stack(b,1)~=11 and not debts(b,"held by me"))
+    assert(not leaked(a.name),leaked(a.name))
+
+    -- Back on: mine go out and theirs come in, even with Auto Sync off.
+    advance(30)
+    local auto=g.settings.autoUpdate
+    g.settings.autoUpdate=false
+    for _,d in ipairs(off) do g.setShares(d,true) end
+    tick(40)
+    assert(h.db.PROFS[a.name].jobs[171].skill==111 and stack(b,1)==11 and debts(b,"held by me"))
+    assert(g.db.PROFS[b.name].jobs[171].skill==222 and stack(a,2)==22 and debts(a,"made while I was away"))
+    assert(a.usury.badge()==1 and not next(g.db.dirty) and not g.status())
+
+    -- A newer snapshot arriving before mine is sent must not swallow my tabs.
+    g.setShares("BANK",false)
+    scanBank(a,1,33)
+    advance(1)
+    scanBank(b,2,44)
+    tick(5)
+    g.online=false
+    g.setShares("BANK",true)
+    active=b h.push("BANK","snapshot",a.name) tick(3)
+    assert(stack(a,1)==33 and stack(a,2)==44 and g.db.dirty["BANK:snapshot"])
+    g.scan() tick(5)
+    assert(stack(b,1)==33 and stack(b,2)==44 and not g.db.dirty["BANK:snapshot"])
+
+    g.settings.autoUpdate=auto
+    g.delete("ROSTERS",rid)
+    tick(3)
+    GetGuildBankItemInfo,C_ChatInfo.SendAddonMessage=itemInfo,send
+    current=1
+    print("Optional tabs: nothing out or in while off, other domains flow, catch-up and bank merge OK")
+end
 a.startComms()
 denied=true
 a.share()

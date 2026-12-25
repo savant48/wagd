@@ -5,6 +5,12 @@ local uk = {
     ["Select all"]="Виділити все",
     ["[FWL: Wishlist + Tier 1]"]="[FWL: Вішліст + Tier 1]",
     ["No players online with current data"]="Немає гравців онлайн з актуальними даними",
+    ["Tabs"]="Вкладки", ["Show tab"]="Показувати вкладку", ["Data exchange"]="Обмін даними",
+    ["Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted."]=
+        "Показувати вкладку: пункт у меню. Обмін даними: надсилати й отримувати дані гільдії. Збережене не видаляється.",
+    ["With exchange off you will not receive new debts or requests."]="Вимкнувши обмін, ти не отримаєш нових боргів і запитів.",
+    ["Exchange off"]="Обмін вимкнено",
+    ["Exchange off: your changes will be sent after you turn it on."]="Обмін вимкнено: твої зміни відправляться після ввімкнення.",
     ["UI Scale"]="Масштаб інтерфейсу", ["Reset to 85%"]="Скинути до 85%",
     ["Show players without the addon"]="Показувати гравців без аддону",
     ["Manage permissions"]="Керування правами",
