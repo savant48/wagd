@@ -1272,6 +1272,17 @@ local function testGear()
     box:SetText("rain") advance(1)
     assert(shown(b.name) and icon(102) and not icon(101))
     assert(icon(wish),"their wishes are drawn next to the gear")
+    -- Alt-click on someone's worn item opens its demand.
+    local alt,showLoot,asked,listed=IsAltKeyDown,a.showLoot,nil,a.index[102]
+    IsAltKeyDown=function() return true end
+    a.showLoot=function(_,_,id) asked=id end
+    a.index[102]=nil
+    icon(102).scripts.OnClick(icon(102),"LeftButton")
+    assert(not asked,"gear from outside the raids has no demand")
+    a.index[102]=1
+    icon(102).scripts.OnClick(icon(102),"LeftButton")
+    assert(asked==102,"Alt-click on worn raid loot goes to Demand")
+    IsAltKeyDown,a.showLoot,a.index[102]=alt,showLoot,listed
     assert(model.unit=="raid2" and model:visible(),"a group member is drawn")
     local seen=names.raid2 names.raid2=nil
     box:SetText("rai") advance(1)

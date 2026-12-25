@@ -930,7 +930,10 @@ local function buildCharacter(page,options)
         style(card,"card")
         card.name=text(card,0,0,1,1,F.slotKey(slot),weapon and "GameFontNormal" or "GameFontHighlightSmall")
         card.gear,card.wishes,card.empty,card.count,card.headers={},{},{},{},{}
-        for i=1,#F.slots[slot] do card.gear[i]=linkIcon(card,0,0,M.iconMd) end
+        -- Worn raid loot answers Alt like a wish does; nobody demands anything else.
+        for i=1,#F.slots[slot] do card.gear[i]=linkIcon(card,0,0,M.iconMd,function(self)
+            if self.id and (F.index[self.id] or F.questReward[self.id]) then change(self) end
+        end) end
         for p=1,3 do
             card.empty[p]=text(card,0,0,1,1,color("-",muted),nil,"CENTER")
             if weapon then card.headers[p]=text(card,0,0,1,1,priority(p),nil,"CENTER") end
