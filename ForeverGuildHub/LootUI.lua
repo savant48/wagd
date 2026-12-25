@@ -4,7 +4,7 @@ local L,u=F.Loot,F.ui
 local text,button,color=u.text,u.button,u.color
 local gold,muted="ffd681","abbaca"
 local colors={"77e2cf","ffd681","a5bfff","abbaca"}
-local win,menu,settings,selected,confirm,archive
+local win,menu,selected,confirm,archive
 local ballot,notice,sync,dock,host
 local cards={}
 local tableW,tableH,voteW,voteH,gap=968,608,448,144,10
@@ -32,16 +32,17 @@ local function arrange()
     local width=UIParent:GetWidth()-left-20
     local height=UIParent:GetHeight()-20
     if width<300 then left=0 width=UIParent:GetWidth()-20 end
-    local zoom=L.options.scale/100
+    -- Same scale as the main window, shrunk only when the windows would not fit.
+    local zoom=(F.guild.settings.uiScale or 85)/100
     local best,cols,wide,high,stackW,stackH=0,1
     local extra=(invite and 56+gap or 0)+(chat and 70+gap or 0)
     for n=1,math.max(1,#active) do
         local rows=math.ceil(#active/n)
         local w=#active>0 and n*(voteW+gap)-gap or chat and voteW or invite and 280 or 0
         local h=math.max(0,rows*(voteH+gap)+extra-gap)
-        local totalW=w*zoom+(hasTable and tableW+(w>0 and gap or 0) or 0)
-        local totalH=math.max(h*zoom,hasTable and tableH or 0)
-        local scale=math.min(1,width/totalW,height/totalH)
+        local totalW=w+(hasTable and tableW+(w>0 and gap or 0) or 0)
+        local totalH=math.max(h,hasTable and tableH or 0)
+        local scale=math.min(zoom,width/totalW,height/totalH)
         if scale>best then
             best,cols,wide,high,stackW,stackH=scale,n,totalW,totalH,w,h
         end
@@ -58,12 +59,12 @@ local function arrange()
     dock:Show()
     local function place(frame,x,y)
         frame:ClearAllPoints()
-        frame:SetScale(best*(frame==win and 1 or zoom))
+        frame:SetScale(best)
         frame:SetPoint("TOPLEFT",dock,"TOPLEFT",x,-y)
     end
     if hasTable then place(win,0,(high-tableH)/2) end
-    local x=hasTable and (tableW+gap)/zoom or 0
-    local y=high/zoom-stackH
+    local x=hasTable and tableW+gap or 0
+    local y=high-stackH
     for i,card in ipairs(active) do
         place(card,x+(i-1)%cols*(voteW+gap),y+math.floor((i-1)/cols)*(voteH+gap))
     end
@@ -135,7 +136,6 @@ local function choose(which,x,state)
     local menu=owner.menu
     if state~=L and which==1 then return end
     if menu:IsShown() and menu.which==which then menu:Hide() return end
-    if settings then settings:Hide() end
     local entries={}
     local function entry(label,fn,id) entries[#entries+1]={title=label,fn=fn,id=id} end
     if which==1 then
@@ -173,77 +173,6 @@ local function choose(which,x,state)
     menu.list:update(entries,true)
     menu:Show()
 end
-local function paintSettings()
-    if not settings or not settings:IsShown() then return end
-    local leader=L.canConfigure()
-    settings.percent:SetText(L.options.scale.."%")
-    settings.hint:SetText(leader and T("Applied to new votes. Need and Pass stay visible.")
-        or T("Only the raid leader can change response buttons."))
-    for i,b in pairs(settings.buttons) do
-        local on=L.enabled(L.options.responses,i)
-        b.label:SetText(leader and ((on and "[x]   " or "[ ]   ")..T(L.labels[i])) or T(L.labels[i]))
-        enable(b,leader)
-        u.active(b,leader and on)
-    end
-end
-
-function L.settings()
-    if settings then
-        settings:SetShown(not settings:IsShown())
-        paintSettings()
-        return
-    end
-    settings=CreateFrame("Frame","ForeverGuildHubSettings",UIParent)
-    settings:SetSize(396,297)
-    settings:SetPoint("CENTER",UIParent,"CENTER",0,55)
-    settings:SetFrameStrata("FULLSCREEN_DIALOG")
-    settings:SetClampedToScreen(true)
-    settings:SetMovable(true)
-    settings:EnableMouse(true)
-    settings:RegisterForDrag("LeftButton")
-    settings:SetScript("OnDragStart",function(self) self:StartMoving() end)
-    settings:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
-    table.insert(UISpecialFrames,"ForeverGuildHubSettings")
-    u.style(settings,"window")
-    u.style(u.panel(settings,0,0,396,3),"accentLine")
-    text(settings,18,11,320,30,"Loot settings","GameFontNormalLarge")
-    button(settings,347,11,32,28,"X",function() settings:Hide() end)
-    text(settings,18,55,250,24,"Loot popup scale","GameFontNormal")
-    settings.percent=text(settings,290,55,86,24,"",nil,"RIGHT")
-    local slider=CreateFrame("Slider",nil,settings)
-    settings.slider=slider
-    slider:SetSize(350,26)
-    slider:SetPoint("TOPLEFT",settings,"TOPLEFT",22,-84)
-    slider:SetOrientation("HORIZONTAL")
-    slider:SetMinMaxValues(50,120)
-    slider:SetValueStep(5)
-    slider:SetObeyStepOnDrag(true)
-    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    if slider.GetThumbTexture then slider:GetThumbTexture():SetSize(28,28) end
-    local track=slider:CreateTexture(nil,"BACKGROUND")
-    track:SetPoint("CENTER")
-    track:SetSize(350,5)
-    track:SetColorTexture(.19,.38,.40)
-    slider:SetValue(L.options.scale)
-    slider:SetScript("OnValueChanged",function(_,v)
-        L.options.scale=math.floor(v+.5)
-        L.refresh()
-    end)
-    text(settings,18,112,220,24,color("100% = original size",muted),"GameFontHighlightSmall")
-    button(settings,249,111,128,25,"Reset to 70%",function() slider:SetValue(70) end)
-    text(settings,18,151,348,24,"Response buttons   /   Raid leader","GameFontNormal")
-    settings.buttons={}
-    for i=2,3 do
-        settings.buttons[i]=button(settings,18+(i-2)*184,181,174,31,"",function()
-            L.toggleResponse(i)
-            paintSettings()
-        end)
-    end
-    settings.hint=text(settings,18,215,360,23,"","GameFontHighlightSmall")
-    button(settings,18,249,360,30,"Done",function() settings:Hide() end)
-    paintSettings()
-end
-
 -- A small envelope drawn with solid pixels stays readable at either UI scale.
 local function envelope(parent,x,y,action)
     local b=button(parent,x,y,32,30,"",action)
@@ -429,7 +358,7 @@ local function build()
     win.reply=button(win,644,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()
-        L.settings()
+        F.openSettings()
     end)
     buildTableBody(win,L)
     win.note=text(win,17,554,326,35,"","GameFontHighlightSmall")
@@ -448,7 +377,6 @@ local function build()
     menu=buildMenu(win)
     win:SetScript("OnHide",function()
         menu:Hide()
-        if settings then settings:Hide() end
         confirm=nil
         GameTooltip:Hide()
         F.refresh()
@@ -645,7 +573,6 @@ end
 function L.refresh()
     F.hub.refreshCalendar()
     if archive and archive:IsShown() then paintEvent() end
-    paintSettings()
     redrawVotes()
     arrange()
     if not L.visible() then return end

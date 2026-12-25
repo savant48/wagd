@@ -358,6 +358,8 @@ local managing=false
 H.onOpen[7]=function() managing=false end
 H.builders[7]=function(s)
     local G=F.guild
+    local L=F.Loot
+    H.configShown=L.canConfigure()
     if G.active() and G.admin(F.name) then
         s:button(s.w-235,0,235,33,T(managing and "Settings" or "Manage permissions"),function()
             managing=not managing H.redraw()
@@ -392,6 +394,7 @@ H.builders[7]=function(s)
         G.settings.uiScale=scale
         F.fitMain()
         H.redraw()
+        F.refresh()
     end
     local scaleWidth=math.min(56,math.floor((s.w-60)/11))
     local scaleRowWidth=11*scaleWidth+60
@@ -413,6 +416,18 @@ H.builders[7]=function(s)
         local check=s:button(0,349,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
         if on then symbol(check,15,1,1,16,"0b0e16") end
         s:button(24,346,s.w-24,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
+    end
+    if H.configShown then
+        local y=F.flb.available() and 380 or 346
+        s:label(0,y,200,M.btnH,T("Response buttons"),white,M.fontMd,true)
+        for i=2,3 do
+            local on=L.enabled(L.options.responses,i)
+            s:button(208+(i-2)*176,y,168,M.btnH,(on and "[x]   " or "[ ]   ")..T(L.labels[i]),function()
+                L.toggleResponse(i)
+                H.redraw()
+            end,on and "on" or "plain")
+        end
+        s:label(0,y+28,s.w,22,T("Applied to new votes. Need and Pass stay visible."),muted,M.fontSm)
     end
     local autoY=272
     local auto=G.settings.autoUpdate~=false

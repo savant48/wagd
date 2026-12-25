@@ -5,6 +5,14 @@ local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
 local lootTitle, drops, focus, all
+-- Demand (all) and Set Priority (cached) show every cached player outside a raid.
+-- A manual choice lasts until the raid state changes; test views keep their own.
+local cached, scopeRaid
+local function syncScope()
+    if test then return end
+    local raid=not not IsInRaid()
+    if raid~=scopeRaid then scopeRaid,all,cached=raid,not raid,not raid end
+end
 local demandRaid,demandBoss,demandText=nil,nil,""
 local gold, muted = "f5d77f", "94a3b8"
 local tier = {"fbbf24","38bdf8","cbd5e1"}
@@ -924,7 +932,8 @@ local function tierLabel(cell,known)
 end
 
 local function buildSets(page)
-    local family, filterSlot, most, cached, reset = nil, nil, false, false, true
+    local family, filterSlot, most, reset = nil, nil, false, true
+    local shownCached
     local function update()
         reset = true
         render()
@@ -1020,12 +1029,12 @@ local function buildSets(page)
         missing.label:SetText(filterSlot and T("Missing").." "..F.labels[F.tierSlots[filterSlot]].."   x" or T("All slots"))
         active(missing,filterSlot)
         sort.label:SetText(most and T("Most pieces first") or T("Fewest pieces first"))
-        scope.label:SetText(cached and T("All cached players") or T("Current group"))
+        scope.label:SetText(cached and T("All cached players") or T(IsInRaid() and "Current raid" or "Current group"))
         local rows = F.tierRows(cached,family,filterSlot,most,test)
         players:SetText(T("PLAYERS").."   "..#rows)
         empty:SetText(#rows == 0 and T("No matching players. Clear a filter or check for missing sync data.") or "")
-        grid:update(rows,reset)
-        reset = false
+        grid:update(rows,reset or cached~=shownCached)
+        reset,shownCached = false,cached
     end
     page.filters = function(values)
         local previous = {family=family,slot=filterSlot,most=most,cached=cached}
@@ -1045,7 +1054,10 @@ local hints = {
     "Click a slot header for missing pieces, P1 first. Click a cell for token demand. ? = incomplete data. Bank flags are manual.",
 }
 render = function()
+    syncScope()
     if not win or not win:IsShown() then return end
+    -- Response buttons on Settings exist only for the raid leader.
+    if F.hub.section==7 and F.hub.configShown~=F.Loot.canConfigure() then F.hub.redraw() end
     pages[tab].render()
     local hint = tab == 2 and viewed ~= F.name and T("Viewing a shared wishlist. Shift-click an item to see demand.") or hints[tab]
     status:SetText(color(T(hint),muted))
@@ -1138,8 +1150,6 @@ local function build()
     status=text(area,0,542,984,20,"","GameFontHighlightSmall")
     win.sync=text(area,0,564,230,M.btnH,"","GameFontHighlightSmall")
     win.export=button(area,242,564,195,M.btnH,"Export Wish List",exportWishlist)
-    button(area,448,564,172,M.btnH,"Loot settings",function() F.Loot.settings() end)
-    button(area,631,564,198,M.btnH,"Raid Loot",function() F.Loot.open() end)
     if F.hasDevModule() then
         win.devButton=button(area,840,564,144,M.btnH,"Dev",function() F.toggleDeveloper() end)
     end

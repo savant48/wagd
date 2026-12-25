@@ -519,7 +519,7 @@ function events.PLAYER_LOGIN()
         local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
         if cmd=="loot" then F.Loot.open()
         elseif cmd=="settings" then F.openSettings()
-        elseif cmd=="lootsettings" then F.Loot.settings()
+        elseif cmd=="lootsettings" then F.openSettings()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
         else F.toggle() end
@@ -546,6 +546,7 @@ function events.GROUP_ROSTER_UPDATE()
         F.announceSoon(2)
     end
 end
+function events.PARTY_LEADER_CHANGED() F.refresh() end
 function events.UNIT_NAME_UPDATE(unit)
     if F.readable(unit) and unit and (unit=="player" or unit:match("^raid%d+$") or unit:match("^party%d+$")) then
         roster()

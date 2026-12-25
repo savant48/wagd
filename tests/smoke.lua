@@ -741,6 +741,41 @@ local function testDemand()
     click("View boss demand")
     assert(visible("Khalith the Dreadspinner") and visible("[Gear 279496]"))
     click("Raid Browser")
+    -- Outside a raid both tabs show every cached player; entering or leaving a raid
+    -- switches them, even with the window open, and a manual choice lasts until then.
+    local raidCheck,partyCount,inRaid=IsInRaid,GetNumSubgroupMembers,true
+    IsInRaid=function() return inRaid end
+    GetNumSubgroupMembers=function() return 0 end
+    local function roster(raid) inRaid=raid event("GROUP_ROSTER_UPDATE") advance(1) end
+    for _,tab in ipairs({"Demand","Set Priority"}) do
+        roster(true)
+        click(tab)
+        assert(visible("Current raid") and not visible("All cached players"))
+        roster(false)
+        assert(visible("All cached players") and not visible("Current group"))
+        click("All cached players")
+        assert(visible("Current group"))
+        roster(false)
+        assert(visible("Current group") and not visible("All cached players"))
+        roster(true)
+        assert(visible("Current raid"))
+        click("Current raid")
+        roster(true)
+        assert(visible("All cached players"))
+        roster(false)
+        roster(true)
+        assert(visible("Current raid") and not visible("All cached players"))
+    end
+    -- A change while the window is closed applies on the next open.
+    F.toggle()
+    roster(false)
+    F.toggle()
+    assert(visible("All cached players"))
+    IsInRaid=raidCheck
+    event("GROUP_ROSTER_UPDATE") advance(1)
+    GetNumSubgroupMembers=partyCount
+    click("Raid Browser")
+    assert(not visible("Loot settings") and not visible("Raid Loot"))
     print("Demand filters, name search, raid candidates and browser handoff OK")
 end
 testDemand()
@@ -952,7 +987,7 @@ local function testDeveloper()
     local firstDrop=vote.drop
     vote.edit:SetText("first item")
     second.edit:SetText("second item")
-    assert(vote.relativeTo.point=="BOTTOM" and vote:GetScale()==0.7)
+    assert(vote.relativeTo.point=="BOTTOM" and vote:GetScale()<=F.guild.settings.uiScale/100)
     assert(not notice:visible() and not F.Loot.visible() and not F.mainVisible())
     second.actions[3].scripts.OnClick()
     assert(not second:visible() and vote:visible() and vote.edit:GetText()=="first item")
@@ -1166,7 +1201,7 @@ local function testRaidLoot()
     assert(not ForeverGuildHubLootNotice:visible() and not council:visible() and not popup:visible())
     SlashCmdList.FOREVERGUILDHUB("loot")
     assert(council.dropIcon.id==same and council.start:visible())
-    assert(L.options.scale==70)
+    assert(L.options.scale==nil and council:GetScale()<=F.guild.settings.uiScale/100)
     chatBox:Hide()
     chatBox:SetText("")
     L.start(b,d)
@@ -1177,21 +1212,37 @@ local function testRaidLoot()
     chatBox:Hide()
     leader=true
     SlashCmdList.FOREVERGUILDHUB("lootsettings")
-    local prefs=ForeverGuildHubSettings
-    prefs.slider:SetValue(100)
-    assert(L.options.scale==100)
+    local H=F.hub
+    assert(F.mainVisible() and H.section==7 and not ForeverGuildHubSettings)
+    assert(visible("Response buttons") and not visible("Loot popup scale"))
     click("[x]   Upgrade")
-    click("Done")
+    assert(L.options.responses==2 and visible("[ ]   Upgrade"))
+    -- Losing raid lead removes the whole section from the open page.
+    leader=false
+    event("PARTY_LEADER_CHANGED") advance(1)
+    assert(not visible("Response buttons") and not visible("Upgrade"))
+    leader=true
+    event("PARTY_LEADER_CHANGED") advance(1)
+    assert(visible("Response buttons"))
+    local language=F.language
+    F.language="uk" H.redraw()
+    assert(visible("Кнопки відповідей") and visible(F.T("Applied to new votes. Need and Pass stay visible.")))
+    assert(F.T("Applied to new votes. Need and Pass stay visible.")~="Applied to new votes. Need and Pass stay visible.")
+    for _,key in ipairs({"All cached players","Current group","Current raid"}) do assert(F.T(key)~=key) end
+    F.language=language H.redraw()
+    H.win:Hide()
+    SlashCmdList.FOREVERGUILDHUB("loot")
     local one=draft(function() L.start(b,d2) assert(not d2.started) end)
     assert(d2.started and not d.started and popup.drop==d2 and not popup.actions[2]:IsShown())
     assert(not L.vote(b,d2,2) and L.canAnswer(b,d2))
     assert(not L.start(b,d2))
     popup:Hide()
     click("Settings")
-    click("Reset to 70%")
+    assert(H.section==7 and not council:visible())
     click("[ ]   Upgrade")
-    click("Done")
-    assert(L.options.scale==70)
+    assert(L.options.responses==3)
+    H.win:Hide()
+    SlashCmdList.FOREVERGUILDHUB("loot")
     local share=draft(function() L.start(b) end)
     assert(d.started and b.drops[3].started and popup.drop==d)
     assert(not ForeverGuildHubLootVote2:visible() and not L.canAnswer(b,b.drops[3]))

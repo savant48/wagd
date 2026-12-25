@@ -163,7 +163,7 @@ function L.init()
     L.history=db.raidHistory[F.name]
     db.lootOptions=db.lootOptions or {}
     L.options=db.lootOptions
-    L.options.scale=math.min(120,math.max(50,tonumber(L.options.scale) or 70))
+    L.options.scale=nil -- loot windows follow the addon-wide uiScale
     L.options.responses=L.options.responses or 3
 end
 local function newBoss(run,s,id,title)
