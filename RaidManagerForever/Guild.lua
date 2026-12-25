@@ -133,6 +133,8 @@ local function rosterModal(existing)
         local schedule=composeSchedule(chosen,from:GetText(),to:GetText(),about:GetText())
         if not schedule then F.say(T("Check the raid times.")) return end
         r.name,r.schedule,r.size=title:GetText(),schedule,sizeChoice
+        local best=G.progress(existing)
+        if next(best) then r.progress=best end
         selectedId=existing or G.id()
         if G.put("ROSTERS",selectedId,r,"ROSTER_UPD",3) then H.close() H.redraw() end
     end,"primary")
@@ -487,13 +489,12 @@ local function memberCard(s,p,x,y,w,bench)
         s:button(x+w-24,y+5,20,19,"×",function() remove(p) end,"nav")
     end
 end
-local function coreGrid(s,g)
+local function coreGrid(s,g,top)
     local groups={TANK={},HEAL={},MDD={},RDD={}}
     for _,id in ipairs(g.core) do
         local p=S.people[id]
         table.insert(groups[p.main],p)
     end
-    local top=126
     -- Two columns only while they leave room for a full name.
     local two=s.w>=520
     local width=two and math.floor((s.w-10)/2) or s.w
@@ -538,9 +539,21 @@ local function roster(s,g)
     s:label(0,49,w-155,21,scheduleText(times[group]),muted,12)
     if live and canEdit() then s:button(w-146,36,146,26,T("Edit roster"),function() rosterModal(g.id) end) end
     if canEdit() then s:button(w-146,0,146,29,T("Create event"),eventModal,"primary",3,true) end
-    s:box(0,80,w,1,"divider")
-    s:label(0,91,w,24,T("Core team"),gold,13,true)
-    local y=coreGrid(s,g)
+    -- Best kill count in the raids of this size, and in any other the roster has run.
+    local progress={}
+    for _,raid in ipairs(F.raids) do
+        local down=g.progress and (g.progress[raid.name] or raid.size==g.size and 0)
+        if down then
+            local total=0
+            for _,boss in ipairs(raid.bosses) do if not boss.group then total=total+1 end end
+            progress[#progress+1]=raid.name.." "..F.ui.color(down.."/"..total,down>0 and green or muted)
+        end
+    end
+    local lower=#progress>0 and 22 or 0
+    if lower>0 then s:label(0,70,w,21,T("Progress").."   "..table.concat(progress,"   •   "),muted,12) end
+    s:box(0,80+lower,w,1,"divider")
+    s:label(0,91+lower,w,24,T("Core team"),gold,13,true)
+    local y=coreGrid(s,g,126+lower)
     s:box(0,y,w,1,"divider")
     s:label(0,y+9,w,24,T("Bench / Unassigned").."   ("..#g.bench..")","7dd3fc",12,true)
     y=y+40
@@ -607,7 +620,7 @@ local function guildRow(list,id,g,y)
     local roleY=narrow and y+49 or y+9
     list:role(rx,roleY,p.main)
     list:role(rx+40,roleY,p.off,true)
-    list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec,muted,11)
+    list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(p.note and "   •   "..p.note or ""),muted,11)
     local x,top=10,y+base+2
     for i,r in ipairs(S.groups) do
         if has(r.core,id) or has(r.bench,id) then
@@ -659,13 +672,14 @@ H.builders[2]=function(s)
             people[#people+1]=id
         end
     end
-    if filter~="All" then
-        table.sort(people,function(a,b)
-            local p,r=S.people[a],S.people[b]
-            if (p.main==filter)~=(r.main==filter) then return p.main==filter end
-            return p.name<r.name
-        end)
-    end
+    -- Whoever is online comes first; then the role filter's main specs, then the usual order.
+    table.sort(people,function(a,b)
+        local p,r=S.people[a],S.people[b]
+        if (not p.online)~=(not r.online) then return not r.online end
+        if filter=="All" then return a<b end
+        if (p.main==filter)~=(r.main==filter) then return p.main==filter end
+        return p.name<r.name
+    end)
     s:label(x+14,76,width-28,24,T("Guild members").."  ("..#people..")",gold,13,true)
     local offset=0
     if live then

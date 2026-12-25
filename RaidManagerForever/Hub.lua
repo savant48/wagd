@@ -438,6 +438,7 @@ function H.modal(w,h,title,anchorX,anchorY)
     local m=H.dialog
     m:begin()
     m.frame:ClearAllPoints()
+    m.frame:SetScale(1)
     U.place(m.frame,anchorX or (H.w-w)/2,anchorY or (H.h-h)/2,w,h)
     m.frame:EnableMouse(true)
     U.style(m.frame,"modal")
@@ -864,7 +865,11 @@ local function setRoles()
     H.draw()
 end
 local function rolePicker()
-    local s=H.modal(325,205,T("My role and offspec"),188,45)
+    local s=H.modal(325,255,T("My role and offspec"),188,45)
+    -- This window alone is a tenth smaller; its anchor is given in its own scale.
+    s.frame:SetScale(.9)
+    s.frame:ClearAllPoints()
+    U.place(s.frame,188/.9,45/.9,325,255)
     s:label(16,46,290,20,T("Main role"),muted)
     for i,r in ipairs(roles) do
         s:button(16+(i-1)*74,70,69,30,r,function()
@@ -881,6 +886,17 @@ local function rolePicker()
             setRoles() rolePicker()
         end,((not H.off and i==1) or H.off==r) and "good" or "plain"):SetEnabled(H.main~=r)
     end
+    s:label(16,181,290,20,T("Note"),muted)
+    local mine=F.guild.active() and F.me or S.people[1]
+    local field=s:field(16,205,293,30,T("A few words about you"),mine.note,function(value)
+        value=value:match("^%s*(.-)%s*$")
+        if value==(mine.note or "") then return end
+        mine.note=value~="" and value or nil
+        -- Sending is delayed and merged, so typing does not flood the guild channel.
+        if mine==F.me then F.guild.profile("PROFILE_UPD") end
+        H.onClose=H.draw
+    end)
+    field:SetMaxLetters(60)
 end
 local function inspect()
     local s=H.modal(432,265,T("Wishlist").." (!FWL)   /   Vaelen Sunstrider")

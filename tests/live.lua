@@ -132,6 +132,36 @@ h.finish(final,false)
 tick(2)
 assert(g.view().events[1].loot.bosses[3].drops[1].winner==b.name)
 
+-- The note travels with the profile and shows as plain one-line text.
+do
+    b.me.note="alts |cffff0000red\nbank"
+    h.profile("PROFILE_UPD")
+    tick(6)
+    assert(g.db.WISHLIST[b.name].note==b.me.note,"the note reaches the other client")
+    assert(g.person(b.name).note=="alts ||cffff0000red bank")
+    b.me.note=nil
+    h.profile("PROFILE_UPD")
+    tick(6)
+    assert(not g.db.WISHLIST[b.name].note and not g.person(b.name).note,"clearing the note travels too")
+end
+
+-- Roster progress: the best event per raid, kept on the roster after events are pruned.
+assert(not g.db.ROSTERS[id].progress,"loot without a real encounter is not a kill")
+for i,title in ipairs({"Chillhowl","Khalith the Dreadspinner"}) do
+    local kill={name=title,players={[b.name]="MAGE"},at=start+30+i,drops={}}
+    table.insert(b.Loot.run.bosses,kill)
+    h.finish(kill,true)
+end
+tick(6)
+assert(g.db.ROSTERS[id].progress["Barrow Deeps"]==2 and h.db.ROSTERS[id].progress["Barrow Deeps"]==2)
+assert(g.view().groups[1].progress["Barrow Deeps"]==2)
+do
+    local run,kept=g.db.EVENTS["l:"..e],g.db.EVENTS[e]
+    g.db.EVENTS["l:"..e],g.db.EVENTS[e]=nil,nil
+    assert(g.progress(id)["Barrow Deeps"]==2,"the count survives pruned events")
+    g.db.EVENTS["l:"..e],g.db.EVENTS[e]=run,kept
+end
+
 for i=1,3 do
     current=i
     g.events.GUILDBANKFRAME_OPENED()
@@ -1309,6 +1339,25 @@ local function testGear()
     assert(box:GetText()=="" and icon(101))
     box:SetText("Вишня") advance(1)
     assert(shown("No gear data"))
+    -- The role window is a tenth smaller and saves the note as it is typed.
+    local plate
+    for k=before+1,#frames do
+        local w=frames[k]
+        if w:visible() and w.scripts.OnClick and tostring(w.label and w.label.value or ""):find(a.name,1,true) then plate=w end
+    end
+    assert(plate,"player plate")
+    plate.scripts.OnClick(plate,"LeftButton")
+    local field
+    for k=before+1,#frames do
+        local w=frames[k]
+        if w.scripts.OnEnterPressed and w:visible() and shown("A few words about you") then field=w end
+    end
+    assert(shown("My role and offspec") and field,"note field")
+    field:SetText("  bank alt  ") field.scripts.OnTextChanged(field)
+    assert(a.me.note=="bank alt")
+    field:SetText("") field.scripts.OnTextChanged(field)
+    assert(a.me.note==nil)
+    a.hub.close()
     RaidManagerForeverWindow:Hide()
     print("Gear Check: own data, addon-only list, search, tab and model OK")
 end
