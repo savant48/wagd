@@ -10,7 +10,9 @@ G.sorted=sorted
 function G.person(n)
     local m=G.members[n] or {}
     local v=F.db[n] or {}
-    return {name=n,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
+    -- Another player's text: keep it on one line and out of the client's escape codes.
+    local note=type(v.note)=="string" and v.note:sub(1,240):gsub("%c"," "):gsub("|","||") or ""
+    return {name=n,note=note~="" and note or nil,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
         classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
 end
 function G.view()
@@ -31,7 +33,8 @@ function G.view()
     for _,id in ipairs(sorted(db.ROSTERS)) do
         local a=db.ROSTERS[id]
         if not a.deleted and a.core then
-            local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,schedule=a.schedule}
+            local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,schedule=a.schedule,
+                progress=G.progress(id)}
             for _,key in ipairs({"core","bench"}) do
                 for _,n in ipairs(a[key]) do if G.members[n] then table.insert(g[key],person(n)) end end
             end
@@ -88,6 +91,54 @@ function G.view()
     table.sort(s.events,function(a,b) return db.EVENTS[a.id].startTs<db.EVENTS[b.id].startTs end)
     return s
 end
+-- Bosses of the raid this kill list covers. Catalog names count; so does any other
+-- real encounter, but not a boss only guessed from loot (trash, a chest).
+local function bossesDown(run)
+    local listed,total,seen,n={},0,{},0
+    for _,raid in ipairs(F.raids) do
+        if raid.name==run.raid then
+            for _,boss in ipairs(raid.bosses) do
+                if not boss.group then listed[boss.name],total=true,total+1 end
+            end
+        end
+    end
+    for _,boss in ipairs(run.bosses or {}) do
+        if not seen[boss.name] and (listed[boss.name] or boss.id and not boss.inferred) then
+            seen[boss.name],n=true,n+1
+        end
+    end
+    return math.min(n,total)
+end
+-- A roster's best night in each raid. Old events are pruned after a month, so the
+-- numbers are also kept on the roster record, which every version copies as it is.
+function G.progress(id)
+    local best={}
+    local roster=id and G.db.ROSTERS[id]
+    if not roster then return best end
+    for raid,n in pairs(type(roster.progress)=="table" and roster.progress or {}) do
+        if type(n)=="number" then best[raid]=n end
+    end
+    for key,v in pairs(G.db.EVENTS) do
+        local loot=v.roster==id and not v.deleted and G.db.EVENTS["l:"..key]
+        if loot and loot.run and loot.run.raid then
+            local n=bossesDown(loot.run)
+            if n>(best[loot.run.raid] or 0) then best[loot.run.raid]=n end
+        end
+    end
+    return best
+end
+function G.keepProgress(id)
+    local roster=id and G.db.ROSTERS[id]
+    if not roster or roster.deleted or not G.edit(roster.owner) then return end
+    local best,stored=G.progress(id),type(roster.progress)=="table" and roster.progress or {}
+    for raid,n in pairs(best) do
+        if n>(tonumber(stored[raid]) or 0) then
+            local r=G.copy(roster)
+            r.progress=best
+            return G.put("ROSTERS",id,r,"ROSTER_UPD",3)
+        end
+    end
+end
 function G.move(id,name,dest)
     local r=G.copy(G.db.ROSTERS[id])
     if not r or r.deleted or dest=="core" and #r.core>=r.size then return end
@@ -95,6 +146,8 @@ function G.move(id,name,dest)
         for i,n in ipairs(r[key]) do if n==name then table.remove(r[key],i) break end end
     end
     if dest then table.insert(r[dest],name) end
+    local best=G.progress(id)
+    if next(best) then r.progress=best end
     G.put("ROSTERS",id,r,"ROSTER_UPD",3)
 end
 function G.rsvp(e,status)
@@ -222,7 +275,9 @@ local function attach(n,run,fallback)
         end
         table.sort(run.bosses,function(a,b) return a.at<b.at end)
     end
-    return G.put("EVENTS","l:"..id,{event=id,ts=event.startTs,run=run},"EVENT_RAID_ID_UPD")
+    local saved=G.put("EVENTS","l:"..id,{event=id,ts=event.startTs,run=run},"EVENT_RAID_ID_UPD")
+    if saved then G.keepProgress(event.roster) end
+    return saved
 end
 function G.delegate(n,run)
     local unit=F.roster[n] and F.roster[n].unit

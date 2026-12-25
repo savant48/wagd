@@ -132,6 +132,36 @@ h.finish(final,false)
 tick(2)
 assert(g.view().events[1].loot.bosses[3].drops[1].winner==b.name)
 
+-- The note travels with the profile and shows as plain one-line text.
+do
+    b.me.note="alts |cffff0000red\nbank"
+    h.profile("PROFILE_UPD")
+    tick(6)
+    assert(g.db.WISHLIST[b.name].note==b.me.note,"the note reaches the other client")
+    assert(g.person(b.name).note=="alts ||cffff0000red bank")
+    b.me.note=nil
+    h.profile("PROFILE_UPD")
+    tick(6)
+    assert(not g.db.WISHLIST[b.name].note and not g.person(b.name).note,"clearing the note travels too")
+end
+
+-- Roster progress: the best event per raid, kept on the roster after events are pruned.
+assert(not g.db.ROSTERS[id].progress,"loot without a real encounter is not a kill")
+for i,title in ipairs({"Chillhowl","Khalith the Dreadspinner"}) do
+    local kill={name=title,players={[b.name]="MAGE"},at=start+30+i,drops={}}
+    table.insert(b.Loot.run.bosses,kill)
+    h.finish(kill,true)
+end
+tick(6)
+assert(g.db.ROSTERS[id].progress["Barrow Deeps"]==2 and h.db.ROSTERS[id].progress["Barrow Deeps"]==2)
+assert(g.view().groups[1].progress["Barrow Deeps"]==2)
+do
+    local run,kept=g.db.EVENTS["l:"..e],g.db.EVENTS[e]
+    g.db.EVENTS["l:"..e],g.db.EVENTS[e]=nil,nil
+    assert(g.progress(id)["Barrow Deeps"]==2,"the count survives pruned events")
+    g.db.EVENTS["l:"..e],g.db.EVENTS[e]=run,kept
+end
+
 for i=1,3 do
     current=i
     g.events.GUILDBANKFRAME_OPENED()
@@ -1309,10 +1339,329 @@ local function testGear()
     assert(box:GetText()=="" and icon(101))
     box:SetText("Вишня") advance(1)
     assert(shown("No gear data"))
+    -- The role window is a tenth smaller and saves the note as it is typed.
+    local plate
+    for k=before+1,#frames do
+        local w=frames[k]
+        if w:visible() and w.scripts.OnClick and tostring(w.label and w.label.value or ""):find(a.name,1,true) then plate=w end
+    end
+    assert(plate,"player plate")
+    plate.scripts.OnClick(plate,"LeftButton")
+    local field
+    for k=before+1,#frames do
+        local w=frames[k]
+        if w.scripts.OnEnterPressed and w:visible() and shown("A few words about you") then field=w end
+    end
+    assert(shown("My role and offspec") and field,"note field")
+    field:SetText("  bank alt  ") field.scripts.OnTextChanged(field)
+    assert(a.me.note=="bank alt")
+    field:SetText("") field.scripts.OnTextChanged(field)
+    assert(a.me.note==nil)
+    a.hub.close()
     RaidManagerForeverWindow:Hide()
     print("Gear Check: own data, addon-only list, search, tab and model OK")
 end
 testGear()
+
+-- Guild Looking for Group: lifetime, timer, join requests, group makeup, released clients.
+local function testLFG()
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+
+    local saved={IsInGroup,IsInRaid,UnitIsGroupLeader,C_PartyInfo,C_LFGList,UnitGroupRolesAssigned,UnitLevel,
+        names.party1,names.party2,names.party3,names.party4}
+    local grouped,leading,roles=false,true,{}
+    IsInGroup=function(category) return category~=2 and grouped end
+    IsInRaid=function() return false end
+    UnitIsGroupLeader=function() return leading end
+    UnitGroupRolesAssigned=function(unit) return roles[unit] or "NONE" end
+    UnitLevel=function() return 60 end
+    local invited={}
+    C_PartyInfo={InviteUnit=function(n) invited[#invited+1]=n end}
+    local activities={[501]={fullName="Stratholme",categoryID=2,maxNumPlayers=5,minLevel=55,maxLevelSuggestion=60},
+        [502]={fullName="Scholomance",categoryID=2,maxNumPlayers=5,minLevel=56,maxLevelSuggestion=60},
+        [503]={fullName="Deadmines",categoryID=2,maxNumPlayers=5,minLevel=15,maxLevelSuggestion=25},
+        [901]={fullName="Onyxia",categoryID=114,maxNumPlayers=40,minLevel=60}}
+    local listing
+    C_LFGList={GetAvailableActivities=function() return {503,501,502} end,
+        GetActivityInfoTable=function(id) return activities[id] end,
+        GetActiveEntryInfo=function() return listing end,
+        HasActiveEntryInfo=function() return listing~=nil end}
+
+    local a,b=client(names.raid1),client(names.raid2)
+    local myName=names.player
+    names.player=names.raid3
+    local c=client(names.raid3,LAST_ADDON)
+    local d=client(names.raid3,OLD_ADDON)
+    names.player=myName
+    -- Both released clients sit behind one guild member; each must cope on its own.
+    d.name=c.name
+    assert(not c.lfg and not d.lfg,"these must be released clients")
+    local errors,said={},{[a]={},[b]={}}
+    for _,x in ipairs({a,b,c,d}) do
+        x.captureError=function(e) errors[#errors+1]=tostring(e) end
+    end
+    for x,list in pairs(said) do x.say=function(text) list[#list+1]=text end end
+    local function heard(x,part)
+        for _,line in ipairs(said[x]) do if line:find(part,1,true) then return true end end
+    end
+    tick(20)
+    for _,x in ipairs({a,b,c,d}) do active=x x.guild.scan() end
+    tick(20)
+
+    local function sent(cmd,from)
+        local n=0
+        for i=from+1,#packets do if packets[i].c==cmd then n=n+1 end end
+        return n
+    end
+    local function ad(x,leader)
+        -- What x currently lists, read the way the tab counts it and by its card.
+        local count=x.lfg.count()
+        return count,leader
+    end
+    local function show(x) active=x if not x.mainVisible() then x.toggle() end x.lfg.open() end
+    local function text(x,part)
+        local list=x.hub.body.scrolls.lfg
+        if not list then return end
+        for _,kind in ipairs({"label","button"}) do
+            for i=1,list.used[kind] or 0 do
+                local w=list.pool[kind][i]
+                local value=kind=="label" and w.value or w.label.value
+                if w:visible() and tostring(value):find(part,1,true) then return w end
+            end
+        end
+    end
+    local function seenBy(x) x.hub.redraw() return x.lfg.count() end
+    local function form(extra)
+        local f={a={{id=501,n="Stratholme"}},wq=true,need=a.lfg.defaults(),minutes=10,t="bring |cffpots"}
+        for k,v in pairs(extra or {}) do f[k]=v end
+        return f
+    end
+    local function wishesOf(x,name) local r=x.guild.db.WISHLIST[name] return r and r.wishlist or {} end
+
+    -- Creating: the leader's main role is already taken off the counters.
+    local need=a.lfg.defaults()
+    assert(need.TANK==1 and need.HEAL==1 and need.DPS==2)
+    local list=a.lfg.activities()
+    assert(#list==3 and list[1].id==503 and not list[1].fits and list[2].fits)
+    local mark=#packets
+    active=a assert(a.lfg.create(form()))
+    tick(3)
+    assert(a.lfg.count()==1 and b.lfg.count()==1)
+    assert(sent("LFG_SET",mark)==1)
+    local packet=packets[#packets]
+    assert(packet.c=="LFG_SET" and packet.d==nil and packet.k==nil,"old clients drop commands without a key")
+    assert(packet.a[1].id==501 and packet.a[1].n=="Stratholme" and packet.wq==true and #packet.m==1)
+    assert(packet.m[1].n==a.name and packet.m[1].r=="DPS" and packet.at==a.guild.db.lfg[a.name].at)
+    assert(c.guild.db.lfg==nil and d.guild.db.lfg==nil)
+
+    -- The alert: blinks for five seconds, stays, and leaves once the tab is opened.
+    local icon=assert(RaidManagerForeverLFGAlert)
+    assert(icon:IsShown() and icon.pulse:IsPlaying())
+    tick(7)
+    assert(icon:IsShown() and not icon.pulse:IsPlaying())
+    b.guild.settings.lfgAlert=false b.lfg.refresh()
+    assert(not icon:IsShown())
+    b.guild.settings.lfgAlert=true b.lfg.refresh()
+    assert(icon:IsShown())
+    active=b icon.scripts.OnClick(icon,"LeftButton")
+    assert(not icon:IsShown() and b.hub.section==8 and b.mainVisible())
+    assert(text(b,"Weekly quest") and text(b,"Stratholme") and text(b,a.name) and text(b,"Want to join"))
+    assert(text(b,"bring ||cffpots"),"codes in a comment are shown as text")
+    assert(b.hub.lfgNav.label:GetText():find("(1)",1,true))
+    for _,language in ipairs({"uk","en"}) do b.language=language b.hub.draw() end
+
+    -- The countdown runs to zero and on into the red.
+    local label=assert(text(b,":"))
+    local before=label:GetText()
+    tick(2)
+    assert(label:GetText()~=before and not label:GetText():find("-",1,true))
+    tick(600)
+    b.hub.redraw()
+    assert(text(b,"-0:") or text(b,"-1:"),"overdue timers are negative")
+
+    -- Heartbeats keep the ad alive far beyond its three minute lifetime.
+    mark=#packets
+    tick(240)
+    assert(b.lfg.count()==1 and sent("LFG_SET",mark)>=3 and sent("LFG_SET",mark)<=5)
+
+    -- A lockdown: others drop it, only the latest state leaves afterwards.
+    denied=true
+    tick(200)
+    assert(b.lfg.count()==0,"no news for three minutes")
+    mark=#packets
+    denied=false
+    for _,x in ipairs({a,b,c,d}) do active=x x.guild.events.PLAYER_REGEN_ENABLED() end
+    local queued=0
+    local send=C_ChatInfo.SendAddonMessage
+    C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
+        local p=packets[tonumber(msg:match("^1~%d+~%d+~%d+~(%d+)"))]
+        if p and p.c=="LFG_SET" then queued=queued+1 end
+        return send(tag,msg,ch,to)
+    end
+    tick(5)
+    C_ChatInfo.SendAddonMessage=send
+    assert(queued==1 and b.lfg.count()==1,queued)
+
+    -- Thirty minutes after the start the leader's own ad ends everywhere.
+    assert(b.lfg.count()==1)
+    tick(1400)
+    assert(not a.lfg.mine() and a.lfg.count()==0 and b.lfg.count()==0)
+
+    -- Join request: sent to the leader, who invites or declines.
+    active=a a.lfg.create(form()) tick(3)
+    show(b)
+    active=b text(b,"Want to join").action()
+    local picker=b.hub.dialog
+    for _,w in ipairs(picker.pool.button) do
+        if w:visible() and w.label.value=="HEAL" then w.action() break end
+    end
+    tick(3)
+    assert(text(b,"Request sent") and not text(b,"Request sent").enabled)
+    local popup=assert(RaidManagerForeverLFGPopup)
+    assert(popup:IsShown() and popup.text:GetText():find(b.name,1,true) and heard(a,"wants to join"))
+    show(a)
+    assert(text(a,"Invite") and text(a,"Decline"))
+    active=a popup.yes.scripts.OnClick(popup.yes,"LeftButton")
+    tick(3)
+    assert(invited[1]==b.name and not popup:IsShown() and heard(b,"is inviting you"))
+    assert(text(b,"Invited") and not text(a,"Decline"))
+    active=b b.lfg.join(a.name,"TANK") tick(3)
+    active=a a.lfg.decline(b.name) tick(3)
+    assert(heard(b,"declined your request") and #invited==1)
+    -- A request for an ad that is gone is answered, and a stranger's reply is ignored.
+    active=b b.guild.message({c="LFG_JOIN",id=1,role="TANK"},a.name) tick(3)
+    assert(not popup:IsShown())
+    local lines=#said[a]
+    active=b b.guild.message({c="LFG_REPLY",id=1,r="INVITED"},a.name) tick(3)
+    assert(#said[a]==lines)
+
+    -- Players from outside the guild are drawn by the role the group gives them.
+    grouped=true
+    names.party1,names.party2,names.party3=b.name,"Random Stranger","Silent Stranger"
+    roles={player="TANK",party1="HEALER",party2="DAMAGER"}
+    active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(5)
+    local m=packets[#packets].m
+    assert(packets[#packets].c=="LFG_SET" and #m==4)
+    assert(m[1].r=="TANK" and m[2].r=="HEAL" and m[3].n=="Random Stranger" and m[3].r=="DPS")
+    assert(m[4].n=="Silent Stranger" and m[4].r==nil,"no role and no addon record: no guess")
+    assert(packets[#packets].need.DPS==1 and packets[#packets].need.TANK==0 and packets[#packets].need.HEAL==0)
+    show(b)
+    assert(text(b,"Random Stranger") and text(b,"Silent Stranger") and text(b,"DPS 1"))
+    -- A role change at the leader reaches everyone: the free places follow.
+    roles.party1="DAMAGER"
+    active=a a.lfg.events.PLAYER_ROLES_ASSIGNED() tick(5)
+    assert(packets[#packets].need.HEAL==1 and packets[#packets].need.DPS==0)
+    b.hub.redraw()
+    assert(text(b,"HEAL 1") and not text(b,"DPS 1"))
+    mark=#packets
+    active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(5)
+    assert(sent("LFG_SET",mark)==0,"nothing changed, nothing sent")
+    -- The fifth player: the ad disappears at once.
+    names.party4="Last Healer" roles.party4="HEALER"
+    active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(5)
+    assert(sent("LFG_END",mark)==1 and not a.lfg.mine() and b.lfg.count()==0 and heard(a,"Your group is full"))
+    names.party1,names.party2,names.party3,names.party4=nil,nil,nil,nil
+    grouped,roles=false,{}
+
+    -- Only the leader owns an ad: losing the lead closes it.
+    active=a a.lfg.create(form()) tick(3)
+    assert(b.lfg.count()==1)
+    grouped,leading=true,false
+    active=a a.lfg.events.PARTY_LEADER_CHANGED() tick(5)
+    assert(not a.lfg.mine() and b.lfg.count()==0)
+    assert(not a.lfg.create(form()),"a member cannot post")
+    grouped,leading=false,true
+
+    -- A /reload keeps the own ad; a newcomer asks and gets the answer.
+    active=a a.lfg.create(form()) tick(3)
+    active=a a.lfg.reset()
+    active=b b.lfg.reset()
+    assert(b.lfg.count()==0 and a.lfg.mine())
+    active=b b.lfg.ask() tick(8)
+    assert(b.lfg.count()==1)
+    active=a a.lfg.events.PLAYER_ENTERING_WORLD(false,true)
+    assert(a.lfg.mine(),"a reload keeps it")
+    active=a a.lfg.events.PLAYER_ENTERING_WORLD(true,false)
+    assert(not a.lfg.mine(),"a new login does not")
+    active=a a.lfg.create(form()) tick(3)
+
+    -- Released clients: LFG traffic changes nothing for them, and their data still flows.
+    local item=c.hints.HEAD[1]
+    local records=0
+    for _ in pairs(c.guild.db.EVENTS) do records=records+1 end
+    active=c c.assign(item,"HEAD",2) c.changed() tick(15)
+    assert(wishesOf(a,c.name)[item] and wishesOf(b,c.name)[item],"old data reaches new clients")
+    active=a a.assign(a.hints.HEAD[2],"HEAD",1) a.changed() tick(15)
+    assert(wishesOf(c,a.name)[a.hints.HEAD[2]] and wishesOf(d,a.name)[a.hints.HEAD[2]],"new data reaches old clients")
+    for _,x in ipairs({c,d}) do
+        local now=0
+        for _ in pairs(x.guild.db.EVENTS) do now=now+1 end
+        assert(now==records and not x.guild.db.lfg)
+    end
+    assert(#errors==0,errors[1])
+
+    -- Junk from a future or broken version is ignored.
+    for _,junk in ipairs({{c="LFG_SET"},{c="LFG_SET",id=1,at=GetServerTime(),a="x",need={},m={}},
+        {c="LFG_SET",id=1,at=GetServerTime(),a={},need={TANK=1},m={}},{c="LFG_SET",id=1,at=GetServerTime(),a={{id=1,n="x"}},need={TANK=99},m={}},
+        {c="LFG_NEWTHING",id=1},{c="LFG_END",id=999}}) do
+        active=a a.guild.message(junk)
+    end
+    tick(5)
+    assert(b.lfg.count()==1 and #errors==0,errors[1])
+
+    -- Turning the exchange off withdraws the own ad and ignores the others.
+    active=a a.guild.setShares("LFG",false) tick(3)
+    assert(not a.lfg.mine() and b.lfg.count()==0 and a.lfg.count()==0)
+    assert(not a.lfg.create(form()))
+    active=a a.guild.setShares("LFG",true) tick(3)
+    active=b b.guild.setShares("LFG",false)
+    active=a a.lfg.create(form()) tick(3)
+    assert(b.lfg.count()==0)
+    active=b b.guild.setShares("LFG",true) tick(12)
+    assert(b.lfg.count()==1,"asks again when switched back on")
+    active=a a.lfg.close() tick(3)
+    assert(b.lfg.count()==0)
+
+    -- The game's group finder: offer to post in the guild, and to close with it.
+    listing={activityIDs={501,502,901}}
+    active=a a.lfg.events.LFG_LIST_ACTIVE_ENTRY_UPDATE(true)
+    assert(popup:IsShown() and popup.text:GetText()=="Post in the guild too?")
+    popup.yes.scripts.OnClick(popup.yes,"LeftButton")
+    local modal=a.hub.dialog
+    local post
+    for _,w in ipairs(modal.pool.button) do
+        if w:visible() and w.label.value=="Post" then post=w end
+    end
+    active=a post.action() tick(3)
+    local mine=assert(a.lfg.mine())
+    assert(mine.game and #mine.a==2 and b.lfg.count()==1,"the raid is not a dungeon")
+    listing=nil
+    active=a a.lfg.events.LFG_LIST_ACTIVE_ENTRY_UPDATE()
+    assert(popup:IsShown() and popup.yes.label.value=="Close listing")
+    popup.yes.scripts.OnClick(popup.yes,"LeftButton") tick(3)
+    assert(not a.lfg.mine() and b.lfg.count()==0)
+
+    -- A client without the group finder or role API still works.
+    C_LFGList,UnitGroupRolesAssigned,UnitLevel,C_PartyInfo=nil,nil,nil,nil
+    active=a a.lfg.events.LFG_LIST_ACTIVE_ENTRY_UPDATE(true)
+    assert(#a.lfg.activities()==0 and not popup:IsShown())
+    a.lfg.form() a.hub.close()
+    active=a assert(a.lfg.create({a={},wq=true,need=a.lfg.defaults(),minutes=0,t=""})) tick(3)
+    assert(b.lfg.count()==1)
+    active=b b.lfg.join(a.name,"HEAL") tick(3)
+    active=a a.lfg.invite(b.name) tick(1)
+    assert(heard(a,"Inviting is unavailable") and #errors==0,errors[1])
+    active=a a.lfg.close() tick(3)
+
+    for _,x in ipairs({a,b}) do if x.mainVisible() then x.toggle() end end
+    IsInGroup,IsInRaid,UnitIsGroupLeader,C_PartyInfo,C_LFGList,UnitGroupRolesAssigned,UnitLevel,
+        names.party1,names.party2,names.party3,names.party4=unpack(saved,1,11)
+    print("Looking for Group: lifetime, timer, requests, outsiders, roles, game listing and released 1.0.0 and 1.0.9 clients OK")
+end
+testLFG()
 
 -- Alts: one account database shared by several characters, one of them online at a time.
 local function testAlts()

@@ -30,5 +30,6 @@ Recipes.lua
 Trades.lua
 Invites.lua
 Usury.lua
+LFG.lua
 LootUI.lua
 ErrorUI.lua

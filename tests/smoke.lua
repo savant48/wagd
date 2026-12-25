@@ -2028,7 +2028,7 @@ local function testTabSettings()
     -- Checkboxes of the Tabs table: [1] Show tab, [2] Data exchange, top to bottom.
     local function boxes()
         local page,out=H.body.scrolls.settings,{{},{}}
-        for row,title in ipairs({"Professions","Bank","Usury"}) do
+        for row,title in ipairs({"Professions","Bank","Usury","Looking for Group"}) do
             local name
             for _,b in ipairs(page.pool.button) do
                 if b:visible() and b.relativeTo==-10 and b.label.value==F.T(title) then name=b end
@@ -2045,16 +2045,16 @@ local function testTabSettings()
     end
     local function press(column,row) local b=boxes()[column][row] b.scripts.OnClick(b,"LeftButton") end
     F.openSettings()
-    assert(#nav()==7 and #boxes()[1]==3 and #boxes()[2]==3)
-    for column=1,2 do for row=1,3 do assert(boxes()[column][row].variant=="checked") end end
-    for row,title in ipairs({"Professions","Bank","Usury"}) do
-        local section=row+3
+    assert(#nav()==8 and #boxes()[1]==4 and #boxes()[2]==4)
+    for column=1,2 do for row=1,4 do assert(boxes()[column][row].variant=="checked") end end
+    for row,title in ipairs({"Professions","Bank","Usury","Looking for Group"}) do
+        local section=({4,5,6,8})[row]
         H.go(section)
         F.openSettings()
         press(1,row)
         local shown=nav()
-        assert(#shown==6 and not H.tabShown(section) and H.section==7)
-        for i=1,5 do
+        assert(#shown==7 and not H.tabShown(section) and H.section==7)
+        for i=1,6 do
             assert(shown[i].y==48+(i-1)*34,"gap in the menu")
             assert(not tostring(shown[i].text):find(F.T(title),1,true))
         end
@@ -2066,22 +2066,22 @@ local function testTabSettings()
         assert(H.section==1 and H.raids:IsShown() and not H.body.frame:IsShown())
         F.openSettings()
         press(1,row)
-        assert(#nav()==7 and H.tabShown(section))
+        assert(#nav()==8 and H.tabShown(section))
     end
-    for row=1,3 do press(1,row) end
-    assert(#nav()==4 and H.usuryNav==nil)
+    for row=1,4 do press(1,row) end
+    assert(#nav()==4 and H.usuryNav==nil and H.lfgNav==nil)
     H.refreshNav()
-    for row=1,3 do press(1,row) end
-    assert(#nav()==7)
-    for row,d in ipairs({"PROFS","BANK","DEBTS"}) do
+    for row=1,4 do press(1,row) end
+    assert(#nav()==8)
+    for row,d in ipairs({"PROFS","BANK","DEBTS","LFG"}) do
         press(2,row)
-        assert(not G.shares(d) and G.settings.noSync[d] and H.tabShown(row+3),"the switches are independent")
+        assert(not G.shares(d) and G.settings.noSync[d] and H.tabShown(({4,5,6,8})[row]),"the switches are independent")
     end
     assert(G.shares("ROSTERS") and G.shares("EVENTS") and G.shares("WISHLIST"))
     G.setShares("WISHLIST",false)
     assert(G.shares("WISHLIST"))
-    for row=1,3 do press(2,row) end
-    assert(G.shares("PROFS") and G.shares("BANK") and G.shares("DEBTS") and not next(G.settings.noSync))
+    for row=1,4 do press(2,row) end
+    assert(G.shares("PROFS") and G.shares("BANK") and G.shares("DEBTS") and G.shares("LFG") and not next(G.settings.noSync))
 
     -- Every checkbox and every label beside one explains itself, in both languages.
     L.canConfigure=function() return true end
@@ -2109,9 +2109,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, two FLB options, six switches in Tabs and two response buttons.
-        assert(count==11,count)
-        for _,name in ipairs({"Auto Sync","flb_show_badges","flb_auto","Professions","Bank","Usury",
+        -- Auto Sync, the LFG alert, two FLB options, eight switches in Tabs and two response buttons.
+        assert(count==14,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do
