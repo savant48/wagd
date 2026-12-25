@@ -14,6 +14,7 @@
 | [Core.lua](../ForeverGuildHub/Core.lua) | Вхід у гру, команди, міграція імен, склад групи, вішліст, Tier 1, інспекція і події отримання |
 | [Comms.lua](../ForeverGuildHub/Comms.lua) | Маршрутизація addon-повідомлень, компактний обмін вішлістом і ручне надсилання через поле чату |
 | [Developer.lua](../ForeverGuildHub_Dev/Developer.lua) | Окремий LoadOnDemand-аддон [ForeverGuildHub_Dev](../ForeverGuildHub_Dev/ForeverGuildHub_Dev.toc): панель `/fgh dev`, симуляція босів і відповідей, призначення луту. Дістає `F` з `_G.ForeverGuildHub` і реєструє `F.dev`; у релізному ZIP його немає |
+| [FLBImport.lua](../ForeverGuildHub/FLBImport.lua) | Стоїть перед `UI.lua`. `F.flb`: опціональна інтеграція з Forever Leveling BiS (`## OptionalDeps`). Безпечний адаптер публічного API, побудова плану P1–P3, модалка прев'ю, пакетний запис і кеш бейджів апгрейду. `F.ui` та `F.hub` використовує лише під час виконання |
 | [UI.lua](../ForeverGuildHub/UI.lua) | Головне вікно, Raid Browser, My Character, Demand, Set Priority, CSV та мінікарта. Тут створюється `F.ui` |
 | [Hub.lua](../ForeverGuildHub/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
 | [Sync.lua](../ForeverGuildHub/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |

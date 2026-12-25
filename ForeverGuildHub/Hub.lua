@@ -333,11 +333,13 @@ function H.redraw()
     if H.section~=1 then H.builders[H.section](body) end
 end
 function H.close()
+    H.modalID=(H.modalID or 0)+1
     H.overlay.frame:Hide()
     H.dialog:begin()
     H.overlay:begin()
 end
 function H.modal(w,h,title,anchorX,anchorY)
+    H.modalID=(H.modalID or 0)+1
     local s=H.overlay
     s:begin()
     s.frame:Show()
@@ -401,6 +403,17 @@ H.builders[7]=function(s)
     end
     s:button(scaleRowWidth-148,194,148,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain")
     if H.errorRow then H.errorRow(s,312) end
+    if F.flb.available() then
+        local on=ForeverGuildHubDB.flbBadges~=false
+        local function toggle()
+            ForeverGuildHubDB.flbBadges=not on
+            H.redraw()
+            F.refresh()
+        end
+        local check=s:button(0,349,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
+        if on then symbol(check,15,1,1,16,"0b0e16") end
+        s:button(24,346,s.w-24,M.btnH,T("flb_show_badges"),toggle,"nav",nil,true)
+    end
     local autoY=272
     local auto=G.settings.autoUpdate~=false
     s:button(0,autoY,241,M.btnH,T("Auto Update"),function()

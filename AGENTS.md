@@ -30,6 +30,7 @@ python tests/run.py
 
 - `/fgh loot` відкриває окреме вікно з [LootUI.lua](ForeverGuildHub/LootUI.lua). Історія КД, відповіді, рол і видача живуть у [Loot.lua](ForeverGuildHub/Loot.lua), локальне ім’я модуля — `L`. Старий `F.showLoot` показує попит за wishlist усередині браузера.
 
+- Інтеграція з Forever Leveling BiS живе у [FLBImport.lua](ForeverGuildHub/FLBImport.lua) (`F.flb`). Використовуй лише глобальний `ForeverLevelingBiS_API`; аддон має працювати без нього, а вішліст імпорт змінює тільки після Apply Import з одним `F.changed()`.
 - Редагуй `ForeverGuildHub/`. На цьому ПК ігрова папка веде сюди через junction. Папки старого прототипу `ForeverWishlist/` і `ForeverWishlistBack/` збережено без змін. Архіви в корені — попередні релізи. У `.work/` лежать локальні залежності й копії джерел для довідки.
 - Файли Lua ділять приватну таблицю `F`, яку WoW передає через `...`. Ініціалізація персонажа й команд починається в `events.PLAYER_LOGIN` у [Core.lua](ForeverGuildHub/Core.lua).
 - Для тестів без групи є `/fgh dev` з окремого аддону `ForeverGuildHub_Dev/` (LoadOnDemand, не входить у реліз; основний код звертається до нього лише через `F.dev`). Дані симуляції живуть у `F.preview`. Справжні події, SavedVariables та мережа працюють із живим станом `F`.

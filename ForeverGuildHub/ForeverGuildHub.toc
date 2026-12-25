@@ -3,6 +3,7 @@
 ## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /fgh.
 ## Version: 0.8.6
 ## SavedVariables: ForeverGuildHubDB
+## OptionalDeps: ForeverLevelingBiS
 ## IconTexture: Interface\AddOns\ForeverGuildHub\Media\Icon
 
 ErrorLog.lua
@@ -14,6 +15,7 @@ Loot.lua
 Core.lua
 Comms.lua
 Theme.lua
+FLBImport.lua
 UI.lua
 Hub.lua
 Sync.lua

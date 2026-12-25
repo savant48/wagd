@@ -1,0 +1,880 @@
+local _, F = ...
+-- Optional Forever Leveling BiS integration. Only the public global
+-- ForeverLevelingBiS_API is used; nothing here reads that addon's internals.
+-- F.ui and F.hub are created later in the TOC and are only used at run time.
+local flb={}
+F.flb=flb
+local T=F.T
+
+local CUTOFF=.65
+local LOAD_TIMEOUT,DEBOUNCE=2.5,.15
+local SLOTS={"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LEGS","FEET",
+    "FINGER","TRINKET","WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
+local SLOT_INDEX={}
+for i,slot in ipairs(SLOTS) do SLOT_INDEX[slot]=i end
+local SETUPS={twohand="Two-Hand",dualwield="Dual Wield",shield="Shield",held="Off-hand"}
+local QUALITY={epic="a335ee",rare="0070dd",uncommon="1eff00",common="ffffff"}
+local TIER_COLORS={"fbbf24","38bdf8","cbd5e1"}
+
+-- Adapter --------------------------------------------------------------------
+function flb.api() return _G.ForeverLevelingBiS_API end
+
+local function version()
+    local api=flb.api()
+    return type(api)=="table" and tonumber(api.version) or 1
+end
+
+function flb.available()
+    local api=flb.api()
+    return type(api)=="table" and version()>=2 and type(api.ScoreItem)=="function"
+        and type(api.GetGain)=="function" and type(api.GetSpec)=="function"
+end
+
+function flb.supportsSpecLines()
+    return flb.available() and version()>=4 and type(flb.api().GetSpecLines)=="function"
+end
+
+function flb.supportsWishLists()
+    return flb.available() and version()>=6 and type(flb.api().GetWishLists)=="function"
+end
+
+local logged={}
+local function report(name,ok,...)
+    if ok then return ... end
+    if not logged[name] then
+        logged[name]=true
+        local err=...
+        if not F.readable(err) then err="<secret>" end
+        if F.captureError then F.captureError("ForeverGuildHub: FLB "..name..": "..tostring(err)) end
+    end
+end
+local function safeCall(name,...)
+    local api=flb.api()
+    local fn=type(api)=="table" and api[name]
+    if type(fn)~="function" then return end
+    return report(name,pcall(fn,...))
+end
+
+local function number(v)
+    if F.readable(v) and type(v)=="number" then return v end
+end
+local function str(v)
+    if F.readable(v) and type(v)=="string" and v~="" then return v end
+end
+local function flag(v) return F.readable(v) and v==true end
+
+local function threshold()
+    local api=flb.api()
+    return number(type(api)=="table" and api.UPGRADE_GAIN) or .05
+end
+
+-- Below the cap, gear is planned for level 60.
+local function gainOptions()
+    local level=UnitLevel and number(UnitLevel("player"))
+    if level and level<60 then return {later=true} end
+end
+
+local function score(id,offHand,line)
+    local value,loading
+    if version()>=4 then value,loading=safeCall("ScoreItem",id,offHand,line)
+    else value,loading=safeCall("ScoreItem",id,offHand) end
+    return number(value),flag(loading)
+end
+
+local function gain(id,line)
+    local value,loading
+    if version()>=4 then value,loading=safeCall("GetGain",id,line,gainOptions())
+    else value,loading=safeCall("GetGain",id) end
+    return number(value),flag(loading)
+end
+
+-- Spec lines: 1 is the main spec, 2..4 are off-specs.
+function flb.specLines()
+    local lines={}
+    if flb.supportsSpecLines() then
+        local list=safeCall("GetSpecLines")
+        for i,v in ipairs(type(list)=="table" and list or {}) do
+            if type(v)=="table" then
+                local spec=str(v.spec)
+                lines[#lines+1]={line=number(v.line) or i,spec=spec,setup=str(v.setup),
+                    label=str(v.label) or spec or "Spec "..i,icon=number(v.icon) or str(v.icon)}
+            end
+        end
+    end
+    if #lines==0 and flb.available() then
+        local spec,setup=safeCall("GetSpec")
+        lines[1]={line=1,spec=str(spec),setup=str(setup),label=str(spec) or "Spec"}
+    end
+    return lines
+end
+
+-- Tier tokens ----------------------------------------------------------------
+local tokenSlot={}
+for _,ids in pairs(F.tierTokens) do
+    for i,id in ipairs(ids) do tokenSlot[id]=i end
+end
+
+local function playerClass()
+    local _,class=UnitClass("player")
+    return F.readable(class) and F.tierClasses[class] or nil
+end
+
+-- A token is rated as the best set piece this class can turn it into.
+-- Returns the piece, its score, gain and whether anything is still loading.
+local function rate(id,line,pending)
+    local slot=tokenSlot[id]
+    local queries={}
+    if slot then
+        local class=playerClass()
+        if not class or F.tierTokens[class.family][slot]~=id then return end
+        for _,variant in ipairs(class) do queries[#queries+1]=variant[slot] end
+    else queries[1]=id end
+    local best,bestScore,bestGain
+    for _,query in ipairs(queries) do
+        local value,loadingScore=score(query,false,line)
+        local plus,loadingGain=gain(query,line)
+        if loadingScore or loadingGain then pending[query]=true end
+        if value and plus and (not bestScore or value>bestScore) then
+            best,bestScore,bestGain=query,value,plus
+        end
+    end
+    return best,bestScore,bestGain
+end
+
+-- Catalog and wish lists ----------------------------------------------------
+local function equipLoc(id)
+    local loc=select(4,C_Item.GetItemInfoInstant(id))
+    return str(loc)
+end
+
+function flb.name(id)
+    local data=F.englishItems[id]
+    if data then return data[1] end
+    if not GetLocale or GetLocale():match("^en") then
+        local name=str((C_Item.GetItemInfo(id)))
+        if name then return name end
+    end
+    return "Item #"..id
+end
+
+local function raidTag(name)
+    local tag=""
+    for word in name:gmatch("%S+") do tag=tag..word:sub(1,1) end
+    return tag
+end
+
+local function sourceTag(id,only)
+    for _,raid in ipairs(F.raids) do
+        if not only or raid==only then
+            for _,boss in ipairs(raid.bosses) do
+                for _,other in ipairs(boss.items) do
+                    if other==id then return raidTag(raid.name).." / "..boss.name end
+                end
+            end
+        end
+    end
+    return ""
+end
+
+local function poolIDs(raid)
+    if not raid then return F.catalog end
+    local ids,seen={},{}
+    for _,boss in ipairs(raid.bosses) do
+        for _,id in ipairs(boss.items) do
+            if not seen[id] then seen[id]=true ids[#ids+1]=id end
+        end
+    end
+    return ids
+end
+
+-- A set piece saved in an FLB list stands for the token that drops in the raid.
+local function catalogID(id)
+    if F.index[id] then return id end
+    local class=playerClass()
+    for _,variant in ipairs(class or {}) do
+        for i,piece in ipairs(variant) do
+            local token=F.tierTokens[class.family][i]
+            if piece==id and F.index[token] then return token end
+        end
+    end
+end
+
+local function listItems(list)
+    local ids,seen,ignored={},{},0
+    for _,entry in ipairs(type(list.items)=="table" and list.items or {}) do
+        local raw=type(entry)=="table" and number(entry.id)
+        if raw then
+            local id=catalogID(raw)
+            if not id then ignored=ignored+1
+            elseif not seen[id] then seen[id]=true ids[#ids+1]=id end
+        end
+    end
+    return ids,ignored
+end
+
+function flb.wishLists()
+    local out={}
+    if not flb.supportsWishLists() then return out end
+    local lists=safeCall("GetWishLists")
+    for i,list in ipairs(type(lists)=="table" and lists or {}) do
+        if type(list)=="table" and type(list.items)=="table" and #list.items>0 then
+            local ids,ignored=listItems(list)
+            out[#out+1]={index=i,name=str(list.name) or "List "..i,ids=ids,ignored=ignored}
+        end
+    end
+    return out
+end
+
+-- Planning ------------------------------------------------------------------
+local function copy(list)
+    local out={}
+    for id,w in pairs(list) do out[id]={slot=w.slot,p=w.p} end
+    return out
+end
+
+-- Hands an item may take with this setup.
+local function hands(id,kind,setup)
+    if kind=="TWO" then
+        if setup=="dualwield" or setup=="shield" then return {} end
+        return {"WEAPON_MAIN"}
+    end
+    if kind=="ONE" or kind=="WEAPON_MAIN" or kind=="WEAPON_OFF" then
+        if setup=="twohand" then return {} end
+        if kind=="WEAPON_MAIN" then return {"WEAPON_MAIN"} end
+        if kind=="WEAPON_OFF" then
+            local loc=equipLoc(id)
+            if setup=="dualwield" and (loc=="INVTYPE_SHIELD" or loc=="INVTYPE_HOLDABLE") then return {} end
+            return {"WEAPON_OFF"}
+        end
+        if setup=="dualwield" then return {"WEAPON_MAIN","WEAPON_OFF"} end
+        return {"WEAPON_MAIN"}
+    end
+    return {F.slot(id)}
+end
+
+local function better(a,b)
+    if a.score~=b.score then return a.score>b.score end
+    if a.gain~=b.gain then return a.gain>b.gain end
+    return a.id<b.id
+end
+
+local function scorePools(options,pending,waiting)
+    local pools,top,tokens={},{},{}
+    local minimum=threshold()
+    for _,id in ipairs(poolIDs(options.raid)) do
+        local kind=F.kind(id)
+        local slots=hands(id,kind,options.setup)
+        if #slots>0 then
+            local loading={}
+            local query,value,plus=rate(id,options.line,loading)
+            local off
+            if query and kind=="ONE" and #slots==2 then
+                local offLoading
+                off,offLoading=score(query,true,options.line)
+                if offLoading then loading[query]=true end
+            end
+            local wait=false
+            for q in pairs(loading) do pending[q]=true wait=true end
+            -- Unfinished items join the plan once loaded or after the timeout.
+            if query and (not wait or not waiting) then
+                if tokenSlot[id] then
+                    tokens[#tokens+1]={id=id,query=query,score=value,gain=plus,slot=slots[1],group=slots[1]}
+                end
+                for i,slot in ipairs(slots) do
+                    local rating=value
+                    if i==2 then rating=off end
+                    if rating then
+                        local group=kind=="TWO" and "TWO" or slot
+                        top[group]=math.max(top[group] or 0,rating)
+                        local wanted=rating>0
+                        if options.upgrades then wanted=plus>=minimum end
+                        if wanted then
+                            pools[group]=pools[group] or {}
+                            table.insert(pools[group],{id=id,query=query,score=rating,gain=plus,slot=slot,group=group})
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _,pool in pairs(pools) do table.sort(pool,better) end
+    return pools,top,tokens
+end
+
+-- A held setup compares the best staff with the best pair.
+local function groupOrder(pools,setup,p)
+    local function best(group) return pools[group] and pools[group][1] and pools[group][1].score or 0 end
+    local twoFirst=best("TWO")>best("WEAPON_MAIN")+best("WEAPON_OFF")
+    if setup=="held" and p==2 then twoFirst=not twoFirst end
+    local order={}
+    for _,slot in ipairs(SLOTS) do
+        if slot=="WEAPON_MAIN" and twoFirst then order[#order+1]="TWO" end
+        order[#order+1]=slot
+        if slot=="WEAPON_OFF" and not twoFirst then order[#order+1]="TWO" end
+    end
+    return order
+end
+
+local function placeRow(rows,sim,used,c,p)
+    used[c.id]=true
+    sim[c.id]={slot=c.slot,p=p}
+    rows[#rows+1]={id=c.id,query=c.query,score=c.score,gain=c.gain,slot=c.slot,group=c.group,p=p}
+end
+
+-- The public API gives no Best in slot set and no set bonus values, so the
+-- player says how many set pieces it takes. They are the class tokens that
+-- give up the least against the best item of their slot.
+local function setPicks(tokens,top,count)
+    local order={}
+    for _,c in ipairs(tokens) do order[#order+1]=c end
+    table.sort(order,function(a,b)
+        local x,y=top[a.group]-a.score,top[b.group]-b.score
+        if x~=y then return x<y end
+        return better(a,b)
+    end)
+    for i=#order,(count or 0)+1,-1 do order[i]=nil end
+    return order
+end
+
+local function allocateScore(pools,top,base,options,overrides,picks)
+    local sim,used,rows=copy(base),{},{}
+    local fixed={}
+    for id in pairs(overrides) do fixed[#fixed+1]=id end
+    table.sort(fixed)
+    for _,id in ipairs(fixed) do
+        local o=overrides[id]
+        for _,pool in ipairs({pools[o.group] or {},picks}) do
+            for _,c in ipairs(pool) do
+                if c.id==id and c.group==o.group and not used[id] and not sim[id]
+                    and #F.conflicts(sim,id,c.slot,o.p)==0 then
+                    placeRow(rows,sim,used,c,o.p)
+                end
+            end
+        end
+    end
+    for _,c in ipairs(picks) do
+        if not used[c.id] and not sim[c.id] and #F.conflicts(sim,c.id,c.slot,1)==0 then
+            placeRow(rows,sim,used,c,1)
+        end
+    end
+    for p=1,options.depth do
+        for _,group in ipairs(groupOrder(pools,options.setup,p)) do
+            for _,c in ipairs(pools[group] or {}) do
+                if not used[c.id] and not sim[c.id]
+                    and (p==1 or c.score>=top[group]*CUTOFF)
+                    and #F.conflicts(sim,c.id,c.slot,p)==0 then
+                    placeRow(rows,sim,used,c,p)
+                end
+            end
+        end
+    end
+    return rows,used
+end
+
+-- The player's own list keeps its order and has no quality cutoff.
+local function listEntries(ids,options,pending)
+    local entries={}
+    for _,id in ipairs(ids) do
+        local kind=F.kind(id)
+        local slots={F.slot(id)}
+        if kind=="ONE" and options.setup=="dualwield" then slots[2]="WEAPON_OFF" end
+        local query,value,plus=rate(id,options.line,pending)
+        entries[#entries+1]={id=id,query=query or id,score=value,gain=plus,slots=slots,
+            group=kind=="TWO" and "TWO" or slots[1],order=#entries+1}
+    end
+    return entries
+end
+
+local function allocateList(entries,base,options,overrides)
+    local sim,used,rows=copy(base),{},{}
+    local function try(c,slot,p)
+        if used[c.id] or sim[c.id] or #F.conflicts(sim,c.id,slot,p)>0 then return end
+        placeRow(rows,sim,used,{id=c.id,query=c.query,score=c.score,gain=c.gain,slot=slot,
+            group=c.group},p)
+        rows[#rows].order=c.order
+    end
+    for _,c in ipairs(entries) do
+        local o=overrides[c.id]
+        if o then try(c,o.slot,o.p) end
+    end
+    for _,c in ipairs(entries) do
+        for p=1,options.depth do
+            for _,slot in ipairs(c.slots) do try(c,slot,p) end
+        end
+    end
+    return rows,used
+end
+
+-- options: source ("score" or a wish list), line, setup, raid, depth, mode,
+-- upgrades, set (pieces that take P1), overrides, waiting. Never writes to the wishlist.
+function flb.plan(options)
+    local pending,overrides={},options.overrides or {}
+    local base=options.mode=="replace" and {} or F.me.wishlist
+    local rows,used,ideal,top,tokens
+    local ignored=0
+    if options.source=="score" then
+        local pools
+        pools,top,tokens=scorePools(options,pending,options.waiting)
+        local picks=setPicks(tokens,top,options.set)
+        rows,used=allocateScore(pools,top,base,options,overrides,picks)
+        if options.mode~="replace" then ideal=allocateScore(pools,top,{},options,{},picks) end
+    else
+        local list
+        for _,v in ipairs(flb.wishLists()) do if v.index==options.source then list=v end end
+        local entries=listEntries(list and list.ids or {},options,pending)
+        ignored=list and list.ignored or 0
+        top={}
+        for _,c in ipairs(entries) do
+            if c.score then top[c.group]=math.max(top[c.group] or 0,c.score) end
+        end
+        rows,used=allocateList(entries,base,options,overrides)
+        if options.mode~="replace" then ideal=allocateList(entries,{},options,{}) end
+        -- Items with no free place at the chosen depth are still reported.
+        for _,c in ipairs(entries) do
+            local listed=used[c.id]
+            for _,row in ipairs(ideal or {}) do listed=listed or row.id==c.id end
+            if not listed then
+                local wish=base[c.id]
+                rows[#rows+1]={id=c.id,query=c.query,score=c.score,gain=c.gain,group=c.group,
+                    slot=wish and wish.slot or c.slots[1],p=wish and wish.p or nil,
+                    status=wish and "exists" or "full",order=c.order}
+            end
+        end
+    end
+    -- Show what an empty list would have taken and why it is not imported.
+    for _,row in ipairs(ideal or {}) do
+        if not used[row.id] then
+            used[row.id]=true
+            local wish=F.me.wishlist[row.id]
+            row.status=wish and "exists" or "full"
+            row.slot,row.p=wish and wish.slot or row.slot,wish and wish.p or nil
+            rows[#rows+1]=row
+        end
+    end
+    -- Set tokens count for the set bonus, which an item score leaves out:
+    -- show the ones this plan passes over and why.
+    for _,row in ipairs(tokens or {}) do
+        if not used[row.id] then
+            local wish=F.me.wishlist[row.id]
+            if wish then row.status,row.slot,row.p="exists",wish.slot,wish.p
+            elseif options.upgrades and row.gain<threshold() then row.status="noupgrade"
+            else row.status="below" end
+            rows[#rows+1]=row
+        end
+    end
+    for _,row in ipairs(rows) do
+        row.top=top[row.group]
+        row.source=sourceTag(row.id,options.raid)
+    end
+    table.sort(rows,function(a,b)
+        if a.slot~=b.slot then return SLOT_INDEX[a.slot]<SLOT_INDEX[b.slot] end
+        if (a.status~=nil)~=(b.status~=nil) then return b.status~=nil end
+        if a.p~=b.p then return (a.p or 4)<(b.p or 4) end
+        if a.order and b.order then return a.order<b.order end
+        if a.score~=b.score then return (a.score or 0)>(b.score or 0) end
+        return a.id<b.id
+    end)
+    return {rows=rows,pending=pending,ignored=ignored}
+end
+
+-- Moves one preview row to the next level that can hold it, swapping if full.
+function flb.cycle(rows,row,mode,overrides)
+    if row.status then return end
+    local sim=mode=="replace" and {} or copy(F.me.wishlist)
+    local byID={}
+    for _,r in ipairs(rows) do
+        if not r.status then sim[r.id]={slot=r.slot,p=r.p} byID[r.id]=r end
+    end
+    local old=row.p
+    for step=1,2 do
+        local p=(old-1+step)%3+1
+        local trial=copy(sim)
+        trial[row.id]=nil
+        local moved,possible={},true
+        while possible do
+            local conflicts=F.conflicts(trial,row.id,row.slot,p)
+            if #conflicts==0 then break end
+            local victim
+            for _,id in ipairs(conflicts) do
+                local r=byID[id]
+                if r and (not victim or (r.score or 0)<(victim.score or 0)) then victim=r end
+            end
+            if victim then trial[victim.id]=nil moved[#moved+1]=victim
+            else possible=false end
+        end
+        if possible then
+            trial[row.id]={slot=row.slot,p=p}
+            for _,r in ipairs(moved) do
+                if #F.conflicts(trial,r.id,r.slot,old)>0 then possible=false break end
+                trial[r.id]={slot=r.slot,p=old}
+            end
+        end
+        if possible then
+            row.p=p
+            overrides[row.id]={p=p,slot=row.slot,group=row.group}
+            for _,r in ipairs(moved) do
+                r.p=old
+                overrides[r.id]={p=old,slot=r.slot,group=r.group}
+            end
+            return true
+        end
+    end
+    return false
+end
+
+-- One transaction: the wishlist changes in place and F.changed runs once.
+function flb.apply(rows,mode,unchecked)
+    local chosen={}
+    for _,row in ipairs(rows) do
+        if not row.status and not (unchecked and unchecked[row.id]) then chosen[#chosen+1]=row end
+    end
+    if #chosen==0 then return 0 end
+    table.sort(chosen,function(a,b)
+        if a.p~=b.p then return a.p<b.p end
+        return a.id<b.id
+    end)
+    local list=F.me.wishlist
+    if mode=="replace" then
+        for id in pairs(list) do list[id]=nil end
+    end
+    local count=0
+    for _,row in ipairs(chosen) do
+        if not list[row.id] and F.index[row.id] and row.slot==F.slot(row.id,row.slot=="WEAPON_OFF")
+            and #F.conflicts(list,row.id,row.slot,row.p)==0 then
+            list[row.id]={slot=row.slot,p=row.p}
+            count=count+1
+        end
+    end
+    if count>0 or mode=="replace" then F.changed() end
+    return count
+end
+
+-- Raid Browser badges: the main-spec gain, cached until FLB reports a change.
+local cache,badgeLoading={},{}
+function flb.invalidate() cache,badgeLoading={},{} end
+
+local function request(id)
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+end
+
+function flb.badges()
+    return flb.available() and (not ForeverGuildHubDB or ForeverGuildHubDB.flbBadges~=false)
+end
+
+function flb.upgrade(id)
+    local value=cache[id]
+    if value==nil then
+        local pending={}
+        local _,_,plus=rate(id,1,pending)
+        value=plus and plus>=threshold() and plus or false
+        if next(pending) then
+            for q in pairs(pending) do
+                if not badgeLoading[q] then badgeLoading[q]=true request(q) end
+            end
+        else cache[id]=value end
+    end
+    return value or nil
+end
+
+-- Preview window ------------------------------------------------------------
+local session
+local paint
+
+local function alive()
+    local H=F.hub
+    return session and H and H.modalID==session.modal and H.overlay.frame:IsShown()
+        and F.mainVisible()
+end
+
+local function compute()
+    if session.options.source~="score" then
+        local found
+        for _,v in ipairs(flb.wishLists()) do found=found or v.index==session.options.source end
+        if not found then session.options.source="score" end
+    end
+    session.options.waiting=not session.timedOut
+    local plan=flb.plan(session.options)
+    session.plan=plan
+    local count=0
+    for id in pairs(plan.pending) do
+        count=count+1
+        if not session.seen[id] then
+            session.seen[id]=true
+            session.total=session.total+1
+            request(id)
+        end
+    end
+    session.left=count
+    if count==0 then session.deadline,session.timedOut=nil,false
+    elseif not session.deadline then
+        local current=session
+        session.wait=session.wait+1
+        local wait=session.wait
+        session.deadline=true
+        C_Timer.After(LOAD_TIMEOUT,function()
+            if session~=current or current.wait~=wait or current.left==0 or not alive() then return end
+            current.timedOut=true
+            compute()
+            paint()
+        end)
+    end
+end
+
+-- Changing a filter rebuilds the plan and drops manual edits.
+local function restart()
+    local o=session.options
+    o.overrides,session.unchecked={},{}
+    session.wait=session.wait+1
+    session.deadline,session.timedOut=nil,false
+    session.seen,session.total={},0
+    session.menu=nil
+    session.scrollTop=true
+    compute()
+    paint()
+end
+
+local scheduled=false
+local function refreshPreview()
+    if scheduled or not session then return end
+    scheduled=true
+    C_Timer.After(DEBOUNCE,function()
+        scheduled=false
+        if not alive() then return end
+        session.lines=flb.specLines()
+        for _,v in ipairs(session.lines) do
+            if v.line==session.options.line then session.options.setup=v.setup end
+        end
+        compute()
+        paint()
+    end)
+end
+
+local subscribed
+local function subscribe()
+    local api=flb.api()
+    if type(api)~="table" or subscribed==api then return end
+    subscribed=api
+    safeCall("OnChanged",function()
+        flb.invalidate()
+        refreshPreview()
+        F.refresh()
+    end)
+    if version()>=6 then
+        safeCall("OnWishListChanged",function()
+            if session and session.options.source~="score" then refreshPreview() end
+        end)
+    end
+end
+flb.subscribe=subscribe
+
+local events=CreateFrame("Frame")
+pcall(events.RegisterEvent,events,"GET_ITEM_INFO_RECEIVED")
+events:SetScript("OnEvent",function(_,_,id)
+    if not F.me or not F.readable(id) then return end
+    if session and session.seen[id] then refreshPreview() end
+    if badgeLoading[id] then
+        badgeLoading[id]=nil
+        F.refresh()
+    end
+end)
+
+local function sourceLabel(source,lists)
+    for _,list in ipairs(lists) do
+        if list.index==source then return T("flb_src_list"):format(list.name.." ("..#list.ids..")") end
+    end
+    return T("flb_src_score")
+end
+
+local function specLabel(v)
+    local icon=v.icon and "|T"..v.icon..":14|t " or ""
+    local setup=v.setup and SETUPS[v.setup]
+    return icon..v.label..(setup and " · "..setup or "")
+end
+
+local function drawMenu(m,x,w,entries)
+    local height=math.min(#entries*26+8,300)
+    local menu=m:scroll("flbMenu",x,70,w,height)
+    local level=m.frame:GetFrameLevel()+20
+    menu.viewport:SetFrameLevel(level)
+    menu.frame:SetFrameLevel(level+1)
+    menu.rail:SetFrameLevel(level+2)
+    menu:box(0,0,menu.w,math.max(height,#entries*26+8),"popup"):EnableMouse(true)
+    for i,entry in ipairs(entries) do
+        menu:button(4,4+(i-1)*26,menu.w-8,24,entry.label,entry.pick,
+            entry.on and "on" or "plain",nil,true)
+    end
+    menu:finish(#entries*26+8,0)
+end
+
+local function drawRow(list,row,y)
+    local U,H=F.ui,F.hub
+    local o=session.options
+    local checked=not row.status and not session.unchecked[row.id]
+    local box=list:button(6,y+4,18,18,"",not row.status and function()
+        session.unchecked[row.id]=checked or nil
+        paint()
+    end or nil,checked and {"checked","100f09"} or {"check","e2e8f0"})
+    if checked then H.symbol(box,15,1,1,16,"0b0e16") end
+    list:button(30,y+3,32,20,row.p and "P"..row.p or "—",not row.status and function()
+        flb.cycle(session.plan.rows,row,o.mode,o.overrides)
+        paint()
+    end or nil,{"badge",TIER_COLORS[row.p] or H.muted},nil,false,11)
+    local tip=row.query
+    local pic=list:get("image",68,y+3,20,20)
+    pic:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(tip) or 134400)
+    pic:SetTexCoord(.07,.93,.07,.93)
+    pic:SetVertexColor(1,1,1)
+    local data=F.englishItems[row.id]
+    local name=U.color(flb.name(row.id),row.status and H.muted or QUALITY[data and data[4]] or "c084fc")
+    local title=list:button(86,y+1,310,24,name,function() end,"nav",nil,true,12)
+    title.enter=function()
+        GameTooltip:SetOwner(title,"ANCHOR_RIGHT")
+        GameTooltip:SetItemByID(tip)
+        GameTooltip:Show()
+    end
+    title:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    list:label(402,y+1,170,24,row.source,H.muted,11)
+    if row.status then
+        local text=T("flb_status_"..row.status)
+        if row.status=="below" then text=text:format(T("flb_depth_p"..o.depth)) end
+        list:label(576,y+1,128,24,text,H.muted,11,false,"RIGHT")
+    elseif row.gain and row.gain>0 then
+        list:label(576,y+1,82,24,("+%.1f"):format(row.gain),"4ade80",12,true,"RIGHT")
+        if row.score and row.top and row.top>0 then
+            list:label(662,y+1,42,24,("%d%%"):format(math.floor(row.score/row.top*100+.5)),H.muted,10,false,"RIGHT")
+        end
+    else
+        local value=row.score and ("%d"):format(math.floor(row.score+.5)) or "—"
+        list:label(576,y+1,128,24,T("flb_score"):format(value),H.muted,11,false,"RIGHT")
+    end
+end
+
+paint=function()
+    local H=F.hub
+    local o,plan=session.options,session.plan
+    local lists,lines=flb.wishLists(),session.lines
+    local m=H.modal(760,480,T("flb_modal_title"))
+    session.modal=H.modalID
+    local function toggle(key)
+        return function()
+            session.menu=session.menu~=key and key or nil
+            paint()
+        end
+    end
+    local function set(key,value)
+        return function()
+            if o[key]==value then return end
+            o[key]=value
+            restart()
+        end
+    end
+    local listMode=o.source~="score"
+
+    local function dropdown(x,w,value,key)
+        local b=m:button(x,44,w,24,value,toggle(key),"plain",nil,true)
+        H.symbol(b,11,w-22,4,16,H.gold)
+    end
+    dropdown(18,262,sourceLabel(o.source,lists),"source")
+    local current=lines[1]
+    for _,v in ipairs(lines) do if v.line==o.line then current=v end end
+    if flb.supportsSpecLines() then
+        dropdown(286,250,specLabel(current),"spec")
+    else m:badge(286,44,250,24,specLabel(current),H.white) end
+    if not listMode then
+        dropdown(542,200,o.raid and o.raid.name or T("flb_all_raids"),"raid")
+    end
+
+    local x=18
+    for i,w in ipairs({48,60,84}) do
+        m:button(x,74,w,24,T("flb_depth_p"..i),set("depth",i),o.depth==i and "on" or "plain")
+        x=x+w+2
+    end
+    x=240
+    for _,mode in ipairs({"fill","replace"}) do
+        m:button(x,74,116,24,T("flb_mode_"..mode),set("mode",mode),o.mode==mode and "on" or "plain")
+        x=x+118
+    end
+    if not listMode then
+        local check=m:button(496,77,18,18,"",set("upgrades",not o.upgrades),
+            o.upgrades and {"checked","100f09"} or {"check","e2e8f0"})
+        if o.upgrades then H.symbol(check,15,1,1,16,"0b0e16") end
+        m:button(520,74,128,24,T("flb_upgrades_only"),set("upgrades",not o.upgrades),"nav",nil,true)
+        local pieces=o.set==0 and "—" or o.set
+        m:button(650,74,92,24,T("flb_set_pieces"):format(pieces),set("set",(o.set+2)%6),
+            o.set>0 and "on" or "plain",nil,true)
+    end
+
+    m:box(14,104,732,336,"inset")
+    local preview=m:scroll("flbPreview",18,108,724,328)
+    local loading=session.left>0 and not session.timedOut
+        and T("flb_loading"):format(session.total-session.left,session.total)
+    local y,slot=0,nil
+    local counts,selected={0,0,0},0
+    for _,row in ipairs(plan.rows) do
+        if row.slot~=slot then
+            slot=row.slot
+            preview:label(6,y,300,20,F.labels[slot],H.gold,11,true)
+            y=y+20
+        end
+        drawRow(preview,row,y)
+        y=y+26
+        if not row.status and not session.unchecked[row.id] then
+            counts[row.p]=counts[row.p]+1
+            selected=selected+1
+        end
+    end
+    if #plan.rows==0 then
+        preview:label(0,130,preview.w,30,loading or T("flb_empty"),H.muted,12,false,"CENTER")
+    end
+    preview:finish(y,session.scrollTop and 0 or nil)
+    session.scrollTop=false
+
+    local summary=("P1: %d   P2: %d   P3: %d"):format(counts[1],counts[2],counts[3])
+    if listMode and plan.ignored>0 then
+        summary=summary.."     "..T("flb_non_raid_skipped"):format(plan.ignored)
+    end
+    m:label(18,447,300,24,summary,H.white,12,true)
+    if loading then m:label(312,447,200,24,loading,H.muted,11) end
+    m:button(516,447,96,24,T("Cancel"),H.close,"plain")
+    local apply=m:button(618,447,124,24,T("flb_apply"),function()
+        flb.apply(session.plan.rows,o.mode,session.unchecked)
+        session=nil
+        H.close()
+        F.refresh()
+    end,"primary")
+    apply:SetEnabled(selected>0)
+
+    local entries={}
+    if session.menu=="source" then
+        entries[1]={label=T("flb_src_score"),on=not listMode,pick=set("source","score")}
+        for _,list in ipairs(lists) do
+            entries[#entries+1]={label=sourceLabel(list.index,lists),on=o.source==list.index,
+                pick=set("source",list.index)}
+        end
+        drawMenu(m,18,262,entries)
+    elseif session.menu=="spec" then
+        for _,v in ipairs(lines) do
+            entries[#entries+1]={label=specLabel(v),on=o.line==v.line,pick=function()
+                o.line,o.setup=v.line,v.setup
+                restart()
+            end}
+        end
+        drawMenu(m,286,250,entries)
+    elseif session.menu=="raid" and not listMode then
+        entries[1]={label=T("flb_all_raids"),on=not o.raid,pick=function() o.raid=nil restart() end}
+        for _,raid in ipairs(F.raids) do
+            entries[#entries+1]={label=raid.name,on=o.raid==raid,pick=set("raid",raid)}
+        end
+        drawMenu(m,542,200,entries)
+    end
+end
+
+function flb.open()
+    if not flb.available() or not F.me then return end
+    subscribe()
+    local lines=flb.specLines()
+    session={lines=lines,wait=0,left=0,total=0,seen={},unchecked={},
+        options={source="score",line=lines[1].line,setup=lines[1].setup,depth=2,mode="fill",
+            upgrades=true,set=2,overrides={}}}
+    restart()
+end
