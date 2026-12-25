@@ -405,7 +405,7 @@ function G.profile(cmd)
     if not G.key then return end
     local m=F.me
     G.put("WISHLIST",F.name,{class=m.class,wishlist=m.wishlist,tier=m.tier,equip=m.equip,
-        updatedAt=m.updatedAt,main=m.main,off=m.off},cmd or "WL_OPS",cmd and 3 or 10)
+        updatedAt=m.updatedAt,main=m.main,off=m.off,account=G.accountLink()},cmd or "WL_OPS",cmd and 3 or 10)
 end
 function G.delete(d,k)
     local old=G.db[d][k]
@@ -745,6 +745,7 @@ local function switch(key)
 end
 local function removeMember(n)
     local db=G.db
+    G.forgetAlt(n)
     G.members[n],G.peers[n],F.db[n],db.crafters[n]=nil,nil,nil,nil
     for d,k in pairs({ROSTERS="@"..n,PROFS=n,WISHLIST=n}) do
         local key=d..":"..k
@@ -778,7 +779,7 @@ function G.scan()
     if not F.readable(name) or not name and IsInGuild() then return end
     local key=name and (UnitFactionGroup("player")..":"..name)
     if key~=G.key or not G.db then switch(key) end
-    if not key then H.officer=false G.refresh() return end
+    if not key then H.officer=false G.trackAlts() G.refresh() return end
     local total,_,numOnline=GetNumGuildMembers()
     local showOffline=not GetGuildRosterShowOffline or GetGuildRosterShowOffline()
     local members,online,readCount={},false,0
@@ -820,6 +821,7 @@ function G.scan()
     end
     G.members,G.online=members,online
     H.officer=G.admin(F.name)
+    G.trackAlts(complete)
     if not IsInInstance() and not InCombatLockdown() then
         local cutoff=GetServerTime()-2592000
         for _,d in ipairs({"ROSTERS","EVENTS"}) do
@@ -851,7 +853,7 @@ function G.scan()
     -- Recipes learned before the guild roster was ready.
     if G.shareLearned then G.shareLearned() end
     local mine=db.WISHLIST[F.name]
-    if not mine or mine.updatedAt~=F.me.updatedAt then G.profile() end
+    if not mine or mine.updatedAt~=F.me.updatedAt or not G.accountPublished(mine.account) then G.profile() end
     if G.entered and not G.started then
         G.started=true
         C_Timer.After(5+math.random()*3,function()
@@ -871,6 +873,7 @@ function G.init()
     local scale=tonumber(G.settings.uiScale) or 85
     G.settings.uiScale=math.max(65,math.min(115,math.floor(scale/5+.5)*5))
     F.ThemeManager.load(G.settings,root)
+    G.initAlts(root)
     if not G.live then return end
     local result=C_ChatInfo.RegisterAddonMessagePrefix(G.prefix)
     G.ready=result==0 or result==3

@@ -44,10 +44,10 @@ C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
     end
     return 0
 end
-local function client(n,root)
+local function client(n,root,db)
     root=root or addon
     local c={name=n,me={main="RDD",updatedAt=GetServerTime(),class="MAGE",equip={},wishlist={},tier="000000"},roster={}}
-    RaidManagerForeverDB={language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
+    RaidManagerForeverDB=db or {language="en",settings={uiTheme=n==names.raid1 and "classic" or "modern"}}
     for file in io.lines(root.."/"..addon..".toc") do
         file=file:gsub("\r","")
         if file:match("%.lua$") then assert(loadfile(root.."/"..file))(addon,c) end
@@ -1313,3 +1313,167 @@ local function testGear()
     print("Gear Check: own data, addon-only list, search, tab and model OK")
 end
 testGear()
+
+-- Alts: one account database shared by several characters, one of them online at a time.
+local function testAlts()
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+    local first,other,third=names.raid1,names.raid2,names.raid3
+    local second,early,outsider,legacy="Second Twink","Early Twink","Far Away","Old Timer"
+    local saved={GetNumGuildMembers,GetGuildRosterInfo}
+    guild="Alpha"
+    local rosters={Alpha={first,other,third,second,early,legacy},Beta={outsider}}
+    GetNumGuildMembers=function() return #rosters[guild] end
+    GetGuildRosterInfo=function(i)
+        return rosters[guild][i].."-Forever","Member",rosters[guild][i]==other and 0 or 2,60,nil,nil,nil,nil,true,nil,"MAGE"
+    end
+    -- `early` played this account before alts existed: only its bank flags are left.
+    local db={language="en",settings={},tierBank={[early]={}}}
+    local function login(name) return client(name,nil,db) end
+    local function logout(c)
+        tick(15)
+        for i=#clients,1,-1 do if clients[i]==c then table.remove(clients,i) end end
+    end
+    local function seen(c)
+        local out={}
+        for main,list in pairs(c.guild.alts()) do out[#out+1]=main.."="..table.concat(list,",") end
+        table.sort(out)
+        return table.concat(out,";")
+    end
+    local function expect(main,...)
+        local list={...} table.sort(list)
+        return main.."="..table.concat(list,",")
+    end
+    local b=client(other)
+
+    -- The first character becomes the main; a lone one publishes nothing.
+    rosters.Alpha={first,other,third,legacy}
+    local a=login(first)
+    assert(db.account.main==first and db.account.at==0 and not a.guild.accountLink())
+    tick(15)
+    assert(b.guild.db.WISHLIST[first] and not b.guild.db.WISHLIST[first].account)
+    -- The earlier character is known from the account database once the roster shows it.
+    -- We see it at once; others wait until it confirms from its own record.
+    rosters.Alpha={first,other,third,second,early,legacy}
+    a.guild.scan() tick(15)
+    assert(seen(a)==expect(first,early))
+    assert(b.guild.db.WISHLIST[first].account and seen(b)=="","one record alone proves nothing")
+    logout(a)
+
+    local s=login(second)
+    assert(db.account.main==first,"the second character does not take the main over")
+    tick(15)
+    assert(seen(s)==expect(first,second,early))
+    assert(seen(b)=="","the first record does not know this character yet")
+    logout(s)
+    a=login(first) tick(15)
+    assert(seen(b)==expect(first,second),"two clients agree once both records name each other")
+    logout(a)
+    local e=login(early) tick(15)
+    assert(seen(b)==expect(first,second,early))
+    logout(e)
+
+    -- A new main: the stale records of the others still lose to the newest choice.
+    s=login(second) tick(15)
+    local before=#frames
+    s.openSettings() advance(1)
+    local press
+    for i=before+1,#frames do
+        local w=frames[i]
+        if w:visible() and w.scripts.OnClick and w.label and w.label.value=="Make this character main" then press=w end
+    end
+    assert(press,"the settings button")
+    press.scripts.OnClick(press,"LeftButton")
+    RaidManagerForeverWindow:Hide()
+    assert(db.account.main==second and db.account.at>0)
+    tick(15)
+    assert(b.guild.db.WISHLIST[first].account.main==first,"that record is stale")
+    assert(seen(b)==expect(second,first,early) and seen(s)==seen(b))
+    local d=client(third) assert(d.guild.sync()) tick(25)
+    assert(seen(d)==seen(b),"a late client reads the same")
+
+    -- The row on the main's card only, in both languages; nothing without alts.
+    local function card(language)
+        b.language=language
+        local from=#frames
+        if not b.mainVisible() then b.toggle() end
+        b.hub.go(2) advance(1)
+        b.hub.redraw() advance(1)
+        local rows={}
+        for _,w in ipairs(frames) do
+            local value=tostring(w.value or "")
+            if w:visible() and value:find(language=="en" and "Alts: " or "Альти: ",1,true) then rows[#rows+1]=value end
+        end
+        RaidManagerForeverWindow:Hide()
+        return rows
+    end
+    active=b
+    local rows=card("en")
+    assert(#rows==1 and rows[1]=="Alts: "..table.concat({early,first},", "),tostring(rows[1]))
+    assert(#card("uk")==1)
+    b.language="en"
+
+    -- A claim over someone else's character is not believed, nor is a broken field.
+    local function claim(account)
+        assert(d.guild.put("WISHLIST",third,{class="MAGE",wishlist={},equip={},updatedAt=GetServerTime(),account=account},"WL_OPS"))
+        tick(10)
+        assert(b.guild.db.WISHLIST[third].by==third)
+        return seen(b)
+    end
+    local good=seen(b)
+    assert(claim({main=third,at=GetServerTime(),chars={third,first,second}})==good)
+    assert(claim("garbage")==good and claim({chars={1,{}},main=7,at="x"})==good)
+    assert(claim({main=third,at=1e18,chars={third,first}})==good)
+
+    -- A released client keeps the field, patches it, relays it and sends its own without it.
+    local myName=names.player
+    names.player=legacy
+    local c=client(legacy,OLD_ADDON)
+    names.player=myName
+    active=c assert(c.guild.sync()) tick(25)
+    local function held() return c.guild.db.WISHLIST[second].account end
+    assert(held() and held().main==second and #held().chars==3)
+    assert(c.guild.db.WISHLIST[first].account)
+    active=s s.assign(s.hints.HEAD[1],"HEAD",1) tick(15)
+    assert(held().main==second and c.guild.db.WISHLIST[second].wishlist[s.hints.HEAD[1]])
+    active=c c.assign(c.hints.HEAD[2],"HEAD",2) tick(15)
+    assert(b.guild.db.WISHLIST[legacy].wishlist[c.hints.HEAD[2]] and not b.guild.db.WISHLIST[legacy].account)
+    b.guild.db.WISHLIST[second],b.db[second]=nil,nil
+    local all=clients
+    clients={b,c}
+    advance(30)
+    active=b assert(b.guild.sync()) tick(25)
+    assert(b.guild.db.WISHLIST[second].account.main==second,"relayed by the old client")
+    assert(seen(b)==good)
+    clients=all
+
+    -- A character in another guild is neither published nor shown here.
+    logout(s)
+    guild="Beta"
+    local o=login(outsider)
+    assert(db.account.chars[outsider]=="Horde:Beta" and not o.guild.accountLink())
+    logout(o)
+    guild="Alpha"
+    a=login(first) tick(15)
+    for _,name in ipairs(a.guild.accountLink().chars) do assert(name~=outsider) end
+    assert(seen(b)==expect(second,first,early))
+
+    -- A partial roster keeps offline characters; leaving the guild drops them.
+    a.guild.trackAlts(false)
+    assert(#a.guild.accountLink().chars==3)
+    rosters.Alpha={first,other,third,early,legacy}
+    a.guild.scan() b.guild.scan() tick(15)
+    assert(db.account.chars[second]==false)
+    assert(seen(a)==expect(first,early) and seen(b)==expect(first,early),"the main left, the older choice returns")
+    assert(#b.guild.db.WISHLIST[first].account.chars==2)
+    rosters.Alpha={first,other,third,legacy}
+    a.guild.scan() b.guild.scan() tick(15)
+    assert(seen(a)=="" and seen(b)=="" and not b.guild.db.WISHLIST[first].account)
+    assert(#card("en")==0)
+
+    GetNumGuildMembers,GetGuildRosterInfo=unpack(saved)
+    print("Alts: first main, change of main, two clients, forged claims, other guild, leaving and the 1.0.0 client OK")
+end
+testAlts()

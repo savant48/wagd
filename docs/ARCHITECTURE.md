@@ -20,6 +20,7 @@
 | [GearUI.lua](../RaidManagerForever/GearUI.lua) | Одразу після `UI.lua`. `F.gear`: вкладка Gear Check, пошук гільдійців і модель; спорядження й побажання малює спільна з My Character `F.ui.paperDoll` (`options`: `name`, `draw`, `center`, `compact`). `F.ui` та `F.hub` використовує лише під час виконання |
 | [Hub.lua](../RaidManagerForever/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
 | [Sync.lua](../RaidManagerForever/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |
+| [Alts.lua](../RaidManagerForever/Alts.lua) | Перед `Live.lua`. Персонажі акаунта, мейн, поле `account` власного запису WISHLIST та групування альтів (`G.alts`) |
 | [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP і передача історії роздачі в календар |
 | [Chat.lua](../RaidManagerForever/Chat.lua) | Одразу після `Live.lua`. `F.chat`: права панель гільдії та ігрової спільноти, збереження історії в SavedVariables, злиття з історією клієнта (`C_Club`), перемикачі режиму, каналу й адресата, надсилання. Має власний фрейм подій `CLUB_*` |
 | [Invites.lua](../RaidManagerForever/Invites.lua) | `F.guild.invites`: автозбір рейду за подією. Маяк, черга інвайтів РЛа, миготливе віконце, whitelist-прийом, кнопки шапки й календаря |
