@@ -762,6 +762,24 @@ local function testDemand()
     record.wishlist[id],F.db[guest]=old,nil
     field.scripts.OnEscapePressed(field)
     assert(field:GetText()=="")
+    -- "Only my wishes" keeps the list to the player's own wishlist, and the choice is saved.
+    local mineBefore=F.me.wishlist
+    F.me.wishlist={[id]=wish}
+    click("All raids")
+    click("All raids")
+    click("Only my wishes")
+    assert(RaidManagerForeverDB.demandMine and visible("[Gear 279047]") and not visible("[Gear 278496]"))
+    click("All raids")
+    click("Hyjal Summit (20)")
+    click("All bosses")
+    click("Bandalar")
+    assert(visible("Nothing on your wishlist here.") and not visible("[Gear 278496]"))
+    -- An item asked for by name is shown even though nobody here wishes it.
+    F.showLoot("Selected item",{278496},278496)
+    assert(visible("[Gear 278496]"))
+    click("Only my wishes")
+    assert(not RaidManagerForeverDB.demandMine)
+    F.me.wishlist=mineBefore
     click("Raid Browser")
     click("View boss demand")
     assert(visible("Khalith the Dreadspinner") and visible("[Gear 279496]"))

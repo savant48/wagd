@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1
+- Demand: the "Only my wishes" checkbox keeps only the items on your wishlist in the list; received ones are ticked.
+
 ## 1.4.0
 - New Shopping module: a cart by each recipe, a shopping list with crafts and reagents in your bags, auction house search per reagent. Can be turned off in the addon list.
 - Professions → By profession: reagents of the chosen recipe above its crafters.

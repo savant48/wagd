@@ -1,0 +1,28 @@
+-- FL-21: Demand with "Only my wishes": own items only, a received one ticked, a boss with nothing. PRIO-04.
+wait(3)
+local F = addon()
+local head, chest = F.hints.HEAD[1], F.hints.CHEST[1]
+openAddon("Raids & Wishlist")
+F.assign(head, "HEAD", 1)
+F.assign(chest, "CHEST", 2)
+click("Demand")
+wait(1)
+draw()
+saveScene("all")
+click("Only my wishes")
+wait(1)
+draw()
+saveScene("mine")
+expect(G.RaidManagerForeverDB.demandMine, "the choice is saved")
+F.me.got = { [F.owned.track(head)] = true }
+F.changed()
+wait(1)
+draw()
+expect(F.owned.has(F, F.name, head), "the received item is owned")
+saveScene("mine-owned")
+F.me.wishlist = {}
+F.changed()
+wait(1)
+draw()
+saveScene("mine-empty")
+noErrors()

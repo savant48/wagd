@@ -6,6 +6,8 @@ local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
 local lootTitle, drops, focus, all
+-- The item Demand was opened for: "only my wishes" never hides it.
+local asked
 -- Demand (all) and Set Priority (cached) show every cached player outside a raid.
 -- A manual choice lasts until the raid state changes; test views keep their own.
 local cached, scopeRaid
@@ -1221,7 +1223,7 @@ end
 F.ui.paperDoll=buildCharacter
 
 local function buildLoot(page)
-    local previous,previousSource,previousQuery,previousScope
+    local previous,previousSource,previousQuery,previousScope,previousMine
     local raidItems={}
     local allRaids,allBosses={name="All raids"},{name="All bosses"}
     local raidOptions={allRaids}
@@ -1238,7 +1240,7 @@ local function buildLoot(page)
     local raidPicker,bossPicker
     local function browse(r,b)
         demandRaid,demandBoss=r,b
-        lootTitle,drops,focus=nil,nil,nil
+        lootTitle,drops,focus,asked=nil,nil,nil,nil
         raidPicker:Hide()
         bossPicker:Hide()
         render()
@@ -1280,26 +1282,26 @@ local function buildLoot(page)
         return open
     end
     local previousRaid
-    local searchField=panel(page,558,0,426,M.inputH)
+    local searchField=panel(page,558,0,226,M.inputH)
     style(searchField,"input")
     F.hub.symbol(searchField,9,8,4,16,muted)
-    local search=pin(place(CreateFrame("EditBox",nil,searchField),28,0,360,M.inputH))
+    local search=pin(place(CreateFrame("EditBox",nil,searchField),28,0,160,M.inputH))
     search:SetAutoFocus(false)
     search:SetMaxLetters(100)
     font(search,M.fontMd)
-    local placeholder=pin(text(searchField,28,0,360,M.inputH,"Search item name or ID","GameFontHighlightSmall"))
+    local placeholder=pin(text(searchField,28,0,160,M.inputH,"Search item name or ID","GameFontHighlightSmall"))
     local function clearSearch()
         search:SetText("")
         search:ClearFocus()
     end
-    local reset=button(searchField,393,0,28,M.inputH,"X",clearSearch,true)
+    local reset=button(searchField,193,0,28,M.inputH,"X",clearSearch,true)
     style(reset,"chromeless")
     search:SetScript("OnEscapePressed",clearSearch)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
     search:SetScript("OnTextChanged",function(self)
         if self:GetText()==demandText then return end
         demandText=self:GetText()
-        lootTitle,drops=nil,nil
+        lootTitle,drops,asked=nil,nil,nil
         raidPicker:Hide()
         bossPicker:Hide()
         render()
@@ -1309,6 +1311,19 @@ local function buildLoot(page)
         raidPicker:Hide()
         bossPicker:Hide()
     end)
+    local mineButton=button(page,792,0,192,M.inputH,"Only my wishes",function()
+        RaidManagerForeverDB.demandMine=not RaidManagerForeverDB.demandMine or nil
+        asked=nil
+        raidPicker:Hide()
+        bossPicker:Hide()
+        render()
+    end)
+    mineButton.label:ClearAllPoints()
+    place(mineButton.label,28,0,160,M.inputH)
+    mineButton.label:SetJustifyH("LEFT")
+    mineButton.box=pin(place(CreateFrame("Frame",nil,mineButton),7,math.floor((M.inputH-16)/2),16,16))
+    mineButton.box:EnableMouse(false)
+    F.hub.symbol(mineButton.box,15,1,1,14,"0b0e16")
     local title = text(page,0,26,290,M.btnH,"","GameFontNormalLarge")
     local target = text(page,304,26,312,M.btnH)
     local targetLink=button(page,304,26,312,M.btnH,"",function() shiftLink(focus) end)
@@ -1327,6 +1342,8 @@ local function buildLoot(page)
         F.ThemeManager.mask(row,row.pic)
         row.title = pin(text(row,40,1,w-46,18,"","GameFontHighlightSmall"))
         row.source = pin(text(row,40,18,w-46,h-18,"","GameFontHighlightSmall"))
+        row.check = pin(place(row:CreateTexture(nil,"OVERLAY"),22,20,14,14))
+        row.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
         tipTarget(row)
         row:SetScript("OnClick",function(self)
             if not shiftLink(self.id) then focus = self.id render() end
@@ -1344,6 +1361,7 @@ local function buildLoot(page)
             end
         end
         row.source:SetText(color(label,muted))
+        row.check:SetShown(previousMine and F.owned.has(F,F.name,id))
         active(row,id == focus)
     end)
     local function header(x,w,label)
@@ -1406,10 +1424,24 @@ local function buildLoot(page)
         local query=itemQuery(demandText)
         local source=drops or demandBoss and demandBoss.items or demandRaid and raidItems[demandRaid] or order
         local items,pending=searchItems(source,query)
+        local mine=not test and RaidManagerForeverDB.demandMine or false
+        local found=#items
+        if mine then
+            local wished={}
+            for _,id in ipairs(items) do
+                if F.me.wishlist[id] or id==asked then wished[#wished+1]=id end
+            end
+            items=wished
+        end
+        mineButton:SetShown(not test)
+        active(mineButton,mine)
+        style(mineButton.box,mine and "checked" or "check")
+        mineButton.box.glyph:SetShown(mine)
         local index
         for i,id in ipairs(items) do if id==focus then index=i break end end
         if not index then focus=items[1] index=focus and 1 end
-        local changed=previousSource~=source or previousQuery~=query
+        local changed=previousSource~=source or previousQuery~=query or previousMine~=mine
+        previousMine=mine
         local caption=lootTitle and T(lootTitle) or demandBoss and demandBoss.name
             or demandRaid and demandRaid.name or T("All raids")
         title:SetText(caption)
@@ -1421,7 +1453,8 @@ local function buildLoot(page)
         menu:update(items,changed,(changed or previous~=focus) and index or nil)
         candidates:update(rows,focus~=previous or changed or all~=previousScope)
         if not focus then
-            empty:SetText(T(pending and "Loading item names..." or "No items match this search."))
+            empty:SetText(T(pending and "Loading item names..."
+                or mine and found>0 and "Nothing on your wishlist here." or "No items match this search."))
         elseif #rows==0 then
             empty:SetText(T(all and "No cached player has selected this item." or "No one in your raid or party has this item on their wishlist."))
         else
@@ -1897,7 +1930,7 @@ function F.showLoot(title,ids,id,sourceRaid,sourceBoss)
         local head=F.partner(F.me.wishlist,wanted) or F.head()
         if head then ids,id={head},head end
     end
-    lootTitle,drops,focus=title,ids,id or ids[1]
+    lootTitle,drops,focus,asked=title,ids,id or ids[1],id
     demandRaid,demandBoss,demandText=sourceRaid,sourceBoss,""
     selectTab(3)
 end
