@@ -559,7 +559,21 @@ local function participants(e)
         list:box(0,y,list.w,29,"inset")
         list:label(8,y,163,29,H.name(p),white,11,true)
         list:label(176,y,45,29,a[2],muted,10)
-        list:label(225,y,list.w-235,29,T(a[3]),muted,10,false,"RIGHT")
+        if type(a[3])=="table" then
+            local bosses,n=e.loot.bosses,0
+            for _ in pairs(a[3]) do n=n+1 end
+            list:label(225,y,list.w-235,29,F.ui.color(n.." / "..#bosses,n<#bosses and gold or green),white,11,true,"RIGHT")
+            local hover=list:playerHover(0,y,list.w,29,p.name)
+            hover.enter=function()
+                GameTooltip:SetOwner(hover,"ANCHOR_RIGHT")
+                GameTooltip:SetText(p.name,1,1,1)
+                for k,boss in ipairs(bosses) do
+                    local was=a[3][k]
+                    GameTooltip:AddLine(boss.name,was and .3 or .5,was and .85 or .5,was and .5 or .5)
+                end
+                GameTooltip:Show()
+            end
+        else list:label(225,y,list.w-235,29,T(a[3]),muted,10,false,"RIGHT") end
     end
     list:finish(#rows*33,0)
 end
@@ -571,7 +585,7 @@ local function eventHistory(e)
 end
 local function count(e)
     local n=0
-    for _,a in ipairs(e.sign) do if a.status=="Confirmed" then n=n+1 end end
+    for _,a in ipairs(e.sign) do if a.status=="Confirmed" or a.status=="Showed up" then n=n+1 end end
     return F.ui.color(n,green).." / "..e.size
 end
 local reveal=false
@@ -941,6 +955,13 @@ local function eventCard(list,index,y)
             list:button(11,top,w-22,24,T("Confirm loot record"),function() G.confirmLoot(e.id) end,"good")
             top=top+31
         end
+        if run and G.edit() then
+            local names,open=G.absent.list(e.id)
+            if #names>0 then
+                list:button(11,top,w-22,24,T("Did not come").."  ("..#names..")",function() G.absent.show(e.id) end,open>0 and "soft" or "plain")
+                top=top+31
+            end
+        end
         if G.manages(G.db.EVENTS[e.id]) then
             if not e.auto then list:button(11,top,(w-30)/2,24,T("Edit event"),function() eventModal(e) end) end
             list:button(e.auto and 11 or 19+(w-30)/2,top,e.auto and w-22 or (w-30)/2,24,T("Delete"),function()
@@ -960,7 +981,7 @@ local function eventCard(list,index,y)
                 a.name,pick)
             if narrow then list:role(18,top+23,a.role)
             else list:role(math.min(w-137,30+name:GetStringWidth()),top+4,a.role) end
-            local tint=a.status=="Confirmed" and green or a.status=="Declined" and "fb7185" or gold
+            local tint=(a.status=="Confirmed" or a.status=="Showed up") and green or (a.status=="Declined" or a.status=="No-show") and "fb7185" or gold
             list:label(narrow and 60 or w-100,narrow and top+21 or top,narrow and w-78 or 82,25,T(guests and "Outside roster" or a.status=="Confirmed" and "Accepted" or a.status),guests and gold or tint,10,false,"RIGHT")
             top=top+(narrow and 50 or 29)
         end

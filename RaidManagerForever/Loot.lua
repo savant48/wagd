@@ -120,7 +120,7 @@ end
 local function comeBack(run)
     local last=run.bosses[#run.bosses]
     if run.left and now()-run.left>PAUSE or last and now()-last.at>NIGHT then closeAll(run) end
-    run.left=nil
+    run.left,run.loggedOut=nil,nil
 end
 local function hasOpen(b)
     for _,d in ipairs(b.drops) do if not d.winner then return true end end
@@ -643,6 +643,13 @@ local function award(d,name,from)
     if L.pending and L.pending.drop==d then L.pending=nil end
     F.refresh()
 end
+-- The table moves on to the next item nobody has yet.
+function L.next(b,d)
+    for i=1,#b.drops-1 do
+        local other=b.drops[(d.index+i-1)%#b.drops+1]
+        if not other.winner then return L.select(L.view,b,other) end
+    end
+end
 function L.give(b,d,name)
     local index=L.candidate(b,d,name)
     if not index then return end
@@ -650,6 +657,7 @@ function L.give(b,d,name)
         F.preview.awards[d.id]=name
         award(d,name)
         F.recordLoot(F.preview,name,d.id)
+        L.next(b,d)
         return
     end
     local pending={drop=d,name=name}
@@ -721,6 +729,7 @@ function L.received(name,id,link,source)
         d.rows[name]=snapshot(F,name,member.class,id)
     end
     award(d,name)
+    if L.boss==b and L.drop==d and L.leader(b) then L.next(b,d) end
     heard[d]={[source]=true}
     sendAward(b,d)
     F.guild.finish(b,run)
@@ -1112,7 +1121,7 @@ L.events={
             if F.locked() then listen() else L.catchUp(4) end
         end
     end,
-    PLAYER_LOGOUT=function() if L.run then L.run.left=now() end end,
+    PLAYER_LOGOUT=function() if L.run then L.run.left,L.run.loggedOut=now(),true end end,
     GROUP_ROSTER_UPDATE=function()
         if not F.raiding() then detach() elseif not L.run then L.resolve(false) end
     end,

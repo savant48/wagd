@@ -29,6 +29,7 @@ Teams.lua
 Chat.lua
 Collection.lua
 Guild.lua
+Absent.lua
 Home.lua
 Recipes.lua
 Trades.lua

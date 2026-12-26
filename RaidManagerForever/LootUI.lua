@@ -240,8 +240,10 @@ local function buildTableBody(win,state)
         end)
     end,function(row,r)
         local won=state.drop.winner==r.name
-        row.player:SetText(r.name)
-        u.tint(row.player,F.hub.classHex(r.name,r.class))
+        local member=state==L and not F.preview and L.live(state.boss) and F.roster[r.name]
+        local away=member and member.unit and not UnitIsConnected(member.unit)
+        row.player:SetText(away and r.name.."   "..T("Offline") or r.name)
+        u.tint(row.player,away and "687792" or F.hub.classHex(r.name,r.class))
         row.class:SetText(color(r.class or "?",muted))
         row.answer:SetText(r.answer and color(r.auto and T("Auto Pass") or T(L.labels[r.answer]),colors[r.answer]) or color(state.drop.started and T("Waiting") or "-",muted))
         row.wish:SetText(r.p and "P"..r.p or "-")

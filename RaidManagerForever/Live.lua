@@ -66,23 +66,27 @@ function G.view()
                 e.lockID=e.loot.lockID
                 e.lock="Raid ID #"..e.lockID
                 local present,rows={},{}
-                for _,boss in ipairs(e.loot.bosses) do
+                for index,boss in ipairs(e.loot.bosses) do
                     for n in pairs(boss.players or {}) do
                         present[n]=present[n] or {}
                         came[n]=true
-                        table.insert(present[n],boss.name)
+                        present[n][index]=true
                     end
                 end
                 for _,n in ipairs(sorted(present)) do
                     local p=person(n)
-                    rows[#rows+1]={p,s.people[p].main,table.concat(present[n],", ")}
+                    rows[#rows+1]={p,s.people[p].main,present[n]}
                 end
                 if #rows>0 then e.present=rows end
             end
+            local marks=(db.EVENTS["n:"..id] or {}).marks or {}
             local function add(n,r,out)
                 local a=db.EVENTS["r:"..id..":"..n]
                 local p=s.people[person(n)]
-                local status=a and a.status or ((n==v.owner or v.auto) and "Confirmed" or "Pending")
+                local status=a and a.status or (n==v.owner and not v.auto and "Confirmed" or "Pending")
+                -- No answer, but on a boss of the raid; accepted, but on none of them.
+                if status=="Pending" and came[n] then status="Showed up"
+                elseif status=="Confirmed" and loot and not came[n] then status=marks[n] or status end
                 e.sign[#e.sign+1]={name=n,classID=p.classID,player=s.index[n],role=r or a and a.role or p.main,
                     status=status,origin=out and "OUTSIDE" or "CORE"}
             end
@@ -361,7 +365,7 @@ local function outings(run)
     for _,boss in ipairs(run.bosses) do
         local part=list[#list]
         if not part or boss.at-part.bosses[#part.bosses].at>=OUTING then
-            part={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
+            part={started=run.started,raid=run.raid,lockID=run.lockID,leader=run.leader,bosses={}}
             list[#list+1]=part
         end
         part.bosses[#part.bosses+1]=boss
@@ -565,7 +569,7 @@ function G.finish(b,run)
     G.recordRun(run)
 end
 local function logOf(run)
-    local out={started=run.started,raid=F.Loot.raidName(run.raid,run.map),lockID=run.lockID,bosses={}}
+    local out={started=run.started,raid=F.Loot.raidName(run.raid,run.map),lockID=run.lockID,leader=run.leader,bosses={}}
     for _,boss in ipairs(run.bosses) do
         if boss.distributed and boss.guildKey==G.key then
             local b=G.copy(boss)
@@ -623,7 +627,7 @@ end
 -- Every boss is down, the group is gone, or the player has been outside for 20 minutes.
 -- A logout counts as leaving, so a raid cut short by it ends at the next login.
 local OUTSIDE=1200
-local function over(run)
+local function over(run,cleared)
     local raid
     for _,r in ipairs(F.raids) do if r.name==F.Loot.raidName(run.raid,run.map) then raid=r end end
     if raid and #run.bosses>0 then
@@ -631,8 +635,10 @@ local function over(run)
         for _,b in ipairs(raid.bosses) do if not b.group then total=total+1 end end
         if bossesDown(run)>=total then return true end
     end
+    if cleared then return false end
     return run~=F.Loot.run and run.left and (not F.raiding() or GetServerTime()-run.left>=OUTSIDE) and true or false
 end
+G.raidOver=over
 -- The place of this player among those who could send the same log: the first ones do it at once.
 local function turn(run,able)
     local place,last=0,run.bosses[#run.bosses]
@@ -715,7 +721,7 @@ function G.correctLoot(id,boss,drop,name)
         end
     end
 end
-function G.settleRaids()
+local function settleRaids()
     if not G.key or not G.db or F.preview or not F.Loot.history then return end
     -- After login the guild's events come first: the raid may already be recorded.
     if not G.synced and GetTime()<(G.loginAt or 0)+180 then return end
@@ -738,4 +744,8 @@ function G.settleRaids()
             end
         end
     end
+end
+function G.settleRaids()
+    settleRaids()
+    if G.key and G.db and not F.preview and (G.synced or GetTime()>=(G.loginAt or 0)+180) then G.absent.check() end
 end

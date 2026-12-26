@@ -1786,7 +1786,8 @@ local function build(pause)
         -- OnHide also fires when the whole interface is hidden.
         if backToLoot and not win:IsShown() then
             backToLoot=nil
-            F.Loot.open()
+            -- Escape hides every open window in one pass: the table comes back after it.
+            C_Timer.After(0,function() if not win:IsShown() then F.Loot.open() end end)
         end
     end)
 end

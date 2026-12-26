@@ -50,6 +50,7 @@ function G.refresh()
     C_Timer.After(.08,function()
         G.redrawing=nil
         if G.db and F.usury then F.usury.notify() end
+        if G.absent then G.absent.refresh() end
         if G.active() and H.win and H.win:IsShown() then
             -- The guild arrives after login and can change; the header is sized to it.
             if H.titleShown~=H.title() then H.draw() end
@@ -237,6 +238,14 @@ local function allowed(d,k,v,n,old,relayed)
             and type(v.rl)=="string" and type(v.ts)=="number" and type(v.expiresAt)=="number"
             and (not v.active or v.rl==n) and G.canWrite(ev.owner,G.eventTeam(ev),n)
     end
+    -- Agreed or No-show for those who accepted and did not come.
+    if v.marks then
+        if type(v.marks)~="table" or not v.event or k~="n:"..v.event or type(v.ts)~="number" or not kept and not G.edit(nil,n) then return false end
+        for name,mark in pairs(v.marks) do
+            if type(name)~="string" or mark~="Agreed" and mark~="No-show" then return false end
+        end
+        return true
+    end
     if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
     if v.run then
         -- "p:": what a player without rights saw. It counts once two players agree (G.eventLoot).
@@ -251,7 +260,7 @@ local function allowed(d,k,v,n,old,relayed)
         end
         return true
     end
-    if k:match("^[rlp]:") then return false end
+    if k:match("^[rlpn]:") then return false end
     if not v.deleted then
         if not (v.size==10 or v.size==20 or v.size==40) or type(v.invites)~="table" then return false end
         for name,role in pairs(v.invites) do

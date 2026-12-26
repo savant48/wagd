@@ -220,6 +220,7 @@ C_ChatInfo={RegisterAddonMessagePrefix=noop,InChatMessagingLockdown=function() r
     end}
 C_Item={GetItemInfoInstant=function(id) return id,nil,nil,"" end,
     GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end}
+UnitIsConnected=UnitIsConnected or function() return true end
 local F={}
 local addon="RaidManagerForever"
 RaidManagerForeverDB={language="en"}
@@ -809,6 +810,7 @@ local function testDemand()
     settings.scripts.OnClick(settings,"LeftButton")
     assert(main:IsShown() and not loot:IsShown())
     F.toggle()
+    advance(.25) -- a frame later: Escape would hide it with the main window
     assert(loot:IsShown() and not main:IsShown())
     loot:Hide()
     F.toggle()
