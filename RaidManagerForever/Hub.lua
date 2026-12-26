@@ -29,6 +29,41 @@ function H.measure(value,size,bold)
 end
 local Surface={}
 Surface.__index=Surface
+-- A heavy page is drawn in portions, a few milliseconds per frame, so that the
+-- window shell shows at once. The unfinished page is one coroutine: it gives the
+-- frame back between two widgets, and dropping it cancels the rest.
+local BUDGET,RESTARTS=8,3
+local job
+local function breathe()
+    if job and not job.atomic and coroutine.running()==job.co
+        and debugprofilestop()-job.started>=job.budget then coroutine.yield() end
+end
+local function run(j,budget)
+    j.started,j.budget=debugprofilestop(),budget
+    local ok,err=coroutine.resume(j.co)
+    if job~=j then return end
+    if not ok then
+        job=nil
+        geterrorhandler()(err)
+    elseif coroutine.status(j.co)=="dead" then
+        job,H.drawn=nil,j.section
+    elseif not j.queued then
+        j.queued=true
+        C_Timer.After(0,function()
+            j.queued=nil
+            if job~=j then return end
+            if H.win:IsShown() then run(j,BUDGET) else H.cancel() end
+        end)
+    end
+end
+function H.cancel() job,H.drawn=nil,nil end
+-- Finishes the page now: whatever the player touches on it expects all of it.
+function H.flush()
+    if job and coroutine.running()~=job.co then run(job,math.huge) end
+end
+local function touched(surface)
+    if surface and surface.lazy then H.flush() end
+end
 -- The unit of a guild member, when the game can see them right now.
 local around={"target","mouseover"}
 for i=1,4 do around[#around+1]="party"..i end
@@ -100,11 +135,22 @@ function Surface:begin()
         self.used[k]=0
     end
 end
-local function action(b) if b.action then b.action() end end
+local function action(b)
+    touched(b.surface)
+    if b.action then b.action() end
+end
 local function enter(b) if b.enter then b.enter() end end
-local function input(box) if box.change then box.change(box:GetText()) end end
+-- The client may report a text the addon wrote itself; only a new one counts.
+local function input(box)
+    local value=box:GetText()
+    if not box.change or value==box.last then return end
+    box.last=value
+    touched(box.surface)
+    box.change(value)
+end
 local function blur(box) box:ClearFocus() end
 function Surface:get(kind,x,y,w,h)
+    breathe()
     local pool=self.pool[kind] or {}
     self.pool[kind]=pool
     local n=(self.used[kind] or 0)+1
@@ -138,6 +184,7 @@ function Surface:get(kind,x,y,w,h)
             obj:SetScript("OnEnter",enter)
             obj:SetFrameLevel(self.frame:GetFrameLevel()+(kind=="top" and 4 or 2))
         end
+        obj.surface=self
         pool[n]=obj
     end
     obj:ClearAllPoints()
@@ -157,6 +204,7 @@ function Surface:playerHover(x,y,w,h,name,click)
     if b.refreshMark then b.refreshMark:Hide() end
     b.label:SetText("")
     b:SetScript("OnClick",function(_,key)
+        touched(self)
         if key=="RightButton" then GameTooltip:Hide() H.playerMenu(b,name)
         elseif click then click() end
     end)
@@ -257,6 +305,7 @@ function Surface:field(x,y,w,h,placeholder,value,change,tall)
     e:SetNumeric(false)
     e:SetMaxLetters(120)
     if e:GetText()~=(value or "") then e:SetText(value or "") end
+    e.last=e:GetText()
     local hint=self:label(x+10,y,w-20,h,placeholder,muted,11)
     hint:SetShown(e:GetText()=="")
     e.change=function(v)
@@ -347,6 +396,7 @@ function Surface:scroll(key,x,y,w,h)
         viewport:SetFrameLevel(self.frame:GetFrameLevel()+6)
         viewport:EnableMouseWheel(true)
         list=H.surface(viewport,0,0,1,1,1)
+        list.lazy=self.lazy
         list.frame:ClearAllPoints()
         viewport:SetScrollChild(list.frame)
         list.viewport=viewport
@@ -354,11 +404,14 @@ function Surface:scroll(key,x,y,w,h)
         list.rail:SetFrameLevel(self.frame:GetFrameLevel()+8)
         list.thumb=U.panel(list.rail,0,0,7,1)
         F.ThemeManager.skinScroll(list.rail,list.thumb)
-        local function wheel(_,delta) list:scrollTo(list.offset-delta*52) end
+        local function wheel(_,delta)
+            touched(list)
+            list:scrollTo(list.offset-delta*52)
+        end
         viewport:SetScript("OnMouseWheel",wheel)
         list.rail:EnableMouseWheel(true)
         list.rail:SetScript("OnMouseWheel",wheel)
-        track(list.thumb,function() return list.offset end,function(start,_,dy)
+        track(list.thumb,function() touched(list) return list.offset end,function(start,_,dy)
             list:scrollTo(start+dy*list.limit/math.max(1,list.h-list.thumbH))
         end)
         self.scrolls[key]=list
@@ -378,8 +431,12 @@ function Surface:rows(items,step,draw)
         local last=math.min(#items,math.ceil((self.offset+self.h)/step))
         if first==start and last==stop then return end
         start,stop=first,last
+        -- A repaint from a scroll must not meet a half painted list: never yield here.
+        local held=job
+        if held then held.atomic=true end
         self:begin()
         for i=first,last do draw(items[i],(i-1)*step) end
+        if held then held.atomic=nil end
     end
     self:finish(#items*step)
 end
@@ -392,7 +449,7 @@ function Surface:card(x,y,w,h,on,fn)
     b.highlight:Show()
     b:EnableMouse(true)
     b:SetScript("OnMouseUp",function(self,key)
-        if key=="LeftButton" and self:IsMouseOver() then fn() end
+        if key=="LeftButton" and self:IsMouseOver() then touched(self.surface) fn() end
     end)
     return b
 end
@@ -404,6 +461,7 @@ function Surface:search(x,y,w,placeholder,value,change)
     mark:SetVertexColor(U.rgb(muted))
     local e=self:get("field",x+30,y,w-58,M.inputH)
     if e:GetText()~=value then e:SetText(value) end
+    e.last=e:GetText()
     local hint=self:label(x+30,y,w-36,M.inputH,placeholder,muted,12)
     hint:SetShown(value=="")
     e.change=function(v) hint:SetShown(v=="") change(v) end
@@ -411,19 +469,42 @@ function Surface:search(x,y,w,placeholder,value,change)
     return e
 end
 
-function H.filter()
-    H.body.filtering=true
-    H.redraw()
-    H.body.filtering=nil
-    -- begin() spared the edit boxes to keep focus; drop the ones not drawn again.
-    local fields=H.body.pool.field or {}
-    for i=(H.body.used.field or 0)+1,#fields do fields[i]:Hide() end
-end
-function H.redraw()
+local function paint(section,filtering)
     local body=H.body
+    -- A filter keeps the edit boxes, and with them the focus.
+    body.filtering=filtering
     body:begin()
-    if H.section~=1 then H.builders[H.section](body) end
+    body.filtering=nil
+    if section==1 then return end
+    H.builders[section](body)
+    if not filtering then return end
+    -- begin() spared the edit boxes; drop the ones not drawn again.
+    local fields=body.pool.field or {}
+    for i=(body.used.field or 0)+1,#fields do fields[i]:Hide() end
 end
+-- A page not yet on screen appears in portions. Redrawing a finished one stays
+-- within the frame, so nothing blinks.
+function H.redraw(filtering)
+    if job and coroutine.running()==job.co then return end
+    local old,section=job,H.section
+    job=nil
+    local restarts=0
+    if old and old.section==section then
+        restarts,filtering=old.restarts+1,filtering or old.filtering
+    end
+    -- Updates that keep coming would otherwise never let the page finish.
+    if section==1 or not debugprofilestop or not H.win:IsShown()
+        or H.drawn==section and not old or restarts>=RESTARTS then
+        paint(section,filtering)
+        H.drawn=section
+        return
+    end
+    H.drawn=nil
+    job={section=section,filtering=filtering,restarts=restarts,
+        co=coroutine.create(function() paint(section,filtering) end)}
+    run(job,BUDGET)
+end
+function H.filter() H.redraw(true) end
 -- A dialog that changed something temporary undoes it here.
 local function dialogClosed()
     local undo=H.onClose
@@ -890,6 +971,26 @@ local function settingsPage(s,view)
     commandList(s,commands,top,w)
     return top+commandsHeight
 end
+-- A scrolled page that takes the bar's width only when it needs one. It remembers
+-- the answer, since a pass thrown away would show up and vanish on a sliced page.
+local overflows={}
+function H.fitted(s,key,top,view,draw,guess)
+    local over=overflows[key]
+    if over==nil then over=guess or false end
+    local function pass()
+        local page=s:scroll(key,0,top,over and s.w or s.w+12,view)
+        return page,draw(page)
+    end
+    local page,height=pass()
+    if (height>view)~=over then
+        over=not over
+        page,height=pass()
+        -- Fits only beside the bar: keep the bar.
+        if not over and height>view then over=true page,height=pass() end
+    end
+    overflows[key]=over
+    return page,height
+end
 local managing,toTop=false,false
 H.onOpen[7]=function() managing,toTop=false,true end
 H.builders[7]=function(s)
@@ -912,12 +1013,7 @@ H.builders[7]=function(s)
     s:box(0,38,s.w,1,"divider")
     -- The title stays put, the rest scrolls. The bar takes width only when needed.
     local view=s.h-44
-    local page=s:scroll("settings",0,44,s.w+12,view)
-    local height=settingsPage(page,view)
-    if height>view then
-        page=s:scroll("settings",0,44,s.w,view)
-        height=settingsPage(page,view)
-    end
+    local page,height=H.fitted(s,"settings",44,view,function(p) return settingsPage(p,view) end,true)
     page:finish(height,toTop and 0 or nil)
     toTop=false
 end
@@ -1298,6 +1394,7 @@ function H.draw()
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()
+    if H.section==1 and F.raidsShown then F.raidsShown() end
     drawChat()
 end
 function H.build(win)
@@ -1311,6 +1408,7 @@ function H.build(win)
     H.raids=U.panel(win,0,0,1,1)
     H.raids:SetFrameLevel(win:GetFrameLevel()+6)
     H.body=H.surface(win,0,0,1,1,6)
+    H.body.lazy=true
     H.dock=H.surface(win,0,0,1,1,6)
     H.overlay=H.surface(win,0,0,H.w,H.h,60)
     H.dialog=H.surface(H.overlay.frame,0,0,1,1,10)

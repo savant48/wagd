@@ -450,11 +450,6 @@ H.builders[home.section]=function(s)
         return
     end
     local view=s.h
-    local list=s:scroll("home",0,0,s.w+12,view)
-    local height=page(list)
-    if height>view then
-        list=s:scroll("home",0,0,s.w,view)
-        height=page(list)
-    end
+    local list,height=H.fitted(s,"home",0,view,page)
     list:finish(height)
 end

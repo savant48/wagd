@@ -2037,6 +2037,21 @@ local function testCorners()
     T.skin(plain,"card")
     assert(plain.round==0 and plain.bg.mid.shown and not plain.bg.cap.shown)
     T.square=false
+    -- Skinning again with nothing changed touches no texture; a new size does.
+    local same=sized(150,50)
+    T.skin(same,"card")
+    local calls=0
+    for _,t in ipairs(same.textures) do
+        for _,name in ipairs({"SetPoint","SetTexture","SetColorTexture"}) do
+            local real=t[name]
+            t[name]=function(...) calls=calls+1 return real(...) end
+        end
+    end
+    T.skin(same,"card")
+    assert(calls==0,"repeated skin must be free, made "..calls)
+    T.skin(same,"inset") assert(calls>0)
+    calls=0 same.width,same.height=800,400 T.fit(same)
+    assert(calls>0 and rounded(same,same.edges)=="Rim6 Rim6 Rim6 Rim6")
     -- Boxes share a frame level: each nesting depth gets its own sublevel.
     local inner=sized(100,30)
     T.skin(inner,"card")
@@ -2051,9 +2066,176 @@ local function testCorners()
     surface:begin()
     assert(surface:box(20,16,40,17,"role_RDD").rect.depth==0)
     surface.frame:Hide()
+    -- Reopening another tab draws it alone; the raid pages catch up when shown.
+    if F.mainVisible() then F.toggle() end
+    F.toggle() F.hub.go(2) F.toggle()
+    local draws,draw=0,F.hub.draw
+    F.hub.draw=function(...) draws=draws+1 return draw(...) end
+    F.toggle()
+    assert(draws==1 and F.mainVisible() and F.hub.section==2,"reopen draws "..draws)
+    local shown,catch=0,F.raidsShown
+    F.raidsShown=function() shown=shown+1 catch() end
+    F.hub.go(1)
+    assert(shown==1)
+    -- On another section the raid pages are neither anchored again nor refreshed.
+    local H,touched=F.hub,0
+    H.go(2)
+    local inRaids={}
+    for _,w in ipairs(frames) do
+        local up=w.parent
+        while up and up~=H.raids do up=up.parent end
+        if up then inRaids[#inRaids+1]=w end
+    end
+    assert(#inRaids>0)
+    for _,w in ipairs(inRaids) do
+        w.ClearAllPoints=function() touched=touched+1 end
+        w.SetText=function() touched=touched+1 end
+    end
+    H.draw() F.refresh() advance(1)
+    assert(touched==0,"hidden raid pages touched "..touched)
+    H.go(1)
+    assert(touched>0,"raid pages must catch up")
+    for _,w in ipairs(inRaids) do w.ClearAllPoints,w.SetText=nil,nil end
+    F.hub.draw,F.raidsShown=draw,catch
+    F.toggle()
     print("corners: radii, header and sidebar sets, resize, dividers and missing media OK")
 end
 testCorners()
+
+local function testSlicing()
+    local H=F.hub
+    if F.mainVisible() then F.toggle() end
+    F.toggle() advance(1)
+    -- Everything a page shows: its widgets in order, scrolled lists included.
+    local function snapshot(s,out)
+        out=out or {}
+        for _,kind in ipairs({"box","button","item","top","label","field","check","image","rule","name"}) do
+            for i=1,s.used[kind] or 0 do
+                local w=s.pool[kind][i]
+                out[#out+1]=table.concat({kind,tostring(w.shown),tostring(w.label and w.label.value or w.value),
+                    tostring(w.x),tostring(w.y),tostring(w.width),tostring(w.height)}," ")
+            end
+        end
+        local keys={}
+        for key,list in pairs(s.scrolls or {}) do if list.viewport.shown then keys[#keys+1]=key end end
+        table.sort(keys)
+        for _,key in ipairs(keys) do out[#out+1]="scroll "..key snapshot(s.scrolls[key],out) end
+        return out
+    end
+    local function page() return table.concat(snapshot(H.body),"\n") end
+    local sections,whole={2,3,4,5,6,7,8,9},{}
+    for _,i in ipairs(sections) do H.go(i) H.go(i) whole[i]=page() end
+
+    -- Every look at the clock costs a millisecond: a few widgets fit in one frame.
+    local clock=0
+    debugprofilestop=function() clock=clock+1 return clock end
+    local function finish()
+        local frames=0
+        while H.drawn~=H.section do
+            advance(.25)
+            frames=frames+1
+            assert(frames<2000,"section "..H.section.." never finished")
+        end
+        return frames
+    end
+    for _,i in ipairs(sections) do
+        H.go(1)
+        H.go(i)
+        local heavy=#whole[i]>2000
+        -- The shell is there at once, the page follows.
+        assert(H.body.frame.shown and H.shell.used.button>5)
+        if heavy then assert(H.drawn~=i and #page()<#whole[i],"section "..i.." drew in one frame") end
+        local frames=finish()
+        assert(not heavy or frames>0)
+        assert(page()==whole[i],"section "..i.." differs when drawn in portions")
+        -- A finished page redraws within the frame, so it never blinks.
+        H.redraw() assert(H.drawn==i and page()==whole[i],"redraw of "..i)
+        H.filter() assert(H.drawn==i and page()==whole[i],"filter of "..i)
+        H.draw() assert(H.drawn==i,"draw of "..i)
+    end
+
+    -- A newer tab drops the unfinished one: its portions never come.
+    H.go(1) H.go(2) advance(.25)
+    assert(H.drawn~=2)
+    local drawn2,build=0,H.builders[2]
+    H.go(5)
+    H.builders[2]=function(s) drawn2=drawn2+1 return build(s) end
+    finish()
+    advance(2)
+    assert(drawn2==0 and page()==whole[5],"stale portions of the old tab")
+    H.builders[2]=build
+
+    -- The raid pages are another tab too.
+    H.go(1) H.go(3) assert(H.drawn~=3)
+    H.go(1)
+    local empty=page()
+    advance(2)
+    assert(page()==empty and H.drawn==1)
+
+    -- Closing the window stops the drawing; opening it starts the page anew.
+    H.go(5)
+    assert(H.drawn~=5)
+    H.win:Hide()
+    local left=page()
+    advance(2)
+    assert(page()==left and H.drawn==nil,"drawing went on behind a closed window")
+    F.toggle()
+    assert(H.section==5 and H.drawn~=5)
+    finish()
+    assert(page()==whole[5])
+
+    -- Updates while the page is appearing start it again, a few times at most.
+    H.go(1) H.go(2)
+    local starts=0
+    H.builders[2]=function(s) starts=starts+1 return build(s) end
+    H.redraw() assert(H.drawn~=2)
+    H.redraw() assert(H.drawn~=2)
+    H.redraw() assert(H.drawn==2 and starts==3 and page()==whole[2],"restarts "..starts)
+    advance(2)
+    assert(starts==3 and page()==whole[2])
+    H.builders[2]=build
+
+    -- Touching a half drawn page completes it first: clicks and the wheel.
+    H.go(1) H.go(2) assert(H.drawn~=2)
+    local card=H.body.pool.box[1]
+    card.IsMouseOver=function() return false end
+    card.scripts.OnMouseUp(card,"LeftButton")
+    assert(H.drawn~=2)
+    while (H.body.used.button or 0)<1 do advance(.25) end
+    assert(H.drawn~=2,"the page finished before the click")
+    local first=H.body.pool.button[1]
+    local kept,clicked=first and first.action,false
+    assert(first,"a button must be there after the first portion")
+    first.action=function() clicked=H.drawn==2 and page()==whole[2] end
+    first.scripts.OnClick(first)
+    assert(clicked,"a click must meet the whole page")
+    first.action=kept
+    H.go(1) H.go(2) assert(H.drawn~=2)
+    local field
+    while not field do
+        advance(.25)
+        field=H.body.used.field and H.body.used.field>0 and H.body.pool.field[1]
+        assert(H.drawn~=2 or field)
+    end
+    -- A text the addon wrote itself is not typing.
+    if H.drawn~=2 then field.scripts.OnTextChanged(field) assert(H.drawn~=2) end
+
+    -- An error stops the page and reaches the game's error handler.
+    local seen,handler={},geterrorhandler()
+    seterrorhandler(function(e) seen[#seen+1]=e end)
+    H.go(1)
+    H.builders[2]=function() error("broken page") end
+    H.go(2) advance(1)
+    assert(#seen==1 and seen[1]:find("broken page"),"errors "..#seen)
+    H.builders[2]=build
+    seterrorhandler(handler)
+
+    debugprofilestop=nil
+    H.go(9)
+    F.toggle()
+    print("sliced pages: portions, identical result, cancellation, restarts, touch and errors OK")
+end
+testSlicing()
 local function testCommandList()
     local H,L=F.hub,F.Loot
     local saved={w=H.w,h=H.h,chat=H.chat,language=F.language,can=L.canConfigure,dev=F.hasDevModule}

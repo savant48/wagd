@@ -1233,6 +1233,17 @@ local function testChat()
     local new=message(6,0,"fresh news","Vaelen Sunstrider")
     event("CLUB_MESSAGE_ADDED","7","f",{epoch=new.messageId.epoch,position=6,full=new})
     assert(#own==2 and shown("fresh news"))
+    -- A new message adds one line; the lines already there are not written again.
+    local rewritten,old=0,{}
+    for _,line in pairs(H.dock.scrolls.messages.chat.by) do
+        local label,set=line.label,line.label.SetText
+        old[#old+1]=label
+        label.SetText=function(...) rewritten=rewritten+1 return set(...) end
+    end
+    local next=message(5,0,"one more line","Vaelen Sunstrider")
+    event("CLUB_MESSAGE_ADDED","7","f",{epoch=next.messageId.epoch,position=5,full=next})
+    assert(#old==2 and rewritten==0 and shown("one more line"),"rewrote "..rewritten)
+    for _,label in ipairs(old) do label.SetText=nil end
     H.input:SetText("hi all")
     C.send()
     assert(#clubSent==1 and clubSent[1][1]=="7" and clubSent[1][2]=="f" and #guildSent==1 and H.input:GetText()=="")

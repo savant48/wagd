@@ -1,6 +1,6 @@
 local addon, F = ...
 local T = F.T
-local win, tabs, pages, status, dialog, render, selectTab, edit
+local win, tabs, pages, status, dialog, render, selectTab, reopen, stale, edit
 local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
@@ -1510,6 +1510,13 @@ render = function()
     if not win or not win:IsShown() then return end
     -- Response buttons on Settings exist only for the raid leader.
     if F.hub.section==7 and F.hub.configShown~=F.Loot.canConfigure() then F.hub.redraw() end
+    -- Another section covers the raid pages: they catch up when shown again.
+    if F.hub.section~=1 then
+        stale=true
+        if dialog:IsShown() then dialog.redraw() end
+        return
+    end
+    stale=nil
     pages[tab].render()
     local hint = tab == 2 and viewed ~= F.name and T("Viewing a shared wishlist. Shift-click: link in chat. Alt-click: demand.") or hints[tab]
     status:SetText(color(T(hint),muted))
@@ -1632,7 +1639,12 @@ local function build()
         label:ClearAllPoints()
         place(label,0,0,width,M.btnH)
     end
+    local sized
     function F.resizeRaids(w,h)
+        -- Every draw of the window comes here; anchors stay until a size changes.
+        local key=w..":"..h..":"..F.hub.w..":"..F.hub.h
+        if key==sized then return end
+        sized=key
         local ratio=w/984
         local delta=h-raidAreaHeight
         local pageHeight=raidPageHeight+delta
@@ -1662,6 +1674,8 @@ local function build()
     buildEditor()
     win:SetScript("OnHide",function()
         F.hub.close()
+        -- Also fires when the whole interface is hidden; the window stays open then.
+        if not win:IsShown() then F.hub.cancel() end
         dialog:Hide()
         GameTooltip:Hide()
         F.Loot.showSurface(true)
@@ -1688,6 +1702,21 @@ selectTab = function(index)
     if tab == 4 and not test then F.scanTier() end
     if F.lootVisible() then F.queueInspect() end
     render()
+end
+
+-- Back onto another section: drawing the raid pages first would only be thrown away.
+reopen = function(section)
+    F.Loot.showSurface(false)
+    dialog:Hide()
+    stale=true
+    win:Show()
+    F.hub.go(section)
+    if tab == 4 and not test then F.scanTier() end
+    if F.lootVisible() then F.queueInspect() end
+end
+-- The raid pages catch up when they come into view.
+function F.raidsShown()
+    if stale then stale=nil render() end
 end
 
 -- Only reserve the left margin when both windows were opened explicitly.
@@ -1754,6 +1783,8 @@ end
 function F.toggle()
     if F.mainVisible() then win:Hide() else
         local section=F.hub.section
+        -- The first window also sets the raid pages up, so it still draws both.
+        if win and section~=1 then reopen(section) return end
         selectTab(tab)
         if section~=1 then F.hub.go(section) end
     end

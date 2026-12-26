@@ -204,6 +204,10 @@ function Shape:paint()
     local h=(host:GetHeight() or 0)-2*self.inset
     local k=(r>0 and h>0) and r/h or 0
     local top,bottom,alpha=self.top,self.bottom,self.alpha
+    -- Every skin call ends here: repeating the same colours costs the client a frame hitch.
+    local key=top..bottom..":"..alpha..":"..k
+    if key==self.painted then return end
+    self.painted=key
     if self.ring then
         for _,t in ipairs(self.lines) do shade(t,top,top,alpha) end
         for _,t in ipairs(self.corner) do if t.round then shade(t,top,top,alpha,0,1,true) end end
@@ -235,6 +239,11 @@ function Shape:layout()
     local tl,tr,bl,br=rounded[1],rounded[2],rounded[3],rounded[4]
     local w,h=(f:GetWidth() or 0)-2*i,(f:GetHeight() or 0)-2*i
     local shown=self.shown
+    -- Anchors follow the frame by themselves: the pieces move only when one of these changes.
+    local key=(shown and "s" or "h")..r..(tl and 1 or 0)..(tr and 1 or 0)..(bl and 1 or 0)..(br and 1 or 0)
+        ..(w>2*r and "w" or "")..(h>2*r and "t" or "")
+    if key==self.laid then return self:paint() end
+    self.laid,self.painted=key,nil
     for n,c in ipairs(corners) do
         local t=self.corner[n]
         t.round=rounded[n]

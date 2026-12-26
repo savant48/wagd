@@ -236,7 +236,56 @@ local function stamp(t)
     if date("%Y%m%d",t)==date("%Y%m%d",now()) then return time end
     return date("%d.%m ",t)..time
 end
-function C.lines(s)
+-- A message keeps its line: a new one costs one label and one measuring, not a
+-- repaint of the whole history. "append" is off when the panel is drawn anew,
+-- as the font, the theme or the language may have changed.
+local function paint(l,list,mode,append)
+    local shown=l.chat or {by={},free={}}
+    l.chat=shown
+    local seen,y={},0
+    for _,row in ipairs(list) do
+        local a,source=row[1],row[2]
+        local class=a.class or source=="guild" and (G.members[a.n] or {}).class
+        local tag=mode=="both" and F.ui.color(T(source=="club" and "[C]" or "[G]").." ",source=="club" and clubTint or guildTint) or ""
+        local prefix=F.ui.color("["..stamp(a.t).."] ",H.muted)..tag..H.name({name=a.n,classID=class})..": "
+        local value=prefix..a.text
+        local line=shown.by[a]
+        if not line then
+            line=table.remove(shown.free) or {label=F.ui.text(l.frame,0,0,l.w,1,"")}
+            line.value,line.y=nil,nil
+            shown.by[a]=line
+        end
+        seen[a]=true
+        local label=line.label
+        if not append or line.value~=value or line.w~=l.w then
+            line.value,line.w,line.y=value,l.w,nil
+            F.ui.font(label,12)
+            F.ui.tint(label,source=="club" and clubTint or guildTint)
+            label:SetWidth(l.w)
+            label:SetWordWrap(true)
+            label:SetHeight(0)
+            label:SetText(value)
+            line.h=math.max(15,label:GetStringHeight()+3)
+            label:SetHeight(line.h)
+            label:Show()
+        end
+        if line.y~=y then
+            line.y=y
+            label:ClearAllPoints()
+            label:SetPoint("TOPLEFT",0,-math.floor(y+.5))
+        end
+        y=y+line.h
+    end
+    for a,line in pairs(shown.by) do
+        if not seen[a] then
+            line.label:Hide()
+            shown.by[a]=nil
+            shown.free[#shown.free+1]=line
+        end
+    end
+    l:finish(y,y)
+end
+function C.lines(s,append)
     local mode=C.mode()
     local top=49+(mode~="guild" and 30 or 0)
     local bottom=59+(mode=="both" and G.active() and 30 or 0)
@@ -246,27 +295,13 @@ function C.lines(s)
         if shut then bottom=bottom+noticeHeight end
     end
     local l=s:scroll("messages",9,top,s.w-14,s.h-top-bottom)
-    local y=0
-    local list=entries()
-    for _,row in ipairs(list) do
-        local a,source=row[1],row[2]
-        local class=a.class or source=="guild" and (G.members[a.n] or {}).class
-        local tag=mode=="both" and F.ui.color(T(source=="club" and "[C]" or "[G]").." ",source=="club" and clubTint or guildTint) or ""
-        local prefix=F.ui.color("["..stamp(a.t).."] ",H.muted)..tag..H.name({name=a.n,classID=class})..": "
-        local line=l:label(0,y,l.w,1,prefix..a.text,source=="club" and clubTint or guildTint,12)
-        line:SetWordWrap(true)
-        line:SetHeight(0)
-        local h=math.max(15,line:GetStringHeight()+3)
-        line:SetHeight(h)
-        y=y+h
-    end
-    l:finish(y,y)
+    paint(l,(entries()),mode,append)
 end
 local function redraw()
     if H.win and H.win:IsShown() and H.chat then H.draw() end
 end
 local function update()
-    if H.win and H.win:IsShown() and H.chat and H.chatLive and C.live() then C.lines(H.dock) end
+    if H.win and H.win:IsShown() and H.chat and H.chatLive and C.live() then C.lines(H.dock,true) end
 end
 
 local function choose(mode)
