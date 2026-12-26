@@ -7,7 +7,7 @@ local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
 local roles={"TANK","RDD","MDD","HEAL"}
 local roleColors={TANK="7dd3fc",RDD="e8a9ff",MDD="fcd34d",HEAL=green}
 local classes={MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
-    PRIEST="ffffff",SHAMAN="489afc",PALADIN="f58cba",WARLOCK="9898ff"}
+    PRIEST="ffffff",SHAMAN="3a78ff",PALADIN="f58cba",WARLOCK="9898ff"}
 H.gold,H.muted,H.white,H.green,H.roles=gold,muted,white,green,roles
 H.classColors=classes
 function H.name(p) return U.color(p.name,classes[p.classID] or white) end
@@ -173,6 +173,14 @@ function Surface:box(x,y,w,h,variant)
     b:EnableMouse(false)
     b:SetScript("OnMouseUp",nil)
     U.style(b,variant or "panel")
+    -- Boxes of one surface share a frame level: one drawn inside another goes above it.
+    local depth=0
+    for i=1,self.used.box-1 do
+        local r=self.pool.box[i].rect
+        if r and x>=r.x and y>=r.y and x+w<=r.x+r.w and y+h<=r.y+r.h then depth=math.max(depth,r.depth+1) end
+    end
+    b.rect={x=x,y=y,w=w,h=h,depth=depth}
+    F.ThemeManager.raise(b,depth)
     return b
 end
 -- A one pixel line drawn above text, used to strike settled debts through.

@@ -2000,6 +2000,7 @@ local function testCorners()
             t.ClearAllPoints=function(tex) tex.points={} end
             t.SetTexture=function(tex,file) tex.file=file end
             t.SetColorTexture=function(tex) tex.file=nil end
+            t.SetDrawLayer=function(tex,layer,sub) tex.layer,tex.sub=layer,sub end
             self.textures[#self.textures+1]=t
             return t
         end
@@ -2036,6 +2037,20 @@ local function testCorners()
     T.skin(plain,"card")
     assert(plain.round==0 and plain.bg.mid.shown and not plain.bg.cap.shown)
     T.square=false
+    -- Boxes share a frame level: each nesting depth gets its own sublevel.
+    local inner=sized(100,30)
+    T.skin(inner,"card")
+    T.raise(inner,2)
+    assert(inner.bg.mid.sub==4 and inner.bg.corner[1].sub==4 and inner.edges.lines[1].layer=="BORDER")
+    local surface=F.hub.surface(UIParent,0,0,400,300,1)
+    local outer=surface:box(0,0,200,100,"card")
+    local row=surface:box(10,10,180,29,"class_SHAMAN")
+    local badge=surface:box(20,16,40,17,"role_RDD")
+    local beside=surface:box(210,0,100,100,"card")
+    assert(outer.rect.depth==0 and row.rect.depth==1 and badge.rect.depth==2 and beside.rect.depth==0)
+    surface:begin()
+    assert(surface:box(20,16,40,17,"role_RDD").rect.depth==0)
+    surface.frame:Hide()
     print("corners: radii, header and sidebar sets, resize, dividers and missing media OK")
 end
 testCorners()

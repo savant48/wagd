@@ -120,7 +120,7 @@ for name,c in pairs({wishP1={"2b2310","8a6d24"},wishP2={"10222f","2f6480"},wishP
 end
 -- Roster columns are tinted by class: a dark fill under a brighter edge.
 for class,hex in pairs({MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
-    PRIEST="ffffff",SHAMAN="489afc",PALADIN="f58cba",WARLOCK="9898ff"}) do
+    PRIEST="ffffff",SHAMAN="3a78ff",PALADIN="f58cba",WARLOCK="9898ff"}) do
     local function shade(k)
         local r,g,b=tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
         return ("%02x%02x%02x"):format(13+k*r,17+k*g,26+k*b)
@@ -340,6 +340,25 @@ function M.mask(owner,icon)
     icon.roundMask=mask
 end
 
+-- Frames on one level share draw layers, and the client gives no order between
+-- their pieces: a card's fill could cover a row or a badge lying on it, whole or
+-- in part. Sublevels put each nesting depth above the one it lies on.
+function M.raise(f,depth)
+    local sub=math.min(depth,3)*2
+    f.sub=sub
+    local function move(shape,layer)
+        if not shape then return end
+        for _,list in ipairs({shape.corner,shape.lines or {shape.mid,shape.cap,shape.foot}}) do
+            for _,t in ipairs(list) do
+                if t.SetDrawLayer then t:SetDrawLayer(layer,sub) end
+            end
+        end
+    end
+    move(f.bg,"BACKGROUND")
+    move(f.edges,"BORDER")
+    if f.grain and f.grain.SetDrawLayer then f.grain:SetDrawLayer("BACKGROUND",sub+1) end
+end
+
 -- One-sided strip used for the window accent, the tab bar and the sub-tab line.
 local function strip(f,key,layer,size,vertical)
     if f[key] then return end
@@ -379,7 +398,7 @@ function M.skin(f,variant,mark)
     -- Decorations are created when a skin first needs them and hidden otherwise.
     local texture=v.tex and t[v.tex.."Tex"]
     if texture and not f.grain then
-        f.grain=f:CreateTexture(nil,"BACKGROUND",nil,1)
+        f.grain=f:CreateTexture(nil,"BACKGROUND",nil,(f.sub or 0)+1)
     end
     if f.grain then
         local ok=texture and f.grain:SetTexture(texture,"REPEAT","REPEAT")~=false
