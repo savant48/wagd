@@ -7,6 +7,9 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
+MODULES = ("RaidManagerForever_Shopping",)
+
+
 def build_archive(repo: Path) -> Path:
     addon = repo / "RaidManagerForever"
     toc = addon / "RaidManagerForever.toc"
@@ -72,6 +75,11 @@ def build_archive(repo: Path) -> Path:
             if relative.anchor or ".." in relative.parts or not source.resolve().is_relative_to(addon):
                 raise ValueError(f"File must be inside {addon.name}: {entry}")
             archive.write(source, f"{addon.name}/{relative.as_posix()}")
+        # Optional modules ship whole, each in a folder of its own.
+        for module in MODULES:
+            for source in sorted((repo / module).rglob("*")):
+                if source.is_file():
+                    archive.write(source, source.relative_to(repo).as_posix())
 
     with ZipFile(bundle) as archive:
         invalid = archive.testzip()

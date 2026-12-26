@@ -44,7 +44,7 @@ end
 
 local function location(text)
     for dev,file,line in text:gmatch('RaidManagerForever([_%w]*)[/\\]([^:"%]\n]+%.lua)["%]]*:(%d+)') do
-        if file~="ErrorLog.lua" then return (dev=="_Dev" and "Dev/" or "")..file..":"..line end
+        if file~="ErrorLog.lua" then return (dev=="_Dev" and "Dev/" or dev=="_Shopping" and "Shopping/" or "")..file..":"..line end
     end
 end
 
@@ -147,7 +147,8 @@ function F.captureError(err)
 end
 
 local function blocked(culprit,func)
-    if not readable(culprit) or culprit~="RaidManagerForever" and culprit~="RaidManagerForever_Dev" then return end
+    if not readable(culprit) or culprit~="RaidManagerForever" and culprit~="RaidManagerForever_Dev"
+        and culprit~="RaidManagerForever_Shopping" then return end
     if not allow() then return end
     save("BLOCKED","Protected action blocked: "..(readable(func) and tostring(func) or "?"),stackAt(2,10))
 end

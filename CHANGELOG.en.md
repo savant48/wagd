@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+- New Shopping module: a cart by each recipe, a shopping list with crafts and reagents in your bags, auction house search per reagent. Can be turned off in the addon list.
+- Professions → By profession: reagents of the chosen recipe above its crafters.
+- Raid loot reworked: a boss stays open until its items are given; the event is found by Raid ID or created; the recipient can be corrected.
+- Distribution only under Master Loot; a vote missed on a loading screen or chat lockdown comes back.
+- Attendance: whoever came without answering counts; the raid leader decides about those who confirmed and did not come.
+
 ## 1.3.2
 - Guild teams: a guild rank as a team with its own rosters and events.
 - Gear Check shows an approximate model of a player out of reach, in their gear.

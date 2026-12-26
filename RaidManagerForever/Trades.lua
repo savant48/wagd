@@ -302,13 +302,59 @@ local function byPlayer(s)
             book:box(0,y+29,book.w,1,"divider")
             for i,r in ipairs(row) do
                 local x=i==1 and 0 or half+1
-                local b=book:button(x,y,i==1 and half or book.w-x,30,R.paint(r.name,r.quality),nil,{"nav",white},nil,true,12)
+                local wide=i==1 and half or book.w-x
+                local room=F.shop and 28 or 0
+                local b=book:button(x,y,wide-room,30,R.paint(r.name,r.quality),nil,{"nav",white},nil,true,12)
                 b.label:SetWordWrap(true)
                 recipeButton(b,r.name,r.id)
+                if F.shop then F.shop.addButton(book,x+wide-27,y+3,24,r.id,r.name) end
             end
         end
     end)
     if drawMenu then drawMenu() end
+end
+-- What the chosen recipe takes, above its crafters. Returns the height of the box;
+-- a list longer than "most" allows scrolls inside it.
+local boxed
+local function reagentBox(s,x,y,w,most,id)
+    local list,plan
+    if id then list,plan=R.reagents(id) end
+    if not list then
+        s:box(x,y,w,44,"inset")
+        s:label(x+8,y+4,w-16,36,T("The game gave no reagent data."),muted,11,false,"CENTER"):SetWordWrap(true)
+        return 44
+    end
+    local row=22
+    local view=row*math.max(2,math.min(#list,math.floor((most-30)/row)))
+    view=math.min(view,row*#list)
+    s:box(x,y,w,view+30,"inset")
+    local makes=R.makes(id,plan)
+    local taken=makes and H.measure(T("Makes").." "..makes,11)+6 or 0
+    s:label(x+8,y+4,w-16-taken,20,T("Reagents"),gold,11,true)
+    if makes then s:label(x+w-8-taken,y+4,taken,20,T("Makes").." "..makes,muted,11,false,"RIGHT") end
+    local rows=s:scroll("reagents",x+4,y+26,w-6,view)
+    if boxed~=id then boxed,rows.offset=id,0 end
+    rows:rows(list,row,function(entry,top)
+        local name,icon=R.reagent(entry)
+        local picture=rows:get("image",4,top+2,18,18)
+        picture:SetTexture(icon or 134400)
+        picture:SetTexCoord(.07,.93,.07,.93)
+        F.ThemeManager.mask(rows.frame,picture)
+        local count="×"..entry.count
+        local wide=H.measure(count,12,true)+4
+        rows:label(28,top,rows.w-34-wide,row,name,white,12)
+        rows:label(rows.w-4-wide,top,wide,row,count,white,12,true,"RIGHT")
+        local b=rows:button(0,top,rows.w,row,"",function() F.ui.shiftLink(entry.id) end,"chromeless",nil,false,nil,false,true)
+        -- A plain click does nothing here, so the row does not light up.
+        H.still(b)
+        b.enter=function()
+            GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetItemByID(entry.id)
+            GameTooltip:Show()
+        end
+        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end)
+    return view+30
 end
 local index
 local function professionIndex()
@@ -427,7 +473,9 @@ local function byProfession(s)
     x=x+mid+16
     local width=s.w-x
     s:box(x,60,width,s.h-60)
-    s:label(x+12,67,width-24,36,active and R.paint(active,rank[active]) or T("Select a recipe"),gold,12,true):SetWordWrap(true)
+    local room=F.shop and active and 34 or 0
+    s:label(x+12,67,width-24-room,36,active and R.paint(active,rank[active]) or T("Select a recipe"),gold,12,true):SetWordWrap(true)
+    if room>0 then F.shop.addButton(s,x+width-40,71,28,G.recipeID(recipes[active][1].job,active),active) end
     s:box(x+12,108,width-24,1,"divider")
     -- The recipe on the right may be far down the list: bring its row into view once.
     if active and revealed~=active then
@@ -446,8 +494,14 @@ local function byProfession(s)
         if starred[a.id]~=starred[b.id] then return starred[a.id] or false end
         return p.name<q.name
     end)
+    local top=119
+    if active then
+        -- A little over half of the pane at most: the crafters stay in view.
+        local most=math.floor((s.h-128)*.55)
+        top=115+reagentBox(s,x+12,115,width-24,most,G.recipeID(recipes[active][1].job,active))+8
+    end
     -- A variable of its own, or the recipe rows would paint into this pane.
-    local crew=s:scroll("makers",x+12,119,width-18,s.h-132)
+    local crew=s:scroll("makers",x+12,top,width-18,s.h-13-top)
     local narrow=crew.w<230
     if #crafters==0 then
         crew:label(0,28,crew.w,30,T("No crafters"),muted,12,false,"CENTER")
@@ -487,7 +541,7 @@ H.builders[4]=function(s)
         S,starred=F.samples,demoStarred
     end
     local M=F.ui.M
-    local tabW=math.min(140,math.floor((s.w-340)/2))
+    local tabW=math.min(140,math.floor((s.w-(F.shop and 380 or 340))/2))
     s:box(0,0,2*tabW+12,32)
     for i,label in ipairs({"By player","By profession"}) do
         s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 menu,revealed=nil,nil H.redraw() end,byJob==(i==2) and "on" or "nav")
@@ -504,7 +558,9 @@ H.builders[4]=function(s)
     local syncX,y=s.w-162,4
     local chooseX=syncX-36
     local statusW=H.measure(status,M.fontMd,true)
-    local statusX=chooseX-10-statusW
+    local cartX=chooseX-(F.shop and 36 or 0)
+    if F.shop then F.shop.openButton(s,cartX,y,30,M.btnH) end
+    local statusX=cartX-10-statusW
     s:label(statusX,y,statusW,M.btnH,status,current and green or gold,M.fontMd,true)
     if current then
         local size=16

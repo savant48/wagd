@@ -65,6 +65,7 @@ local function loaded()
         redraw=nil
         if shown then fill() end
         if H.section==4 and F.mainVisible() then H.filter() end
+        if F.shop then F.shop.refresh() end
     end)
 end
 local asked={}
@@ -163,7 +164,8 @@ function R.facets(infos,kind,slot)
     return types,slots
 end
 
-local function reagents(id)
+-- The basic reagents as {id,count} and the recipe plan; nil when the game tells none.
+function R.reagents(id)
     local plan=schematic(id)
     if not plan then return end
     local basic=Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
@@ -178,13 +180,36 @@ local function reagents(id)
     return list,plan
 end
 
-local function reagentLine(entry)
+-- A reagent's name in its rarity colour and its icon; asks for the item if unknown.
+function R.reagent(entry)
     local name,_,quality=C_Item.GetItemInfo(entry.id)
     if not name then load(entry.id) end
     local color=quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     name=name and (color and color.hex..name.."|r" or name) or T("Loading...").." #"..entry.id
-    local icon=C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id)
-    return (icon and "|T"..icon..":16:16|t " or "")..name
+    return name,C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id)
+end
+
+-- How much one craft makes, as "×2–3"; nil for what makes no item.
+function R.makes(id,plan)
+    local low,high=plan.quantityMin,plan.quantityMax
+    if R.item(id) and low and low>0 then return "×"..low..(high and high>low and "–"..high or "") end
+end
+
+-- The reagents of a recipe as tooltip lines.
+function R.tooltipLines(into,id)
+    into:AddLine(T("Reagents"),1,.82,0)
+    local list,plan
+    if id then list,plan=R.reagents(id) end
+    if not list then
+        into:AddLine(T("The game gave no reagent data."),.6,.65,.72,true)
+        return
+    end
+    for _,entry in ipairs(list) do
+        local name,icon=R.reagent(entry)
+        into:AddDoubleLine((icon and "|T"..icon..":16:16|t " or "")..name,"×"..entry.count,1,1,1,1,1,1)
+    end
+    local makes=R.makes(id,plan)
+    if makes then into:AddDoubleLine(T("Makes"),makes,.6,.65,.72,1,1,1) end
 end
 
 function fill()
@@ -194,20 +219,7 @@ function fill()
     -- A provisional place: a frame without a point has no rectangle to measure.
     tip:ClearAllPoints()
     tip:SetPoint("TOPLEFT",GameTooltip,"TOPRIGHT",4,0)
-    tip:AddLine(T("Reagents"),1,.82,0)
-    local list,plan
-    if id then list,plan=reagents(id) end
-    if not list then
-        tip:AddLine(T("The game gave no reagent data."),.6,.65,.72,true)
-    else
-        for _,entry in ipairs(list) do
-            tip:AddDoubleLine(reagentLine(entry),"×"..entry.count,1,1,1,1,1,1)
-        end
-        local low,high=plan.quantityMin,plan.quantityMax
-        if R.item(id) and low and low>0 then
-            tip:AddDoubleLine(T("Makes"),"×"..low..(high and high>low and "–"..high or ""),.6,.65,.72,1,1,1)
-        end
-    end
+    R.tooltipLines(tip,id)
     tip:Show()
     shown.spot=nil
 end

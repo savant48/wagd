@@ -25,7 +25,7 @@ public sealed class AddonTests : IDisposable
     }
 
     [Fact]
-    public async Task Zip_holds_only_the_addon_and_is_named_by_toc_version()
+    public async Task Zip_holds_the_addon_with_its_module_and_is_named_by_toc_version()
     {
         var (name, entries) = await Download();
 
@@ -33,6 +33,7 @@ public sealed class AddonTests : IDisposable
         Assert.Equal([
             "RaidManagerForever/RaidManagerForever.toc", "RaidManagerForever/Core.lua", "RaidManagerForever/Sub/UI.lua",
             "RaidManagerForever/Media/Icon.tga", "RaidManagerForever/Media/Round/Fill.tga",
+            "RaidManagerForever_Shopping/RaidManagerForever_Shopping.toc", "RaidManagerForever_Shopping/Shopping.lua",
         ], entries);
     }
 

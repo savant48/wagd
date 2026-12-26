@@ -938,6 +938,7 @@ local function settingsPage(s,view)
             F.relabel()
             H.draw()
             F.refresh()
+            if F.shop then F.shop.refresh() end
         end,F.language==lang and "on" or "plain")
     end
     y=y+48

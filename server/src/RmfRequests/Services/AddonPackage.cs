@@ -16,6 +16,8 @@ public partial class AddonPackage(IHttpClientFactory clients, TimeProvider time,
     public const string Client = "github";
     public static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
     private const string Addon = "RaidManagerForever";
+    // Необов’язкові модулі: кожна тека йде в архів цілком, як і в pack_curseforge.py.
+    private static readonly string[] Modules = ["RaidManagerForever_Shopping"];
     private readonly SemaphoreSlim _lock = new(1, 1);
     private DateTimeOffset? _checked;
 
@@ -97,12 +99,23 @@ public partial class AddonPackage(IHttpClientFactory clients, TimeProvider time,
         var target = System.IO.Path.Combine(directory, $"{Addon}-{version}_{commit}.zip");
         var temporary = target + ".tmp";
         using (var archive = new ZipArchive(File.Create(temporary), ZipArchiveMode.Create))
+        {
             foreach (var path in paths)
             {
                 await using var from = Find($"{Addon}/{path}").Open();
                 await using var to = archive.CreateEntry($"{Addon}/{path}", CompressionLevel.Optimal).Open();
                 await from.CopyToAsync(to);
             }
+            foreach (var entry in source.Entries.Where(e => !e.FullName.EndsWith('/')
+                && Modules.Any(m => e.FullName.StartsWith($"{root}{m}/", StringComparison.Ordinal))))
+            {
+                var path = entry.FullName[root.Length..];
+                if (path.Split('/').Contains("..")) throw new InvalidDataException("Шлях виходить за межі теки аддона.");
+                await using var from = entry.Open();
+                await using var to = archive.CreateEntry(path, CompressionLevel.Optimal).Open();
+                await from.CopyToAsync(to);
+            }
+        }
         File.Move(temporary, target, overwrite: true);
         File.SetLastWriteTimeUtc(target, time.GetUtcNow().UtcDateTime);
 

@@ -16,6 +16,8 @@ public class FakeGitHub : HttpMessageHandler
         ["README.md"] = "not packed",
         ["server/secret.txt"] = "not packed",
         ["RaidManagerForever_Dev/Developer.lua"] = "not packed",
+        ["RaidManagerForever_Shopping/RaidManagerForever_Shopping.toc"] = "Shopping.lua\n",
+        ["RaidManagerForever_Shopping/Shopping.lua"] = "-- shop",
         ["RaidManagerForever/RaidManagerForever.toc"] = "\uFEFF## Version: 1.3.1\r\n## Title: x\r\n\r\nCore.lua\r\nSub\\UI.lua\r\n",
         ["RaidManagerForever/Core.lua"] = "-- core",
         ["RaidManagerForever/Sub/UI.lua"] = "-- ui",

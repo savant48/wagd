@@ -692,6 +692,23 @@ for key,value in pairs({
     ["Makes"]="Виходить",
     ["The game gave no reagent data."]="Гра не дала даних про реагенти.",
 }) do uk[key]=value end
+-- The Shopping module.
+for key,value in pairs({
+    ["Shopping list"]="Список покупок",
+    ["Add to Cart"]="Додати в кошик",
+    ["In cart: %d"]="У кошику: %d",
+    ["Show cart"]="Показати кошик",
+    ["Close"]="Закрити",
+    ["All reagents"]="Усі реагенти",
+    ["Search at the auction house"]="Шукати на аукціоні",
+    ["Open the auction house to search"]="Відкрий аукціон, щоб шукати",
+    ["Nothing to buy for this recipe."]="Для цього рецепта купувати нічого.",
+    ["Number of crafts"]="Кількість крафтів",
+    ["Expand"]="Розгорнути",
+    ["Collapse"]="Згорнути",
+    ["Remove everything from the list"]="Прибрати все зі списку",
+    ["The list is empty. Add recipes with the cart button on Professions."]="Список порожній. Додавай рецепти кнопкою з візком у Professions.",
+}) do uk[key]=value end
 -- Home page.
 for key,value in pairs({
     ["Home"]="Головна",

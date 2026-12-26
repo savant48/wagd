@@ -82,7 +82,7 @@ dotnet test server
 Завантаження аддона ([AddonTests.cs](../server/tests/RmfRequests.Tests/AddonTests.cs), GitHub там підроблений) після деплою:
 
 1. На `/`, `/features` і `/admin` обома мовами та на вузькому екрані є кнопка **Завантажити аддон** / **Download addon** в хедері.
-2. Вона віддає `RaidManagerForever-<версія>.zip` з версією з TOC на GitHub. Усередині лише тека `RaidManagerForever`; список і вміст файлів збігаються з `python pack_curseforge.py` на тому ж коміті.
+2. Вона віддає `RaidManagerForever-<версія>.zip` з версією з TOC на GitHub. Усередині теки `RaidManagerForever` і `RaidManagerForever_Shopping`; список і вміст файлів збігаються з `python pack_curseforge.py` на тому ж коміті.
 3. Після push новий архів з'являється не пізніше ніж за хвилину.
 4. Розпакуй ZIP у чистий `Interface/AddOns` (або `wow-sandbox`) і переконайся, що `/rmf` відкривається без помилок.
 
@@ -150,6 +150,14 @@ Share in Chat: у пуг-паті, рейді та instance-групі (LFR) п�
 ```powershell
 New-Item -ItemType Junction -Path 'D:\blizz\World of Warcraft\_forever_\Interface\AddOns\RaidManagerForever_Dev' -Target 'D:\projects\WLForever\RaidManagerForever_Dev'
 ```
+
+`RaidManagerForever_Shopping/` — так само окремий аддон зі своєю junction, але входить у реліз:
+
+```powershell
+New-Item -ItemType Junction -Path 'D:\blizz\World of Warcraft\_forever_\Interface\AddOns\RaidManagerForever_Shopping' -Target 'D:\projects\WLForever\RaidManagerForever_Shopping'
+```
+
+Під час релізу піднімай `## Version` і в його TOC.
 
 Щоб побачити реліз очима гравця, вимкни модуль у списку аддонів: кнопка Dev зникає, `/rmf dev` повідомляє, що модуля немає.
 
@@ -312,7 +320,17 @@ P1 за BiS (у Lua лише фейковий тултип): в прев’ю н
 python pack_curseforge.py
 ```
 
-Скрипт читає версію з [RaidManagerForever.toc](../RaidManagerForever/RaidManagerForever.toc) і створює `RaidManagerForever-<version>.zip` у корені репозиторію. У ZIP є одна коренева папка `RaidManagerForever/` (без `RaidManagerForever_Dev/`) із TOC, переліченими в ньому файлами, шрифтами, ліцензією шрифтів і текстурою іконок. Повторний запуск зберігає наявний ZIP.
+Скрипт читає версію з [RaidManagerForever.toc](../RaidManagerForever/RaidManagerForever.toc) і створює `RaidManagerForever-<version>.zip` у корені репозиторію. У ZIP дві кореневі папки: `RaidManagerForever/` із TOC, переліченими в ньому файлами, шрифтами, ліцензією шрифтів і текстурою іконок, та `RaidManagerForever_Shopping/` цілком. `RaidManagerForever_Dev/` не входить. Повторний запуск зберігає наявний ZIP.
+
+## Shopping у грі
+
+Повний перезапуск гри після створення junction. Lua — `testProfessionFilters` у smoke, сендбокс — `fl20-shopping`. Лише клієнт доведе:
+
+1. У списку аддонів є RaidManagerForever [Shopping] з іконкою візка; без галочки кнопок кошика немає, а Professions виглядає як раніше.
+2. Кількість «є в сумках» збігається з сумками й оновлюється після купівлі, крафту, викидання (банк не рахується).
+3. Список і місце віконця переживають `/reload`; в іншого персонажа список свій.
+4. Поле кількості: цифри з клавіатури, Enter, Escape; віконце закривається Escape.
+5. Аукціон: відкрий зі списком і відкрий список уже біля аукціону — лупи активні в обох випадках і тьмяніють після закриття (тултіп «Open the auction house to search»). Клік: вкладка Buy, назва в полі, у результатах лише цей предмет, навіть якщо була вибрана категорія чи вкладка Sell; кнопка Buyout після такого пошуку працює без «Interface action failed». З іншим аддоном аукціону (AuctionMaster) — теж.
 
 ## Склади в грі
 
@@ -357,6 +375,7 @@ Lua — [teams.lua](../tests/teams.lua), сендбокс — `fl17-teams`, ке
 5. Тултіпи біля лівого й правого країв екрана, на мінімальному й максимальному вікні, масштабі 65% і 115%, із затиснутим Shift (порівняння) та з увімкненим «Always compare». Тултіпи порівняння розставляє гра: перевір, чи не закривають вони назву під курсором.
 6. Shift+клік по рецепту й енчанту вставляє лінк; тултіпи зникають разом, зокрема при закритті вікна клавішею та прокрутці списку.
 7. Меню фільтрів лежить поверх списку, прокручується й приймає кліки.
+8. By profession → вибери рецепт: під назвою справа — реагенти з тими самими кількостями, що в тултіпі й у вікні професії. Наведення на реагент дає тултіп предмета, Shift+клік — посилання в чат (на чистому кеші спершу може бути «The item link is still loading»). Рецепт із 6–8 реагентами на найменшому вікні: бокс прокручується колесом і повзунком, картки крафтерів не перекриті.
 
 ## Тултіп персонажа в грі
 

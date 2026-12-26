@@ -499,6 +499,7 @@ function M.setFace(face)
     local H=F.hub
     if H.win then H.close() H.draw() end
     F.refresh()
+    if F.shop then F.shop.refresh() end
 end
 
 function M.apply(theme)
@@ -509,4 +510,5 @@ function M.apply(theme)
     local H=F.hub
     if H.win then H.close() H.draw() end
     F.refresh()
+    if F.shop then F.shop.refresh() end
 end

@@ -74,6 +74,7 @@ function methods:SetPoint(a,b,c,x,y)
     self.point,self.relativeTo,self.relative,self.x,self.y=a,b,c,x,y
 end
 function methods:GetPoint() return self.point,self.relativeTo,self.relative,self.x,self.y end
+function methods:SetAlpha(value) self.alpha=value end
 function methods:SetScale(s) self.scale=s end
 function methods:GetScale() return self.scale or 1 end
 function methods:GetText() return self.value or "" end
@@ -3939,6 +3940,7 @@ local function testProfessionFilters()
     methods.AddDoubleLine=function(_,left,right) lines[#lines+1]=left.." "..right end
     methods.GetRect=function(self) if self.rect then return unpack(self.rect) end end
     local tooltip={AddLine=GameTooltip.AddLine,SetOwner=GameTooltip.SetOwner}
+    local api
     GameTooltip.SetOwner=function(self,owner,anchor) self.owner,self.anchor=owner,anchor end
     GameTooltip.GetOwner=function(self) return self.owner end
     GameTooltip.SetItemByID=function(_,id) itemTip=id end
@@ -3968,11 +3970,214 @@ local function testProfessionFilters()
     assert(not tip:IsShown(),"hidden with the item tooltip")
 
     -- No data at all, and no API at all: a plain line, never an error.
-    C_TradeSkillUI=nil
+    api,C_TradeSkillUI=C_TradeSkillUI,nil
     plate.enter()
     assert(tip:IsShown() and #lines==0)
     plate.scripts.OnLeave(plate)
     assert(R.info(424242).type=="Other items")
+
+    -- By profession the chosen recipe lists its reagents above the crafters.
+    click("By profession")
+    assert(visible("The game gave no reagent data.") and not visible("Reagents"))
+    C_TradeSkillUI=api
+    H.redraw()
+    local rows=H.body.scrolls.reagents
+    assert(rows.viewport:visible() and visible("Reagents") and visible("Makes ×2–3"))
+    assert(visible("Mat 8001") and visible("×8") and visible("Loading... #8002") and visible("×2"))
+    assert(not visible("Mat 8003"),"optional reagents stay out")
+    local makers=H.body.scrolls.makers
+    assert(makers.viewport.point and rows.limit==0)
+    local entry=rows.pool.item[1]
+    entry.enter()
+    assert(itemTip==8001 and GameTooltip.owner==entry)
+    entry.scripts.OnLeave(entry)
+    linked=nil entry.action()
+    assert(not linked,"a plain click does nothing")
+    shift=true entry.action() shift=false
+    assert(linked==8001)
+    -- A name that arrives later repaints the box.
+    local late=C_Item.GetItemInfo
+    C_Item.GetItemInfo=function(id) return "Mat "..id,"[Mat "..id.."]",2 end
+    callbacks[8002]() advance(1)
+    assert(visible("Mat 8002") and not visible("Loading... #8002"))
+    C_Item.GetItemInfo=late
+    -- A long list scrolls inside the box and leaves room for the crafters.
+    local get=C_TradeSkillUI.GetRecipeSchematic
+    C_TradeSkillUI.GetRecipeSchematic=function(id)
+        local slots={}
+        for i=1,30 do slots[i]={reagentType=1,quantityRequired=i,reagents={{itemID=8100+i}}} end
+        return {recipeType=1,outputItemID=recipes[id],reagentSlotSchematics=slots}
+    end
+    for _,language in ipairs({"en","uk"}) do
+        F.language=language
+        H.redraw()
+        rows,makers=H.body.scrolls.reagents,H.body.scrolls.makers
+        assert(rows.limit>0 and rows.used.item<30 and makers.h>=90,makers.h)
+        rows:scrollTo(rows.limit)
+        assert(visible("Mat 8130"))
+        rows:scrollTo(0)
+    end
+    assert(visible("Реагенти"))
+    F.language="en"
+    C_TradeSkillUI.GetRecipeSchematic=get
+    H.redraw()
+    click("By player")
+
+    -- The Shopping module: without it there is nothing, with it a button by each recipe.
+    local function carts(surface)
+        local out={}
+        for i=1,surface.used.button or 0 do
+            local b=surface.pool.button[i]
+            if b.picture and b.picture:IsShown() then out[#out+1]=b end
+        end
+        return out
+    end
+    assert(not F.shop and #carts(book)==0)
+    local bags,count={},C_Item.GetItemCount
+    C_Item.GetItemCount=function(id) return bags[id] or 0 end
+    RaidManagerForeverShoppingDB=nil
+    assert(loadfile("RaidManagerForever_Shopping/Shopping.lua"))()
+    local shop=assert(F.shop)
+    local function surfaceOf()
+        for _,w in ipairs(frames) do
+            if w.surface and w.surface.viewport and w:visible() then
+                local parent=w
+                while parent and parent~=RaidManagerForeverShoppingWindow do parent=parent.parent end
+                if parent then return w.surface end
+            end
+        end
+        error("no list")
+    end
+    H.redraw()
+    local _,named=cells():gsub("Iron","")
+    assert(#carts(book)==named and named>0,"one button per recipe")
+    assert(#carts(H.body)==1,"the button that shows the list")
+    local add=carts(book)[1]
+    add.enter()
+    assert(GameTooltip:IsShown() and itemTip and #lines>0)
+    add.scripts.OnLeave(add)
+    add.action()
+    local window=assert(RaidManagerForeverShoppingWindow)
+    local items=RaidManagerForeverShoppingDB.items
+    assert(window:IsShown() and #items==1 and items[1].count==1)
+    carts(book)[1].action()
+    assert(#items==1 and items[1].count==2,"a second press is a second craft")
+    shop.close()
+    assert(not window:IsShown())
+    carts(H.body)[1].action()
+    assert(window:IsShown())
+    -- By profession: one button, right of the chosen recipe's name.
+    click("By profession")
+    assert(#carts(H.body)==2 and #carts(H.body.scrolls.crafts)==0)
+    click("By player")
+    -- Two recipes of 8 and 2 reagents a craft, and what the bags hold.
+    RaidManagerForeverShoppingDB.items={}
+    items=RaidManagerForeverShoppingDB.items
+    shop.add(1001,"Iron Plate") shop.add(1002,"Iron Helm")
+    items[1].open,items[2].open=true,true
+    local function amounts(expected)
+        for _,text in ipairs(expected) do
+            local found=0
+            for _,w in ipairs(frames) do if w:visible() and w.value==text[1] then found=found+1 end end
+            assert(found==text[2],text[1].." "..found)
+        end
+    end
+    shop.refresh() amounts({{"0/8",2},{"0/16",1}})
+    bags[8001]=8 shop.refresh() amounts({{"8/8",2},{"8/16",1}})
+    -- A recipe never shows more than it takes, the total does.
+    bags[8001]=40 shop.refresh() amounts({{"8/8",2},{"40/16",1}})
+    -- Typing a number of crafts multiplies the reagents and keeps the box.
+    local field
+    for _,w in ipairs(frames) do if w:visible() and w.numeric and w.value=="1" and not field then field=w end end
+    field=assert(RaidManagerForeverShoppingWindow and field,"quantity box")
+    field:SetText("3")
+    assert(items[1].count==3 and field:visible())
+    amounts({{"24/24",1},{"40/32",1},{"0/6",1}})
+    -- At the auction house each reagent has a button that searches for exactly it.
+    local function lenses()
+        local out={}
+        local list=surfaceOf()
+        for i=1,list.used.button or 0 do
+            local b=list.pool.button[i]
+            if b:visible() and b.glyph and b.glyph:IsShown() and b.width==18 then out[#out+1]=b end
+        end
+        return out
+    end
+    -- Away from the auction house the buttons are there, dim, and only explain themselves.
+    local function dim(expected)
+        local list=lenses()
+        assert(#list>0)
+        for _,b in ipairs(list) do assert((b.alpha or 1)==(expected and .45 or 1),tostring(b.alpha)) end
+        list[1].enter()
+        list[1].action()
+    end
+    local said
+    local tipText=GameTooltip.SetText
+    GameTooltip.SetText=function(_,text) said=text end
+    dim(true)
+    assert(said=="Open the auction house to search")
+    local query,typed,category
+    Enum=Enum or {}
+    local house=Enum.AuctionHouseFilter
+    Enum.AuctionHouseFilter={ExactMatch=5}
+    AuctionHouseFrame=CreateFrame("Frame",nil,UIParent)
+    AuctionHouseFrame.SearchBar={SetSearchText=function(_,text) typed=text end}
+    AuctionHouseFrame.GetCategoriesList=function() return {SetSelectedCategory=function(_,c) category=c or "none" end} end
+    AuctionHouseFrame.SendBrowseQuery=function(_,text,low,high,filters) query={text,low,high,filters[1],#filters} end
+    event("AUCTION_HOUSE_SHOW") advance(1)
+    -- Two recipes of two reagents each, and the two totals.
+    assert(#lenses()==6,#lenses())
+    dim(false)
+    assert(said=="Search at the auction house")
+    lenses()[1].action()
+    assert(query[1]=="Mat 8001" and typed=="Mat 8001" and category=="none")
+    assert(query[2]==0 and query[3]==0 and query[4]==5 and query[5]==1)
+    -- A name the client has not sent yet: nothing is searched.
+    query=nil
+    lenses()[6].action()
+    assert(not query)
+    AuctionHouseFrame:Hide()
+    event("AUCTION_HOUSE_CLOSED") advance(1)
+    query=nil
+    dim(true)
+    assert(not query and said=="Open the auction house to search")
+    GameTooltip.SetText=tipText
+    AuctionHouseFrame,Enum.AuctionHouseFilter=nil,house
+    -- Collapsed, a recipe is one line; the totals collapse too.
+    click("–")
+    assert(not items[1].open)
+    amounts({{"24/24",0},{"40/32",1}})
+    items[2].open=nil
+    RaidManagerForeverShoppingDB.totalsClosed=true shop.refresh()
+    amounts({{"40/32",0}})
+    RaidManagerForeverShoppingDB.totalsClosed=nil
+    -- Soulbound reagents cannot be bought: neither the recipe nor the total lists them.
+    local info=C_Item.GetItemInfo
+    local soul={[8001]=1}
+    C_Item.GetItemInfo=function(id)
+        return "Mat "..id,"[Mat "..id.."]",2,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,soul[id] or 0
+    end
+    items[1].open=true
+    shop.refresh()
+    assert(not visible("Mat 8001") and visible("Mat 8002"))
+    soul[8002]=4
+    shop.refresh()
+    assert(not visible("Mat 8002") and visible("Nothing to buy for this recipe."))
+    -- Bound only when used: it can still be traded.
+    soul[8001],soul[8002]=2,nil
+    shop.refresh()
+    assert(visible("Mat 8001"))
+    items[1].open=nil
+    C_Item.GetItemInfo=info
+    F.language="uk" shop.refresh()
+    assert(visible("Список покупок") and visible("Усі реагенти"))
+    F.language="en" shop.refresh()
+    click("Clear")
+    assert(#RaidManagerForeverShoppingDB.items==0 and visible("The list is empty."))
+    shop.close()
+    F.shop,C_Item.GetItemCount,RaidManagerForeverShoppingDB=nil,count,nil
+    H.redraw()
+    assert(#carts(book)==0 and #carts(H.body)==0)
 
     -- Placement keeps clear of the item tooltip, the comparisons and the name.
     local function free(w,h,button,main,others)

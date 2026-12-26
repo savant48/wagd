@@ -10,7 +10,7 @@
 | [04-loot.md](04-loot.md) | Raid Loot, голосування, рол, видача |
 | [05-sync-compat.md](05-sync-compat.md) | Обмін, права, локдаун, сумісність версій |
 | [06-lfg-notifications.md](06-lfg-notifications.md) | Looking for Group, значки сповіщень |
-| [flows.md](flows.md) | 10 наскрізних флоів |
+| [flows.md](flows.md) | 12 наскрізних флоів |
 | [sandbox/](sandbox/) | Проєкт і сценарії для wow-sandbox |
 | [raid-loot/](raid-loot/README.md) | Стенд із кількох клієнтів для луту рейду |
 
@@ -38,6 +38,8 @@ python tests/run.py
 
 ## wow-sandbox
 
+Проганяй лише сценарії, які зачіпає зміна (`run <назва>`); увесь набір — перед релізом або коли змінено спільний код.
+
 Плагін запускає справжній код аддона в симуляторі клієнта Forever. Один раз на комп'ютер його ставить `setup.sh` зі скіла `wow-sandbox:wow-sandbox` (git, bun, LuaJIT, cargo, node, python). У Claude Code досить попросити «прожени tests/cases/sandbox у сендбоксі». Вручну, у Git Bash (`$S` — шлях до `scripts/sandbox.sh` плагіна):
 
 ```bash
@@ -50,7 +52,7 @@ bash "$S" check RaidManagerForever   # глобальні змінні, забл
 bash "$S" daemon stop            # зупинити симулятор
 ```
 
-**Очікуваний результат:** 55 із 55. Сценарії `rl…` (лут рейду) фіксують наявну поведінку: хибна позначена в них `FINDING`, список — у [звіті](../../reports/raid-loot/README.md). На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
+**Очікуваний результат:** 57 із 57. Сценарії `rl…` (лут рейду) фіксують наявну поведінку: хибна позначена в них `FINDING`, список — у [звіті](../../reports/raid-loot/README.md). На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
 
 Щоб `fl13-flb` узяв справжній Forever Leveling BiS, зупини симулятор і передай шлях до аддона:
 
