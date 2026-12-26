@@ -62,8 +62,28 @@ function G.refresh()
         end
     end)
 end
+-- What the player made and has not left yet, by feature: saved records in dirty,
+-- and the queued messages that have no saved record behind them.
+function G.waiting()
+    local has={}
+    for _,row in pairs(G.db and G.db.dirty or {}) do
+        if row.by==F.name and not row.held and G.shares(row.d) then has[row.d]=true end
+    end
+    for _,q in ipairs(queue) do
+        if q.c=="LOOT_FINAL" then has.LOOT=true
+        -- LFG_ASK only asks others for their listings: nothing of the player's.
+        elseif q.c and q.c:sub(1,4)=="LFG_" and q.c~="LFG_ASK" then has.LFG=true end
+    end
+    local list={}
+    for _,d in ipairs({"WISHLIST","ROSTERS","EVENTS","PROFS","BANK","DEBTS","LFG","LOOT"}) do
+        if has[d] then list[#list+1]=d end
+    end
+    return list
+end
+-- While the game blocks addon messages: "Queue" with something to send, else "Paused".
 function G.status()
-    return paused and next(queue) and "Queue" or (next(queue) or session) and "Syncing"
+    if G.key and F.locked() then return (next(queue) or #G.waiting()>0) and "Queue" or "Paused" end
+    return paused and next(queue) and "Queue" or (next(queue) or session) and "Syncing" or nil
 end
 local function status()
     if H.syncStatus then H.syncStatus() end
@@ -146,7 +166,7 @@ local function send(packet,target,bulk,done,key,cacheKey,version)
     for i=1,n do
         local text=("1~%d~%d~%d~"):format(serial,i,n)..data:sub((i-1)*230+1,i*230)
         queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,d=domain,
-            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil}
+            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil,c=packet.c}
     end
     G.wake()
 end
@@ -875,6 +895,15 @@ function G.scan()
         G.invites.update()
     end
 end
+-- A block can start or end without any event this addon hears, so look once a
+-- second: the header follows it, and a paused queue cannot stay stuck.
+local seen
+local function watch()
+    if paused and not F.locked() then G.wake() end
+    local state=G.status()
+    -- A held state is redrawn every time: its tooltip follows combat and the queue.
+    if state~=seen or state=="Queue" or state=="Paused" then seen=state status() end
+end
 function G.init()
     local root=RaidManagerForeverDB
     root.settings=root.settings or {autoUpdate=true}
@@ -889,6 +918,7 @@ function G.init()
     H.main,H.off=F.me.main or "RDD",F.me.off
     switch(nil)
     G.scan()
+    C_Timer.NewTicker(1,watch)
     if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
 end
 function G.events.PLAYER_ENTERING_WORLD()

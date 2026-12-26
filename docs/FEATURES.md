@@ -19,6 +19,7 @@
 | Функція | Точка входу |
 | --- | --- |
 | Синхронізація, черги, права | [Sync.lua](../RaidManagerForever/Sync.lua) → `G.sync`, `G.receive`, `G.put`, `G.scan`, `allowed` |
+| Індикатор синхронізації в шапці: «Syncing», під блокуванням гри «In queue» / «Paused» із тултіпом, без гільдії чи в демо його немає | `H.syncStatus`, `H.syncTip` у [Hub.lua](../RaidManagerForever/Hub.lua) ← `G.status`, `G.waiting` у [Sync.lua](../RaidManagerForever/Sync.lua). Стани — [Дані та протокол](DATA-AND-SYNC.md#стан-черги) |
 | Склад, ролі, RSVP, архів рейду | [Live.lua](../RaidManagerForever/Live.lua) → `G.view`, `G.manage`, `G.raidLeaders`, `G.rsvp`, `G.finish`, `G.recordRun` |
 | Теми (Settings → `Hybrid` / `Modern`) | [Theme.lua](../RaidManagerForever/Theme.lua) → `F.ThemeManager.apply`; `allowSwitch=false` ховає перемикач і лишає `hybrid` |
 | Рецепти та вкладки банку | [Collection.lua](../RaidManagerForever/Collection.lua) → `G.trades`, `G.shareJobs`, `G.bankView` |
