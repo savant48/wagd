@@ -11,6 +11,7 @@
 | Сторінка | Дії | Код |
 | --- | --- | --- |
 | `/?lang=uk\|en` | Заголовок, опис, до 10 скріншотів (вибір, перетягування, Ctrl+V), раз на 5 хвилин | `Pages/Index.cshtml.cs`, `wwwroot/app.js` |
+| `/addon.zip` (кнопка в хедері) | Свіжий аддон із `master` на GitHub, ZIP для `Interface/AddOns` | `Services/AddonPackage.cs` |
 | `/features`, `/features/{id}` | Публічний список, фільтр за статусом, пошук; без скріншотів | `Pages/Features/` |
 | `/admin`, `/admin/requests/{id}` | Задати пароль (перший відвідувач), увійти, статус, скріншоти, видалення | `Pages/Admin/` |
 

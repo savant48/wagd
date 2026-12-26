@@ -45,6 +45,10 @@ public class Text(string lang)
     public string Thanks => L("Дякуємо!", "Thank you!");
     public string Received(int id) => L($"Ваш запит №{id} отримано.", $"Your request #{id} has been received.");
 
+    public string Download => L("Завантажити аддон", "Download addon");
+    public string DownloadFailed => L("Зараз не вдається отримати аддон із GitHub. Спробуйте за кілька хвилин.",
+        "The addon cannot be fetched from GitHub right now. Try again in a few minutes.");
+
     public string Status => L("Статус", "Status");
     public string AnyStatus => L("Усі статуси", "All statuses");
     public string Search => L("Пошук", "Search");

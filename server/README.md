@@ -7,11 +7,18 @@
 | `/` | Форма: заголовок 5–120, опис 20–5000, до 10 скріншотів PNG/JPEG/WebP | усі |
 | `/features`, `/features/{номер}` | Усі запити, статуси, пошук; без скріншотів | усі |
 | `/admin` | Список, скріншоти, зміна статусу, видалення | пароль |
+| `/addon.zip` | Свіжа версія аддона з GitHub; кнопка **Завантажити аддон** у хедері всіх сторінок | усі |
 | `/health` | `ok`, якщо доступна база | усі |
 
 Мова сторінки: `?lang=uk` або `?lang=en`; параметр `v` (версія аддона) сервер ігнорує.
 
 **Пароль адміна задає перший, хто відкриє `/admin`.** Зробіть це одразу після першого запуску.
+
+## Архів аддона
+
+Сервер бере гілку `master` публічного репозиторію [savant48/wagd](https://github.com/savant48/wagd) (тобто лише запушене) і віддає `RaidManagerForever-<версія з TOC>.zip`, готовий для `Interface/AddOns`. Склад як у `pack_curseforge.py`: TOC, файли з нього та рядки `"Media/…"` зі скрипта. Скрипт лише читається, не запускається; якщо зміниться спосіб, яким він задає файли поза TOC, онови [AddonPackage.cs](src/RmfRequests/Services/AddonPackage.cs).
+
+GitHub перевіряється не частіше разу на хвилину, і лише коли хтось качає; новий коміт завантажується один раз. Коли GitHub недоступний або в коміті бракує файлу, віддається останній зібраний архів, а якщо його ще немає — відповідь 503. Інший репозиторій чи гілка: змінні `Addon__Repository` та `Addon__Branch` у `environment` сервісу `web`.
 
 ## Запуск
 
@@ -50,7 +57,7 @@ dotnet ef migrations add Name --project src/RmfRequests -o Data/Migrations
 
 ## Дані
 
-Named volumes: `rmf-requests_db-data` (база) та `rmf-requests_app-data` (`uploads/` зі скріншотами, `keys/` для cookie, `tmp/` для завантажень у процесі). `docker compose down` їх лишає, `down -v` **видаляє**.
+Named volumes: `rmf-requests_db-data` (база) та `rmf-requests_app-data` (`uploads/` зі скріншотами, `keys/` для cookie, `tmp/` для завантажень у процесі, `addon/` з кешем архіву аддона, його копіювати не треба). `docker compose down` їх лишає, `down -v` **видаляє**.
 
 ### Резервна копія
 

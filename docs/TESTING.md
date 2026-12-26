@@ -77,6 +77,13 @@ dotnet test server
 
 [ServerTests.cs](../server/tests/RmfRequests.Tests/ServerTests.cs) типово працює на SQLite; `RMF_TEST_DB` перемикає на PostgreSQL ([README сервера](../server/README.md#тести)). `TestServer` не має лімітів Kestrel, тому після змін у прийомі файлів завантаж великий файл у запущений контейнер. Шлях з паролем адміна перевіряй в окремому compose-проєкті (`docker compose -p <інша-назва>` з іншими `WEB_PORT` і `DB_PORT`), не на робочому інстансі.
 
+Завантаження аддона ([AddonTests.cs](../server/tests/RmfRequests.Tests/AddonTests.cs), GitHub там підроблений) після деплою:
+
+1. На `/`, `/features` і `/admin` обома мовами та на вузькому екрані є кнопка **Завантажити аддон** / **Download addon** в хедері.
+2. Вона віддає `RaidManagerForever-<версія>.zip` з версією з TOC на GitHub. Усередині лише тека `RaidManagerForever`; список і вміст файлів збігаються з `python pack_curseforge.py` на тому ж коміті.
+3. Після push новий архів з'являється не пізніше ніж за хвилину.
+4. Розпакуй ZIP у чистий `Interface/AddOns` (або `wow-sandbox`) і переконайся, що `/rmf` відкривається без помилок.
+
 ## Голова Оніксії у грі
 
 1. Перевір ID на клієнті: `/dump C_Item.GetItemInfo(18404)`, те саме для 18403, 18406, 18422 (Horde) / 18423 (Alliance). Назви, слоти та стати мають збігатися з редактором. Звір нагороди з квестом 7491 / 7496.

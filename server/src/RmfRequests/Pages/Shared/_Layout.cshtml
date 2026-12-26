@@ -22,6 +22,7 @@
         <a class="brand" href="/?lang=@Model.T.Lang">RaidManagerForever</a>
         <nav>
             <a href="/features?lang=@Model.T.Lang">@Model.T.AllRequests</a>
+            <a class="download" href="/addon.zip?lang=@Model.T.Lang">@Model.T.Download</a>
             <span class="langs">
                 <a href="@LangUrl("uk")" class="@(Model.T.Lang == "uk" ? "on" : "")">UA</a>
                 <a href="@LangUrl("en")" class="@(Model.T.Lang == "en" ? "on" : "")">EN</a>

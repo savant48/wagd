@@ -41,6 +41,7 @@ public sealed class App : WebApplicationFactory<Program>
 {
     public const string Gateway = "172.30.0.1";
     public FakeTime Time { get; } = new();
+    public FakeGitHub GitHub { get; } = new();
     public string DataDir { get; } = Directory.CreateTempSubdirectory("rmf-test-").FullName;
     public string UploadDir => Path.Combine(DataDir, "uploads");
 
@@ -63,6 +64,8 @@ public sealed class App : WebApplicationFactory<Program>
             services.RemoveAll<Gateways>();
             services.AddSingleton(new Gateways([IPAddress.Parse(Gateway)]));
             services.AddSingleton<IStartupFilter, RemoteIp>();
+            // Жоден тест не ходить на справжній GitHub.
+            services.AddHttpClient(AddonPackage.Client).ConfigurePrimaryHttpMessageHandler(() => GitHub);
         });
     }
 

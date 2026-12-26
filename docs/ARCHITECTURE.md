@@ -46,7 +46,7 @@
 | --- | --- |
 | [Program.cs](../server/src/RmfRequests/Program.cs) | Складання застосунку, зняті ліміти розміру, cookie адміна, міграції при старті, `/admin/files/{id}`, `/health` |
 | [Pages/](../server/src/RmfRequests/Pages) | Razor Pages: форма `/`, `/thanks/{id}`, `/features`, `/admin` |
-| [Services/](../server/src/RmfRequests/Services) | Ліміт раз на 5 хвилин (`Submissions`, `ClientKeys`), перевірка типу файлів (`Uploads`), пароль (`AdminAuth`), тексти uk/en (`Text`) |
+| [Services/](../server/src/RmfRequests/Services) | Ліміт раз на 5 хвилин (`Submissions`, `ClientKeys`), перевірка типу файлів (`Uploads`), ZIP аддона з GitHub (`AddonPackage`, `/addon.zip`), пароль (`AdminAuth`), тексти uk/en (`Text`) |
 | [Data/](../server/src/RmfRequests/Data) | Модель EF Core і міграції |
 
 ## Вхід і режими
