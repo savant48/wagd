@@ -16,6 +16,7 @@ rmfWorld = rmfWorld or {
     code = 0,            -- SendAddonMessage result
     sent = {},           -- everything the addon sent
     whispers = {},
+    ranks = { "Guild Master", "Officer", "Out of Meta", "Raider", "Expedition", "Raid Lead" },
     members = {
         { name = "Test Hero", rank = 0, rankName = "Guild Master", class = "MAGE", online = true, level = 60 },
         { name = "Lyra Dawnwhisper", rank = 1, rankName = "Officer", class = "PRIEST", online = true, level = 60 },
@@ -89,6 +90,8 @@ plugins.onBoot(function()
         return m.name, m.rankName, m.rank, m.level, m.class, "Orgrimmar", "", "", m.online, 0, m.class,
             0, 0, false, false, 0, "Player-1-0000000" .. i
     end
+    G.GuildControlGetNumRanks = function() return #world.ranks end
+    G.GuildControlGetRankName = function(i) return world.ranks[i] end
     G.C_GuildInfo = G.C_GuildInfo or {}
     G.C_GuildInfo.GuildRoster = function() end
 
@@ -149,6 +152,12 @@ plugins.addSteps(function(steps)
         sim.fireEvent("GROUP_ROSTER_UPDATE")
     end
     function steps.guildChanged() sim.fireEvent("PLAYER_GUILD_UPDATE", "player") sim.fireEvent("GUILD_ROSTER_UPDATE") end
+    -- The Guild Master promotes or demotes a member (rank from 0); also mine.
+    function steps.setRank(name, rank)
+        local m = member(name)
+        m.rank, m.rankName = rank, world.ranks[rank + 1]
+        sim.fireEvent("GUILD_ROSTER_UPDATE")
+    end
     -- The addon's private table, to look up names and state; actions go through clicks.
     function steps.addon() return require("addons").byName["raidmanagerforever"].private end
     -- Opens the window in English, whatever the language was.

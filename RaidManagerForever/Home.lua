@@ -122,7 +122,7 @@ function home.collect()
     end
     for _,id in ipairs(G.sorted(G.db.ROSTERS)) do
         local a=G.db.ROSTERS[id]
-        if not a.deleted and a.core then
+        if not a.deleted and a.core and G.teamShown(G.validTeam(a.team)) then
             data.rosters[#data.rosters+1]={id=id,name=a.name,size=a.size,raids=G.raidProgress(a.size,G.progress(id))}
         end
     end

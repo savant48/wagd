@@ -10,7 +10,7 @@
 | [04-loot.md](04-loot.md) | Raid Loot, голосування, рол, видача |
 | [05-sync-compat.md](05-sync-compat.md) | Обмін, права, локдаун, сумісність версій |
 | [06-lfg-notifications.md](06-lfg-notifications.md) | Looking for Group, значки сповіщень |
-| [flows.md](flows.md) | 9 наскрізних флоів |
+| [flows.md](flows.md) | 10 наскрізних флоів |
 | [sandbox/](sandbox/) | Проєкт і сценарії для wow-sandbox |
 
 ## Як читати кейс
@@ -48,7 +48,7 @@ bash "$S" check RaidManagerForever   # глобальні змінні, забл
 bash "$S" daemon stop            # зупинити симулятор
 ```
 
-**Очікуваний результат:** 16 із 16. На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
+**Очікуваний результат:** 17 із 17. На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
 
 Щоб `fl13-flb` узяв справжній Forever Leveling BiS, зупини симулятор і передай шлях до аддона:
 
@@ -58,7 +58,7 @@ RMF_FLB="D:/blizz/World of Warcraft/_forever_/Interface/AddOns/ForeverLevelingBi
 
 ### Що підставлено
 
-Симулятор не знає гільдії, рейду й прізвищ. [guild.lua](sandbox/sim/plugins/guild.lua) підміняє ці виклики гри: гільдія з чотирьох персонажів, я — `Test Hero`, ГМ. Він також додає кроки для сценаріїв: `openAddon`, `nav`, `fill`, `record` і `receive` (пакет від гільдійця), `sentPackets`, `lockdown`, `formRaid`, `noErrors`.
+Симулятор не знає гільдії, рейду й прізвищ. [guild.lua](sandbox/sim/plugins/guild.lua) підміняє ці виклики гри: гільдія з чотирьох персонажів, я — `Test Hero`, ГМ. Він також додає кроки для сценаріїв: `openAddon`, `nav`, `fill`, `record` і `receive` (пакет від гільдійця), `sentPackets`, `lockdown`, `formRaid`, `setRank`, `noErrors`.
 
 Тому симулятор **не доводить**: реальні права й ліміти гри, інвайти, Master Looter, банк, професії, чат спільноти, обмін двох клієнтів. Картинки намальовані симулятором: білі крапки на кутах кнопок і `[Item 279493]` замість назв — його особливості, не баги аддона.
 

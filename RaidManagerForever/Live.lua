@@ -29,21 +29,31 @@ function G.view()
     for main,others in pairs(G.alts()) do
         if s.index[main] then s.people[s.index[main]].alts=others end
     end
-    local idx={}
+    -- Rosters of the shown team first, `shown` of them; the rest only name an event.
+    local idx,ordered,rest={},{},{}
     for _,id in ipairs(sorted(db.ROSTERS)) do
         local a=db.ROSTERS[id]
         if not a.deleted and a.core then
-            local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,schedule=a.schedule,
+            local list=G.teamShown(G.validTeam(a.team)) and ordered or rest
+            list[#list+1]=id
+        end
+    end
+    s.shown=#ordered
+    for _,id in ipairs(rest) do ordered[#ordered+1]=id end
+    for _,id in ipairs(ordered) do
+        local a=db.ROSTERS[id]
+        do
+            local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,team=G.validTeam(a.team),schedule=a.schedule,
                 progress=G.progress(id)}
             for _,key in ipairs({"core","bench"}) do
-                for _,n in ipairs(a[key]) do if G.members[n] then table.insert(g[key],person(n)) end end
+                for _,n in ipairs(a[key]) do if G.members[n] and not G.leftRoster(a,n) then table.insert(g[key],person(n)) end end
             end
             s.groups[#s.groups+1]=g
             idx[id]=#s.groups
         end
     end
     for id,v in pairs(db.EVENTS) do
-        if not v.deleted and v.startTs and idx[v.roster] then
+        if not v.deleted and v.startTs and idx[v.roster] and G.eventShown(id,v) then
             local t=date("*t",v.startTs)
             local e={id=id,group=idx[v.roster],title=v.title,day=t.day,month=t.month,year=t.year,raid=v.raid,
                 time=date("%H:%M",v.startTs).."–"..date("%H:%M",v.endTs),size=v.size,sign={},comment=v.comment}
@@ -72,16 +82,17 @@ function G.view()
                 e.sign[#e.sign+1]={name=n,classID=p.classID,player=s.index[n],role=r or a and a.role or p.main,
                     status=status,origin=out and "OUTSIDE" or "CORE"}
             end
-            for _,n in ipairs(sorted(v.invites)) do add(n,v.invites[n]) end
+            for _,n in ipairs(sorted(v.invites)) do if not G.leftEvent(id,v,n) then add(n,v.invites[n]) end end
             local roster=db.ROSTERS[v.roster or ""]
             local members={}
             if roster then
                 for _,list in ipairs({roster.core or {},roster.bench or {}}) do
-                    for _,name in ipairs(list) do members[name]=true end
+                    for _,name in ipairs(list) do if not G.leftRoster(roster,name) then members[name]=true end end
                 end
             end
             for _,a in pairs(db.EVENTS) do
-                if a.event==id and a.player and not v.invites[a.player] and a.status=="Confirmed" then
+                if a.event==id and a.player and not v.invites[a.player] and a.status=="Confirmed"
+                    and not G.leftEvent(id,v,a.player) then
                     add(a.player,nil,not members[a.player])
                 end
             end
@@ -129,7 +140,7 @@ function G.progress(id)
 end
 function G.keepProgress(id)
     local roster=id and G.db.ROSTERS[id]
-    if not roster or roster.deleted or not G.edit(roster.owner) then return end
+    if not roster or roster.deleted or not G.manages(roster) then return end
     local best,stored=G.progress(id),type(roster.progress)=="table" and roster.progress or {}
     for raid,n in pairs(best) do
         if n>(tonumber(stored[raid]) or 0) then
@@ -140,19 +151,23 @@ function G.keepProgress(id)
     end
 end
 function G.move(id,name,dest)
-    local r=G.copy(G.db.ROSTERS[id])
-    if not r or r.deleted or dest=="core" and #r.core>=r.size then return end
+    local r=G.db.ROSTERS[id]
+    if not r or r.deleted then return end
+    r=G.pruneRoster(r)
+    if dest=="core" and #r.core>=r.size then return end
     for _,key in ipairs({"core","bench"}) do
         for i,n in ipairs(r[key]) do if n==name then table.remove(r[key],i) break end end
     end
     if dest then table.insert(r[dest],name) end
+    G.welcome(r,dest and G.validTeam(r.team),name)
     local best=G.progress(id)
     if next(best) then r.progress=best end
     G.put("ROSTERS",id,r,"ROSTER_UPD",3)
 end
 function G.rsvp(e,status)
     local v=G.db.EVENTS[e.id]
-    G.put("EVENTS","r:"..e.id..":"..F.name,{event=e.id,ts=v.startTs,player=F.name,role=v.invites[F.name] or H.main,status=status},"EVENT_RSVP",1.5)
+    G.put("EVENTS","r:"..e.id..":"..F.name,{event=e.id,ts=v.startTs,player=F.name,role=v.invites[F.name] or H.main,status=status,
+        team=G.team(F.name)},"EVENT_RSVP",1.5)
 end
 function G.confirm(text,fn)
     local s=H.modal(420,136,text)
@@ -248,17 +263,36 @@ local function attach(n,run,fallback)
     local event,id
     local boss=run.bosses[#run.bosses]
     if not boss then return end
+    -- Half of the raid is on the event's list: this is that raid and not another one.
+    local function ours(key,v)
+        local came,all=0,0
+        for name in pairs(boss.players) do
+            local a=G.db.EVENTS["r:"..key..":"..name]
+            all=all+1
+            if v.invites[name] or a and a.status=="Confirmed" then came=came+1 end
+        end
+        return came>0 and came*2>=all
+    end
+    local own,other,mine={},{},{}
     for key,v in pairs(G.db.EVENTS) do
         if v.startTs and v.raid==run.raid and boss.at>=v.startTs-900 and boss.at<=v.endTs+1800 then
             local roster=G.db.ROSTERS[v.roster]
-            local leader=v.owner==n or roster and roster.owner==n
-            if leader or not G.edit(nil,n) and boss.players[v.owner] then
-                if event then return end
-                event,id=v,key
+            local team=G.eventTeam(v)
+            local same=team and team==G.team(n)
+            if v.owner==n or roster and roster.owner==n then own[#own+1]=key
+            -- Someone else's event: its owner is in the raid, or a leader or an officer
+            -- of the team runs it for them.
+            elseif not G.edit(nil,n) and boss.players[v.owner]
+                or G.edit(nil,n) and team and (same or boss.players[v.owner]) and ours(key,v) then
+                other[#other+1]=key
+                if same then mine[#mine+1]=key end
             end
         end
     end
-    if not id then return end
+    local found=#own>0 and own or #mine>0 and mine or other
+    if #found~=1 then return end
+    id=found[1]
+    event=G.db.EVENTS[id]
     local old=G.db.EVENTS["l:"..id]
     if old and old.run.lockID~=run.lockID then return end
     -- An officer can take over midway through a lockout with a shorter local log.

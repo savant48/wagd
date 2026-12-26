@@ -25,6 +25,7 @@ Hub.lua
 Sync.lua
 Alts.lua
 Live.lua
+Teams.lua
 Chat.lua
 Collection.lua
 Guild.lua

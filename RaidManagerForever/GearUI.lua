@@ -27,7 +27,7 @@ function R.search(query)
     local found={}
     for name in pairs(G.members) do
         folded[name]=folded[name] or R.lower(name)
-        if G.usesAddon(name) and folded[name]:find(q,1,true) then found[#found+1]=name end
+        if G.usesAddon(name) and G.personShown(name) and folded[name]:find(q,1,true) then found[#found+1]=name end
     end
     table.sort(found,function(a,b) return folded[a]<folded[b] end)
     return found

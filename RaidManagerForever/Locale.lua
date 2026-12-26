@@ -706,6 +706,33 @@ for key,value in pairs({
     ["Loading the guild roster..."]="Завантаження складу гільдії...",
     ["Home shows guild statistics, so it needs a guild. The wishlist, raids and loot work without one."]="«Головна» показує статистику гільдії, тому потрібна гільдія. Вішліст, рейди й лут працюють і без неї.",
 }) do uk[key]=value end
+-- Teams.
+for key,value in pairs({
+    ["Team"]="Склад",
+    ["My team"]="Мій склад",
+    ["Team shown"]="Показано склад",
+    ["All teams"]="Усі склади",
+    ["Choose team"]="Вибрати склад",
+    ["Change team"]="Змінити склад",
+    ["Move"]="Перейти",
+    ["Guild teams"]="Склади гільдії",
+    ["Whole guild"]="Уся гільдія",
+    ["For the whole guild"]="Для всієї гільдії",
+    ["Show only %s"]="Показувати лише %s",
+    ["Set by your guild rank."]="Визначено вашим рангом у гільдії.",
+    ["(your rosters)"]="(ваші ростери)",
+    ["Show rosters and events of"]="Показувати ростери й події",
+    ["You are now in %s."]="Тепер ви в складі %s.",
+    ["You left the rosters and coming events of %s."]="Ви вибули з ростерів і майбутніх подій складу %s.",
+    ["Choose your team to see its rosters and events."]="Виберіть свій склад, щоб бачити його ростери й події.",
+    ["You move from %s to %s. You leave the rosters and coming events of %s. Past events and loot history stay."]="Ви переходите зі складу %s до %s. Ви зникнете з ростерів і майбутніх подій складу %s. Минулі події та історія луту залишаться.",
+    ["A team is one guild rank. Members of a raid leader rank get raid leader rights by themselves."]="Склад — це один ранг гільдії. Учасники рангу рейд-лідерів отримують права рейд-лідера автоматично.",
+    ["Rank not found: %s"]="Ранг не знайдено: %s",
+    ["Choose rank"]="Вибрати ранг",
+    ["Pick a rank below"]="Виберіть нижче",
+    ["Two ranks are named %s: they count as one."]="Два ранги мають назву %s: вони рахуються як один.",
+    ["Another officer changed the teams. Check them and save again."]="Інший офіцер змінив склади. Перевірте їх і збережіть ще раз.",
+}) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
     return en[key] or key

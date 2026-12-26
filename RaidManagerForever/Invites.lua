@@ -36,9 +36,10 @@ local function mine()
     for _,b in ipairs(beacons()) do if b.rl==F.name then return b end end
 end
 local function status(id,name)
+    local ev=event(id)
+    if ev and G.leftEvent(id,ev,name) then return "Cancelled" end
     local a=G.db.EVENTS["r:"..id..":"..name]
     if a then return a.status end
-    local ev=event(id)
     return ev and name==ev.owner and "Confirmed" or "Pending"
 end
 local function title(ev) return ev.title and ev.title~="" and ev.title or ev.raid end
@@ -139,7 +140,7 @@ end
 
 function I.start(id)
     local ev=G.active() and event(id)
-    if not ev or not G.edit(ev.owner) then return end
+    if not ev or not G.manages(ev) then return end
     if IsInGroup() and not UnitIsGroupLeader("player") then
         F.say("You must be the group leader to start invites.")
         return
@@ -153,6 +154,12 @@ function I.start(id)
         expiresAt=math.max(now()+2700,ev.endTs)},"EVENT_INVITES") then return end
     if IsInGroup() and not IsInRaid() then C_PartyInfo.ConvertToRaid() end
     I.update()
+end
+
+-- The player moved to another team: stop inviting for the old one.
+function I.leaveTeam(team)
+    local b=mine()
+    if b and G.eventTeam(event(b.event))==team then I.stop(b.event) end
 end
 
 -- A confirmed player just logged in: hand them the beacon directly.
@@ -383,8 +390,10 @@ local function headerAction()
     end
     local best,rank
     for id,ev in pairs(G.db.EVENTS) do
-        if not id:match("^%a:") and event(id) and now()>=ev.startTs-3600 and now()<=ev.endTs and G.edit(ev.owner) then
-            local score=(ev.owner==F.name and 0 or 1e10)+ev.startTs
+        if not id:match("^%a:") and event(id) and now()>=ev.startTs-3600 and now()<=ev.endTs and G.manages(ev) then
+            -- My own event, then one of my team, then anybody's.
+            local team=G.eventTeam(ev)
+            local score=(ev.owner==F.name and 0 or team and team==G.team(F.name) and 1e10 or 2e10)+ev.startTs
             if not rank or score<rank then best,rank=id,score end
         end
     end
@@ -447,7 +456,7 @@ function I.card(list,id,top,w)
     local action
     if active and active.rl==F.name then action="stop"
     elseif active and joinable(active) then action="join"
-    elseif G.edit(ev.owner) and now()<=ev.endTs and not G.db.EVENTS["l:"..id]
+    elseif G.manages(ev) and now()<=ev.endTs and not G.db.EVENTS["l:"..id]
         and (ev.startTs-now()<7200 or date("%Y%m%d",ev.startTs)==date("%Y%m%d",now())) then action="start" end
     if not action then return top end
     list:button(11,top,w-22,M.btnLgH,T(styles[action][1]),function() run(action,id) end,styles[action][2])

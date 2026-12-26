@@ -33,7 +33,8 @@ function G.role(n)
     if not m then return "Raider" end
     if m.rank==0 then return "Guild Master" end
     local a=G.db.ROSTERS["@"..n]
-    return a and a.role or (m.rank==1 and "Officer" or "Raider")
+    if a then return a.role end
+    return m.rank==1 and "Officer" or G.rankLeads(m.rankName) and "Raid Leader" or "Raider"
 end
 function G.admin(n)
     local role=G.role(n)
@@ -179,8 +180,11 @@ local function seq()
     return G.db.clock
 end
 function G.id() return F.name..":"..seq() end
-local function allowed(d,k,v,n,old)
-    if not G.members[n] or old and old.deleted and not v.deleted then return false end
+-- `relayed`: a copy passed on during a sync. Its author may have left or lost the role
+-- since, which does not undo what they did, so only the shape of it is checked.
+local function allowed(d,k,v,n,old,relayed)
+    local kept=relayed and (d=="ROSTERS" or d=="EVENTS" and not v.player)
+    if not G.members[n] and not kept or old and old.deleted and not v.deleted then return false end
     if d=="DEBTS" then return F.usury.allowed(k,v,n,old) end
     if d=="BANK" then
         if k~="snapshot" or type(v.tabs)~="table" or type(v.at)~="number" or v.gold and type(v.gold)~="number" then return false end
@@ -203,6 +207,7 @@ local function allowed(d,k,v,n,old)
     if d=="WISHLIST" then
         if k~=n or type(v.wishlist)~="table" or type(v.equip)~="table" or type(v.updatedAt)~="number" or type(v.class)~="string" then return false end
         if v.main and (not H.roleStyle(v.main) or v.main=="off") or v.off and (not H.roleStyle(v.off) or v.off=="off") then return false end
+        if v.team and type(v.team)~="string" then return false end
         if v.tier and (type(v.tier)~="string" or #v.tier~=6 or v.tier:find("[^0-6]")) then return false end
         for id,w in pairs(v.wishlist) do
             if type(id)~="number" or not F.slots[w.slot] or not (w.p==1 or w.p==2 or w.p==3) then return false end
@@ -210,9 +215,10 @@ local function allowed(d,k,v,n,old)
         return true
     end
     if d=="ROSTERS" then
+        if k==G.teamsKey then return G.admin(n) and v.deleted==true and G.validTeams(v) end
         if k:sub(1,1)=="@" then
             local who=k:sub(2)
-            return G.members[who] and G.members[who].rank~=0 and
+            return G.members[n] and G.members[who] and G.members[who].rank~=0 and
                 (v.role=="Raider" or v.role=="Officer" or v.role=="Raid Leader") and
                 (G.members[n].rank==0 or G.admin(n) and v.role~="Officer" and not G.admin(who))
         end
@@ -221,7 +227,7 @@ local function allowed(d,k,v,n,old)
                 for _,member in ipairs(list) do if type(member)~="string" then return false end end
             end
         end
-        return G.edit(old and old.owner or v.owner,n) and (v.deleted or
+        return (kept or G.canWrite(old and old.owner or v.owner,G.validTeam(v.team) or old and old.team,n)) and (v.deleted or
             (v.size==10 or v.size==20 or v.size==40) and type(v.core)=="table" and type(v.bench)=="table" and type(v.owner)=="string" and type(v.name)=="string")
     end
     if d~="EVENTS" or v.event and G.db.EVENTS[v.event] and G.db.EVENTS[v.event].deleted then return false end
@@ -229,11 +235,11 @@ local function allowed(d,k,v,n,old)
         local ev=v.event and G.db.EVENTS[v.event]
         return ev~=nil and not ev.deleted and k=="i:"..v.event and type(v.active)=="boolean"
             and type(v.rl)=="string" and type(v.ts)=="number" and type(v.expiresAt)=="number"
-            and (not v.active or v.rl==n) and G.edit(ev.owner,n)
+            and (not v.active or v.rl==n) and G.canWrite(ev.owner,G.eventTeam(ev),n)
     end
     if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
     if v.run then
-        if k~="l:"..v.event or not G.edit(nil,n) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
+        if k~="l:"..v.event or not kept and not G.edit(nil,n) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
         for _,boss in ipairs(v.run.bosses) do
             if type(boss.name)~="string" or type(boss.players)~="table" then return false end
             for _,drop in ipairs(boss.drops) do
@@ -250,7 +256,7 @@ local function allowed(d,k,v,n,old)
         end
     end
     local roster=G.db.ROSTERS[v.roster or ""]
-    return G.edit(old and old.owner or roster and roster.owner or v.owner,n) and (v.deleted or
+    return (kept or G.canWrite(old and old.owner or roster and roster.owner or v.owner,G.eventTeam(v) or old and G.eventTeam(old),n)) and (v.deleted or
         type(v.startTs)=="number" and type(v.endTs)=="number" and v.endTs>v.startTs and
         type(v.invites)=="table" and type(v.raid)=="string" and type(v.title)=="string" and type(v.owner)=="string")
 end
@@ -303,6 +309,9 @@ local function commit(d,k,v,base)
         H.officer=G.admin(F.name)
         if k=="@"..F.name and G.active() and F.mainVisible() then H.close() H.draw() end
     end
+    if d=="ROSTERS" and k==G.teamsKey then
+        C_Timer.After(1,function() if G.db==db then G.trackTeam() G.refresh() end end)
+    elseif d=="WISHLIST" then G.cleanSoon() end
     G.refresh()
     if d=="EVENTS" and G.invites then G.invites.update() end
 end
@@ -429,11 +438,12 @@ function G.profile(cmd)
     if not G.key then return end
     local m=F.me
     G.put("WISHLIST",F.name,{class=m.class,wishlist=m.wishlist,tier=m.tier,equip=m.equip,got=m.got,
-        updatedAt=m.updatedAt,main=m.main,off=m.off,note=m.note,account=G.accountLink()},cmd or "WL_OPS",cmd and 3 or 10)
+        updatedAt=m.updatedAt,main=m.main,off=m.off,note=m.note,account=G.accountLink(),team=G.teamChoice()},cmd or "WL_OPS",cmd and 3 or 10)
 end
 function G.delete(d,k)
     local old=G.db[d][k]
-    if old then return G.put(d,k,{deleted=true,id=k,owner=old.owner,deletedAt=GetServerTime(),deletedBy=F.name},
+    -- The team stays on it: a raid leader's right to delete may come from there.
+    if old then return G.put(d,k,{deleted=true,id=k,owner=old.owner,team=old.team,roster=old.roster,deletedAt=GetServerTime(),deletedBy=F.name},
         d=="EVENTS" and "EVENT_DELETE" or "ROSTER_DELETE") end
 end
 local function manifest(d)
@@ -457,6 +467,12 @@ local function digest(d)
     for i=1,#str do h=(h*33+str:byte(i))%4294967296 end
     return h
 end
+-- Whether data is moving now, and whether this login has seen what others have.
+function G.exchanging() return session~=nil or next(serving)~=nil end
+local function peerOnline()
+    for n in pairs(G.peers) do if G.members[n] and G.members[n].online then return true end end
+    return false
+end
 local function watchdog(s)
     if session~=s then return end
     if paused or GetTime()-s.last<(s.bank and 4 or 9) then
@@ -465,6 +481,8 @@ local function watchdog(s)
     end
     if s.bank and not s.peer then F.say("No players online with current data") end
     if s.peer then parts[s.peer]=nil end
+    -- Nobody had anything different to send.
+    if not s.peer and not s.bank and peerOnline() then G.synced=true end
     session=nil
     status()
     G.refresh()
@@ -506,7 +524,7 @@ local function request(p,n)
     claims[p.id]=n
     -- Only an officer can pass on a role whose author is offline. If this one holds
     -- a role for the asker, it claims the request before anyone else.
-    local vouch=db.ROSTERS["@"..n] and G.admin(F.name) and p.h.ROSTERS and digest("ROSTERS")~=p.h.ROSTERS
+    local vouch=(db.ROSTERS["@"..n] or db.ROSTERS[G.teamsKey]) and G.admin(F.name) and p.h.ROSTERS and digest("ROSTERS")~=p.h.ROSTERS
     -- A peer that shares everything asked for should answer before a partial one.
     local delay=vouch and .1+math.random()*.3 or partial and 2.2+math.random()*.8 or .5+math.random()*1.5
     C_Timer.After(delay,function()
@@ -519,6 +537,19 @@ local function request(p,n)
         send({c="SYNC_CLAIM",id=p.id,target=n,ds=ds})
         C_Timer.After(45,function() if serving[n]==p then serving[n]=nil end end)
     end)
+end
+-- Rights before what needs them: officers, the teams with their leader ranks, raid
+-- leaders, rosters.
+local function rosterKeys(keys)
+    local out={}
+    for pass=1,4 do
+        for _,key in ipairs(keys) do
+            local v=G.db.ROSTERS[key]
+            local group=key==G.teamsKey and 2 or key:sub(1,1)~="@" and 4 or v and v.role=="Officer" and 1 or 3
+            if group==pass then out[#out+1]=key end
+        end
+    end
+    return out
 end
 local function receive(p,n,ch)
     local c,d,k=p.c,p.d,p.k
@@ -564,21 +595,16 @@ local function receive(p,n,ch)
                     for _,key in ipairs(records) do events[#events+1]=key end
                     ordered=events
                 end
-                if domain=="ROSTERS" then
-                    for pass=1,3 do
-                        for _,key in ipairs(ordered) do
-                            local v=G.db.ROSTERS[key]
-                            local group=key:sub(1,1)~="@" and 3 or v.role=="Officer" and 1 or 2
-                            if group==pass and v.rev>(m[key] or 0) then transmit(domain,key,n,m[key]) end
-                        end
-                    end
-                elseif domain~="BANK" then
+                if domain=="ROSTERS" then ordered=rosterKeys(ordered) end
+                if domain~="BANK" then
                     for _,key in ipairs(ordered) do
                         if version(domain,key)>(m[key] or 0) then transmit(domain,key,n,m[key]) end
                     end
                 end
                 -- A lender's record must arrive before the borrower's answer to it.
-                for _,key in ipairs(G.sorted(m)) do
+                local wanted=G.sorted(m)
+                if domain=="ROSTERS" then wanted=rosterKeys(wanted) end
+                for _,key in ipairs(wanted) do
                     local rev=m[key]
                     local current=version(domain,key)
                     if rev>current then need[#need+1]={domain,key,current} end
@@ -595,6 +621,7 @@ local function receive(p,n,ch)
         end
     elseif c=="SYNC_DONE" then
         if s and s.peer==n and p.id==s.id then
+            if not s.bank then G.synced=true end
             local function done()
                 if session==s then session=nil status() G.refresh() end
             end
@@ -643,7 +670,8 @@ local function receive(p,n,ch)
         -- Relayed copies never replace what we signed ourselves.
         if d=="DEBTS" and (F.usury.stale(v) or v.by==F.name and old) then return end
         if d=="EVENTS" and (v.startTs or v.ts or v.deletedAt or 0)<GetServerTime()-2592000 then return end
-        if d=="ROSTERS" and k:sub(1,1)=="@" and v.by~=n then
+        -- The list of teams names leader ranks, so it is a grant too.
+        if d=="ROSTERS" and (k:sub(1,1)=="@" or k==G.teamsKey) and v.by~=n then
             if old and old.rev>=v.rev then return end
             -- A cache does not authenticate the author of a grant. Ask the author directly.
             if not G.admin(n) or not allowed(d,k,v,n,old) then
@@ -659,7 +687,7 @@ local function receive(p,n,ch)
                 return
             end
         end
-        if not allowed(d,k,v,v.by,old) then
+        if not allowed(d,k,v,v.by,old,relay) then
             if relay and s.grants and (d=="ROSTERS" or d=="EVENTS") then
                 s.deferred=s.deferred or {}
                 if #s.deferred<200 then s.deferred[#s.deferred+1]=p end
@@ -754,7 +782,7 @@ local function switch(key)
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
     session,paused,G.online,G.syncDue,G.bankDue,G.catching=nil,false,false,nil,nil,nil
     G.key,G.members,G.peers=key,{},{}
-    G.started=nil
+    G.started,G.synced,G.viewTeam=nil,nil,nil
     G.pausedUntil=nil
     H.officer=false
     local root=RaidManagerForeverDB
@@ -880,8 +908,10 @@ function G.scan()
     end
     -- Recipes learned before the guild roster was ready.
     if G.shareLearned then G.shareLearned() end
+    G.rankStamp()
+    G.trackTeam()
     local mine=db.WISHLIST[F.name]
-    if not mine or mine.updatedAt~=F.me.updatedAt or not G.accountPublished(mine.account) then G.profile() end
+    if not mine or mine.updatedAt~=F.me.updatedAt or mine.team~=G.teamChoice() or not G.accountPublished(mine.account) then G.profile() end
     if G.entered and not G.started then
         G.started=true
         if G.lfg then G.lfg.login() end

@@ -964,6 +964,8 @@ local function settingsPage(s,view)
         y=y+wrapped(s,0,y,w,T("Your other characters in this guild are listed on your main's card."))+8
     end
 
+    if G.active() and G.key then y=y+H.teamSettings(s,y,w) end
+
     -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.
     local errorWidth,errorHeight=250,56
     local beside=w>=720
@@ -1508,6 +1510,7 @@ function H.draw()
         lfg.beta:Show()
         H.betaTag=lfg.beta
     end
+    if G.active() and G.key then H.teamSwitch(s,6,h-39-52,navW) end
     s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "tabActive" or "tab",6,true)
     if not G.active() and H.section>1 and H.section~=7 and H.section~=9 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)

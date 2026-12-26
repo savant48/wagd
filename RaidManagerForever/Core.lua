@@ -405,6 +405,10 @@ function F.tierRow(name, filterSlot, state)
     return row
 end
 
+-- Outside the group the lists follow the team shown in the menu.
+local function teammate(name,state)
+    return state~=F or not F.guild.active() or F.guild.personShown(name)
+end
 function F.tierRows(all, family, slot, most, state)
     state = state or F
     local rows = {}
@@ -416,7 +420,7 @@ function F.tierRows(all, family, slot, most, state)
     end
     for name in pairs(state.roster) do add(name) end
     if all then
-        for name in pairs(state.db) do if not state.roster[name] then add(name) end end
+        for name in pairs(state.db) do if not state.roster[name] and teammate(name,state) then add(name) end end
     end
     table.sort(rows,function(a,b)
         if a.known ~= b.known then return a.known end
@@ -451,7 +455,7 @@ function F.candidates(id, all, state)
     for name, record in pairs(state.db) do
         local member = state.roster[name]
         local wish = record.wishlist[id]
-        if wish and (all or member) then
+        if wish and (member or all and teammate(name,state)) then
             local reward = F.questHead[id] and F.partner(record.wishlist,id) or nil
             local live = state.inspected[name]
             if live and GetServerTime() - live.at > 300 then live = nil end

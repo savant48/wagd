@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as old:
             tar.extractall(Path(old) / commit)
         release += f"{name}=[[{Path(old).as_posix()}/{commit}/RaidManagerForever]]\n"
     LuaRuntime().execute(release + stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
+LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "flb.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "commands.lua").read_text(encoding="utf-8"))

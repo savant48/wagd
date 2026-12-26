@@ -14,8 +14,31 @@
 | ROS-06 | P1 | SB · Lua:live | + Core, коли Core повний; Core ↔ Bench; Remove | Повний Core не приймає; гравець не дублюється |
 | ROS-07 | P1 | SB | Пошук і фільтри TANK/RDD/MDD/HEAL, Show players without the addon | Список звужується; без збігів порожній |
 | ROS-08 | P0 | Lua:live · Гра | Видалення ростера з подіями | Питає підтвердження; зникає в усіх і не повертається від офлайн-гравця |
-| ROS-09 | P0 | SB:fl05-peers · Lua:live | Raider надсилає ростер; Raid Leader редагує чужий | Відхилено; РЛ змінює лише свої, офіцер і ГМ — усі |
+| ROS-09 | P0 | SB:fl05-peers · Lua:live | Raider надсилає ростер; Raid Leader редагує чужий | Відхилено; РЛ без складу змінює лише свої, РЛ складу — всі ростери складу (TEAM-08), офіцер і ГМ — усі |
 | ROS-10 | P1 | Гра | Гравець вийшов із гільдії | Зникає зі складу, ростерів і кешу |
+
+## Склади
+
+Дані: гільдія з рангами Guild Master, Officer, Out of Meta, Raider, Expedition, Raid Lead. Я — `Test Hero`, ГМ; `Drunk Wolf` має ранг Out of Meta, `Drunk Bear` — Expedition. У сендбоксі ранг міняє крок `setRank("Drunk Wolf", 4)` (від 0).
+
+| ID | П | Де | Кроки й дані | Очікувано |
+| --- | --- | --- | --- | --- |
+| TEAM-01 | P0 | SB:fl17-teams · Lua:teams | Складів немає; пройди Rosters, Calendar, Settings | Усе як раніше: немає перемикача над Settings, галочки «Show only…», поля Team у формі. ГМ бачить у Settings лише кнопку Guild teams |
+| TEAM-02 | P0 | SB:fl17-teams · Lua:teams | Settings → Guild teams; у стовпчику Team познач Out of Meta та Expedition, у Raid Leader — Raid Lead; Save | Вікно показує всі ранги. Після Save над Settings з’являється «Team shown», у Guild members біля гравця — назва складу |
+| TEAM-03 | P0 | Lua:teams | Рейдер і РЛ відкривають Settings | Кнопки Guild teams немає; підроблений список відхилено |
+| TEAM-04 | P0 | SB:fl17-teams · Lua:teams | Я без складу: натисни «Team shown» → під My team вибери Out of Meta. Потім вибери Expedition | Перший вибір — одразу. Другий питає; Cancel нічого не міняє, Move переводить |
+| TEAM-05 | P0 | SB:fl17-teams · Lua:teams | Rosters & Members, мій склад Out of Meta; галочка «Show only Out of Meta» | Стоїть першою, над «Show players without the addon». Увімкнена — лише гравці Out of Meta; знята — всі. Клік по напису теж діє |
+| TEAM-06 | P0 | SB:fl17-teams · Lua:teams | Ростер кожного складу й один «Whole guild»; перемикай «Team shown» | Типово видно свій склад і загальні. Інший склад — його ростери й події. All teams — усе. Те саме в календарі й на Home |
+| TEAM-07 | P0 | SB:fl17-teams · Lua:teams · Гра | Drunk Wolf у ростері та майбутній події Out of Meta; зміни його ранг на Expedition | Одразу зник із ростера, події та лічильника. Минула подія й лут не змінились. Поверни ранг за хвилину — старих місць немає |
+| TEAM-08 | P0 | Lua:teams | РЛ зі складом Out of Meta; ростер складу, створений офіцером; ростер Expedition | Свій склад: Edit roster, + Core, Create event, Delete є. Чужий і загальний ростер — кнопок немає |
+| TEAM-09 | P1 | SB:fl17-teams · Lua:teams | Додай у ростер Out of Meta гравця з Expedition (+ Core) або запроси в подію | Він лишається гостем і бачить цю подію, доки не натисне Decline |
+| TEAM-10 | P1 | Lua:teams | Edit roster → Team: зміни склад ростера, у якому є люди й подія; Save | Ніхто не зник із ростера й події |
+| TEAM-11 | P1 | Lua:teams | Create event → «For the whole guild» | Подію бачать усі склади, підтверджувати можуть усі |
+| TEAM-12 | P1 | Lua:teams · Гра | Перейменуй ранг складу; додай ранг вище; видали ранг складу | Нова назва; без змін; «Rank not found», ніхто не вибув, Choose rank прив’язує заново |
+| TEAM-13 | P1 | Lua:teams · Гра | РЛ переходить в інший склад, поки йде його Start invites | Збір спинено; його ростер лишився без нього; офіцер в Edit roster міняє Raid Leader |
+| TEAM-14 | P1 | Lua:teams | Два офіцери відкрили Guild teams, перший зберіг, другий тисне Save | Другому показано новий список і повідомлення в чаті, зміни першого цілі |
+| TEAM-15 | P1 | Lua:teams · Гра | Рейд складу веде РЛ, який не створював подію; закрий роздачу | Лут прикріплено до події складу. Якщо в рейді менше половини запрошених — не прикріплено |
+| TEAM-16 | P2 | SB:fl17-teams | Українська мова, вікна складу й Guild teams | Усе перекладено, назви рангів як у грі, написи не обрізані |
 
 ## Календар і рейд
 
