@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+- While the game blocks addon messages, the header shows Queue or Paused and what is waiting to be sent.
+
 ## 1.3.0
 - Rounded corners across the whole interface.
 - Wishlist items the character has already received are ticked.
