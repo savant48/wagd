@@ -82,12 +82,10 @@ more.bosses[1].players = { [raid[2]] = true, [raid[3]] = true }
 record(lead, "EVENTS", "l:" .. ev2, { event = ev2, ts = F.guild.db.EVENTS[ev2].startTs, run = more }, "EVENT_RAID_ID_UPD")
 wait(1)
 local view = F.guild.view()
-local n = #view.lockouts["Raid ID #0-4711"]
--- FINDING D-5: attendance is kept per Raid ID; correct: 9 people for the first event and 2 for the second.
-local locks = 0
-for _ in pairs(view.lockouts) do locks = locks + 1 end
-expect(locks == 1, "one list for two events: " .. locks)
-expect(n == 2 or n == 9, "people in it: " .. n)
+local came = {}
+for _, e in ipairs(view.events) do came[e.id] = e.present and #e.present end
+expect(came[ev2] == 2, "the second evening has its own two people: " .. tostring(came[ev2]))
+for id, n in pairs(came) do if id ~= ev2 then expect(n == 9, "the first one keeps its nine: " .. n) end end
 nav("Home")
 nav("Calendar")
 wait(.5)

@@ -43,5 +43,6 @@ S.enter("Barrow Deeps") S.kill(3001, "Chillhowl") S.tick(2)
 S.check("RS26-5", a.F.Loot.run.lockID == "0-5000" and #a.F.Loot.run.bosses == 1, "a new lockout starts a new run")
 S.open(a, { X }) S.start(a) S.tick(1) S.loot(N[3], X) S.tick(4)
 S.check("RS26-6", S.history(a, ev).lockID == "0-4711", "the event keeps its first lockout")
+S.leave(a.group, N[1]) S.tick(200)
 local where for k, v in pairs(a.F.guild.db.EVENTS) do if v.run and v.run.lockID == "0-5000" then where = k end end
 S.check("RS26-7", where ~= nil, "loot of the second lockout inside the same event is kept somewhere in the guild")

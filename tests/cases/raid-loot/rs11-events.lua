@@ -9,7 +9,7 @@ local function night(o)
     w.l = w[L]
     return w
 end
-local function go(w, name, map) S.raid(raid, L) S.enter(name or BD, nil, map) end
+local function go(w, name, map) S.raid({ unpack(raid) }, L) S.enter(name or BD, nil, map) end
 
 do local w = night() go(w) E.boss(w.l, 3001, "Chillhowl", 4711, X)
     local n = 0 for k in pairs(w.gm.F.guild.db.EVENTS) do n = n + 1 end
@@ -117,7 +117,10 @@ do local w = night()
     local run, text = E.seen(w, a)
     local locks = {} for _, r in pairs(w.l.F.Loot.history) do locks[#locks + 1] = r.lockID end
     S.check("RS11-15", #locks == 2, "новий КД того ж вечора: у лідера два окремі записи")
-    S.check("RS11-16", run and #run.bosses == 2, "…а на івенті видно обидва КД: " .. text)
+    S.leave(w.l.group, L) S.tick(200)
+    local other for k, v in pairs(w.gm.F.guild.db.EVENTS) do if v.auto then other = k end end
+    local second, t2 = nil, "немає" if other then second, t2 = E.seen(w, other) end
+    S.check("RS11-16", run and #run.bosses == 1 and second and #second.bosses == 1, "…на івенті лише перший КД, другий має свій автоматичний: " .. text .. " | " .. t2)
 end
 do local w = night()
     local a = S.eventBy(w.l, "Gone", { invites = raid })

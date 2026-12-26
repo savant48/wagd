@@ -544,7 +544,7 @@ local function remove(p)
     s:button(257,110,130,34,T("Remove"),function() if not live then return H.demo() end G.move(S.groups[group].id,p.name) H.close() end,"bad")
 end
 local function participants(e)
-    local rows=S.lockouts[e.lock]
+    local rows=e.present or S.lockouts[e.lock]
     if not rows then return end
     local run=F.Loot.eventRun(e)
     local s=H.modal(480,run and 408 or 362,e.lock.."   •   "..e.raid)
@@ -565,7 +565,7 @@ local function participants(e)
 end
 local function eventHistory(e)
     local run=F.Loot.eventRun(e)
-    local attendance=S.lockouts[e.lock] and function() participants(e) end
+    local attendance=(e.present or S.lockouts[e.lock]) and function() participants(e) end
     if run then F.Loot.openEvent(run,attendance)
     elseif attendance then attendance() end
 end
@@ -681,7 +681,7 @@ local function roster(s,g)
         s:full(s:label(10,y+4,tw,22,eventTitle(e),white,12,true),10,y+4,tw,22)
         s:label(10,y+28,tw,24,F.ui.color(("%02d.%02d.%04d"):format(e.day,e.month or 12,e.year or 2026).."  •  "..e.time,gold).."    "..T("Confirmed").."  "..count(e),muted,10)
         if e.lock then
-            local rows=S.lockouts[e.lock]
+            local rows=e.present or S.lockouts[e.lock]
             local label=e.lock..(rows and " ("..#rows..")" or "")
             s:button(w-224,y+17,132,27,label,function()
                 if rows then participants(e) else eventHistory(e) end
@@ -897,7 +897,8 @@ local function eventCard(list,index,y)
     -- A narrow day panel stacks everything that otherwise shares a line.
     local narrow=w<250
     list:label(11,y+39,96,18,e.time,white,11)
-    local leader=T("RL").."  "..H.name(S.people[S.groups[e.group].leader])
+    local leader=e.auto and T("Auto-created")
+        or T("RL").."  "..H.name(S.people[S.groups[e.group].leader])
     if narrow then list:label(11,y+57,w-22,18,leader,white,10,true)
     else list:label(107,y+39,w-118,18,leader,white,10,true,"RIGHT") end
     list:label(11,y+(narrow and 75 or 59),narrow and w-22 or w-125,20,T("Confirmed").."  "..count(e),muted,11)
@@ -906,7 +907,7 @@ local function eventCard(list,index,y)
     displayed[e]={run=run,drops=drops,count=run and #run.bosses}
     local lock=e.lock or (e.lockID and "Raid ID #"..e.lockID)
     if lock then
-        local open=(run or S.lockouts[lock]) and function() eventHistory(e) end
+        local open=(run or e.present or S.lockouts[lock]) and function() eventHistory(e) end
         list:button(narrow and 11 or w-121,y+(narrow and 97 or 59),narrow and w-22 or 110,20,lock,open,"on",nil,false,10)
     end
     if narrow then rule=y+(lock and 123 or 99) end
@@ -935,9 +936,14 @@ local function eventCard(list,index,y)
             local h=math.max(20,note:GetStringHeight()+5)
             note:SetHeight(h) top=top+h
         end
+        -- Only one player's addon saw this loot: a raid leader or an officer looks and accepts.
+        if e.unconfirmed then
+            list:button(11,top,w-22,24,T("Confirm loot record"),function() G.confirmLoot(e.id) end,"good")
+            top=top+31
+        end
         if G.manages(G.db.EVENTS[e.id]) then
-            list:button(11,top,(w-30)/2,24,T("Edit event"),function() eventModal(e) end)
-            list:button(19+(w-30)/2,top,(w-30)/2,24,T("Delete"),function()
+            if not e.auto then list:button(11,top,(w-30)/2,24,T("Edit event"),function() eventModal(e) end) end
+            list:button(e.auto and 11 or 19+(w-30)/2,top,e.auto and w-22 or (w-30)/2,24,T("Delete"),function()
                 G.confirm(T("Delete event?"),function() G.delete("EVENTS",e.id) end)
             end,"bad")
             top=top+31

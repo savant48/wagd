@@ -239,7 +239,10 @@ local function allowed(d,k,v,n,old,relayed)
     end
     if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
     if v.run then
-        if k~="l:"..v.event or not kept and not G.edit(nil,n) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
+        -- "p:": what a player without rights saw. It counts once two players agree (G.eventLoot).
+        local offer=type(v.author)=="string"
+        if offer and (k~="p:"..v.event..":"..v.author or not kept and v.author~=n)
+            or not offer and (k~="l:"..v.event or not kept and not G.edit(nil,n)) or type(v.ts)~="number" or not v.run.lockID or type(v.run.started)~="number" then return false end
         for _,boss in ipairs(v.run.bosses) do
             if type(boss.name)~="string" or type(boss.players)~="table" then return false end
             for _,drop in ipairs(boss.drops) do
@@ -248,7 +251,7 @@ local function allowed(d,k,v,n,old,relayed)
         end
         return true
     end
-    if k:match("^[rl]:") then return false end
+    if k:match("^[rlp]:") then return false end
     if not v.deleted then
         if not (v.size==10 or v.size==20 or v.size==40) or type(v.invites)~="table" then return false end
         for name,role in pairs(v.invites) do
@@ -928,7 +931,10 @@ end
 -- A block can start or end without any event this addon hears, so look once a
 -- second: the header follows it, and a paused queue cannot stay stuck.
 local seen
+local beat=0
 local function watch()
+    beat=beat+1
+    if beat%20==0 then G.settleRaids() end
     if paused and not F.locked() then G.wake() end
     local state=G.status()
     -- A held state is redrawn every time: its tooltip follows combat and the queue.
@@ -938,6 +944,7 @@ function G.init()
     local root=RaidManagerForeverDB
     root.settings=root.settings or {autoUpdate=true}
     G.settings=root.settings
+    G.loginAt=GetTime()
     local scale=tonumber(G.settings.uiScale) or 85
     G.settings.uiScale=math.max(65,math.min(115,math.floor(scale/5+.5)*5))
     F.ThemeManager.load(G.settings,root)
