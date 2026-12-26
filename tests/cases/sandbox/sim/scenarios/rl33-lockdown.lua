@@ -55,15 +55,15 @@ end
 local n, longest = 0, 0
 for _, w in ipairs(rmfWorld.whispers) do if w.text:find("^!FWL2:N:") then n = n + 1 longest = math.max(longest, #w.text) end end
 expect(n == total and longest <= 255, ("chat lines sent %d of %d, longest %d"):format(n, total, longest))
--- Unlocked in the middle: the strip goes. Are the answers sent now by themselves?
+-- Unlocked in the middle: the strip goes and the answers leave by themselves.
 L.prompt(b, b.drops[1])
 click(G.RaidManagerForeverLootVote.actions[3])
 wait(.3)
 lockdown(false)
-wait(2)
+-- The addon looks every 3 s whether the chat is open again, then waits up to 3.5 s more.
+wait(10)
 expect(not sync:IsShown(), "the strip goes with the lockdown")
--- FINDING D-1: the answer chosen under lockdown should leave by itself now; correct: >= 1 packet.
-expect(#sentRaid("V") + #sentRaid("N") == 0, "sent after the unlock: " .. #sentRaid("V") + #sentRaid("N"))
+expect(#sentRaid("V") + #sentRaid("N") >= 1, "the answer chosen under lockdown leaves by itself")
 expect(b.drops[1].rows[me].answer == 3, "while my own table says it is answered")
 slash("/rmf loot")
 wait(.5)
