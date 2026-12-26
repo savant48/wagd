@@ -666,6 +666,7 @@ function events.PLAYER_LOGIN()
     end
     F.createMinimapButton()
     F.applyHotkey()
+    F.prewarm()
 end
 function events.PLAYER_ENTERING_WORLD()
     roster()

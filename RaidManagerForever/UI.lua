@@ -1,6 +1,7 @@
 local addon, F = ...
 local T = F.T
 local win, tabs, pages, status, dialog, render, selectTab, reopen, stale, edit
+local ensure, warming
 local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
@@ -1557,7 +1558,17 @@ function F.refresh()
 end
 
 local backToLoot
-local function build()
+-- The tab of the raid pages that is highlighted and on top, drawn or not.
+local function choose(index)
+    tab=index
+    for i,b in pairs(tabs) do subtab(b,tab == i) end
+    for i=1,5 do
+        pages[i]:SetShown(tab == i)
+    end
+end
+
+-- "pause" hands the frame back between the parts when the window is built ahead.
+local function build(pause)
     win = CreateFrame("Frame","RaidManagerForeverWindow",UIParent)
     win:SetSize(F.hub.width(),580)
     win:SetPoint("CENTER")
@@ -1573,6 +1584,14 @@ local function build()
     local area=F.hub.build(win)
     local geometry,lists={},{}
     placements,raidLists=geometry,lists
+    local function step()
+        if not pause then return end
+        -- Whatever is placed between the frames is not part of the raid pages.
+        local p,l=placements,raidLists
+        placements,raidLists=nil,nil
+        pause()
+        placements,raidLists=p,l
+    end
     tabs,pages={},{}
     local labels={"Raid Browser","My Character","Demand","Set Priority","Gear Check"}
     local widths={128,120,96,136,124}
@@ -1614,10 +1633,15 @@ local function build()
     if F.hasDevModule() then
         win.devButton=button(area,840,564,144,M.btnH,"Dev",function() F.toggleDeveloper() end)
     end
+    step()
     buildBrowser(pages[1])
+    step()
     buildCharacter(pages[2])
+    step()
     buildLoot(pages[3])
+    step()
     buildSets(pages[4])
+    step()
     F.gear.build(pages[5])
     -- Import FLB is as wide as its caption and stays on the right edge, so the
     -- proportional layout leaves it alone.
@@ -1671,6 +1695,8 @@ local function build()
         for _,page in ipairs(pages) do if page.resize then page.resize(w,pageHeight) end end
         if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
     end
+    step()
+    choose(tab)
     buildEditor()
     win:SetScript("OnHide",function()
         F.hub.close()
@@ -1688,17 +1714,46 @@ local function build()
     end)
 end
 
-selectTab = function(index)
+-- One part of the window built ahead; false once there is nothing left to do.
+local function warm()
+    if not warming then return false end
+    local ok,err=coroutine.resume(warming)
+    if not ok then geterrorhandler()(err) end
+    if not ok or coroutine.status(warming)=="dead" then warming=nil end
+    return warming~=nil
+end
+-- The whole window, now.
+ensure=function()
+    while warm() do end
     if not win then build() end
+end
+
+-- Built hidden a while after login, a part per frame, so that the first opening
+-- costs what any other does. It waits out a fight.
+function F.prewarm()
+    local function step()
+        if not warming then return end
+        if InCombatLockdown() then C_Timer.After(2,step) return end
+        if warm() then C_Timer.After(0,step) end
+    end
+    C_Timer.After(5,function()
+        if win then return end
+        warming=coroutine.create(function()
+            build(coroutine.yield)
+            coroutine.yield()
+            F.hub.warm()
+        end)
+        step()
+    end)
+end
+
+selectTab = function(index)
+    ensure()
     F.Loot.showSurface(false)
-    tab = index
     dialog:Hide()
     F.hub.go(1)
     win:Show()
-    for i,b in pairs(tabs) do subtab(b,tab == i) end
-    for i=1,5 do
-        pages[i]:SetShown(tab == i)
-    end
+    choose(index)
     if tab == 4 and not test then F.scanTier() end
     if F.lootVisible() then F.queueInspect() end
     render()
@@ -1710,7 +1765,7 @@ reopen = function(section)
     dialog:Hide()
     stale=true
     win:Show()
-    F.hub.go(section)
+    F.hub.open(section)
     if tab == 4 and not test then F.scanTier() end
     if F.lootVisible() then F.queueInspect() end
 end
@@ -1781,18 +1836,15 @@ function F.openSettings(fromLoot)
     F.hub.go(7)
 end
 function F.toggle()
-    if F.mainVisible() then win:Hide() else
-        local section=F.hub.section
-        -- The first window also sets the raid pages up, so it still draws both.
-        if win and section~=1 then reopen(section) return end
-        selectTab(tab)
-        if section~=1 then F.hub.go(section) end
-    end
+    if F.mainVisible() then win:Hide() return end
+    ensure()
+    local section=F.hub.section
+    if section~=1 then reopen(section) else selectTab(tab) end
 end
 
 -- The optional wish/gear preview is only entered by an explicit Test views click.
 function F.openTestView(state,id)
-    if not win then build() end
+    ensure()
     if not savedView then
         savedView={filters=pages[4].filters({}),tab=tab,viewed=viewed,all=all,title=lootTitle,drops=drops,focus=focus,
             raid=demandRaid,boss=demandBoss,query=demandText}

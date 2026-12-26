@@ -38,7 +38,17 @@ local function breathe()
     if job and not job.atomic and coroutine.running()==job.co
         and debugprofilestop()-job.started>=job.budget then coroutine.yield() end
 end
-local function run(j,budget)
+local run
+local function later(j)
+    if j.queued then return end
+    j.queued=true
+    C_Timer.After(0,function()
+        j.queued=nil
+        if job~=j then return end
+        if H.win:IsShown() then run(j,BUDGET) else H.cancel() end
+    end)
+end
+run=function(j,budget)
     j.started,j.budget=debugprofilestop(),budget
     local ok,err=coroutine.resume(j.co)
     if job~=j then return end
@@ -47,13 +57,8 @@ local function run(j,budget)
         geterrorhandler()(err)
     elseif coroutine.status(j.co)=="dead" then
         job,H.drawn=nil,j.section
-    elseif not j.queued then
-        j.queued=true
-        C_Timer.After(0,function()
-            j.queued=nil
-            if job~=j then return end
-            if H.win:IsShown() then run(j,BUDGET) else H.cancel() end
-        end)
+    else
+        later(j)
     end
 end
 function H.cancel() job,H.drawn=nil,nil end
@@ -485,6 +490,7 @@ end
 -- A page not yet on screen appears in portions. Redrawing a finished one stays
 -- within the frame, so nothing blinks.
 function H.redraw(filtering)
+    if H.warming then return end
     if job and coroutine.running()==job.co then return end
     local old,section=job,H.section
     job=nil
@@ -502,7 +508,26 @@ function H.redraw(filtering)
     H.drawn=nil
     job={section=section,filtering=filtering,restarts=restarts,
         co=coroutine.create(function() paint(section,filtering) end)}
-    run(job,BUDGET)
+    if H.opening then
+        -- The frame that opens the window draws its shell only. What the page
+        -- showed last time must not stay in view until the next one.
+        H.body:begin()
+        later(job)
+    else
+        run(job,BUDGET)
+    end
+end
+-- Showing the window: the page starts a frame after the shell.
+function H.open(section)
+    H.opening=true
+    H.go(section)
+    H.opening=nil
+end
+-- Draws the shell of a window nobody sees yet, and leaves the page alone.
+function H.warm()
+    H.warming=true
+    H.draw()
+    H.warming=nil
 end
 function H.filter() H.redraw(true) end
 -- A dialog that changed something temporary undoes it here.

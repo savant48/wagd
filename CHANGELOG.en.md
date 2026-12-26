@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- Rounded corners across the whole interface.
+- Wishlist items the character has already received are ticked.
+- The window opens and switches tabs without freezing.
+- Fixed the fill of class rows and the Shaman colour.
+
 ## 1.2.1
 - FLB import: Best in slot is read separately for Main Hand and Off Hand.
 
