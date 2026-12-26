@@ -204,19 +204,44 @@ local function noteButton(parent,x,y,action)
     return b
 end
 local function signed(n) return n>0 and color("+"..n,"77e2cf") or color(tostring(n),"ff8f8f") end
+-- The history names its item in plain text: no box, hover light or press, as
+-- nothing opens from here. Only the tooltip and Shift-click remain.
+local function buildHeading(view)
+    local frame=u.panel(view,16,48,44,44)
+    local picture=frame:CreateTexture(nil,"ARTWORK")
+    picture:SetAllPoints()
+    picture:SetTexCoord(.07,.93,.07,.93)
+    F.ThemeManager.mask(frame,picture)
+    local head={picture=picture,name=text(view,72,47,600,22),about=text(view,72,70,880,22,"","GameFontHighlightSmall")}
+    local hover=u.panel(view,16,48,44,44)
+    head.hover=hover
+    hover:EnableMouse(true)
+    hover:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_CURSOR_RIGHT")
+        GameTooltip:SetItemByID(self.id)
+        GameTooltip:Show()
+    end)
+    hover:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    hover:SetScript("OnMouseUp",function(self) u.shiftLink(self.id) end)
+    return head
+end
 -- The calendar owns an independent selection. Only the live table wires up loot actions.
 local function buildTableBody(win,state)
+    local history=state~=L
     local function picker(x,w,label,i)
         text(win,x,44,w,18,color(label,muted),"GameFontHighlightSmall")
         local b=button(win,x,64,w,36,"",function() choose(i,math.min(x,610)) end)
         b.label:SetJustifyH("LEFT")
         return b
     end
-    win.run=picker(16,318,"RAID   /   LOCKOUT",1)
-    win.boss=picker(344,256,"BOSS",2)
-    win.dropIcon=u.icon(win,610,64,36,function() choose(3,610) end)
-    win.item=picker(652,300,"DROP",3)
-    u.tipTarget(win.item)
+    if history then win.head=buildHeading(win)
+    else
+        win.run=picker(16,318,"RAID   /   LOCKOUT",1)
+        win.boss=picker(344,256,"BOSS",2)
+        win.dropIcon=u.icon(win,610,64,36,function() choose(3,610) end)
+        win.item=picker(652,300,"DROP",3)
+        u.tipTarget(win.item)
+    end
     win.status=text(win,17,106,930,24,"","GameFontHighlightSmall")
     for _,h in ipairs({{28,"PLAYER",195},{232,"CLASS",100},{338,"ANSWER",130},{474,"WISH",96},
         {576,"EQUIPPED",95},{676,"NOTE",50},{731,"ROLL",60},{796,"BONUS",60},{861,"TOTAL",90}}) do
@@ -253,7 +278,9 @@ local function buildTableBody(win,state)
             local equipped=r.gear and r.gear[i] or 0
             u.setIcon(v,equipped)
             v.wishes={}
-            v:SetShown(i==1 or equipped>0)
+            -- In the history an empty slot would only be a button that does nothing.
+            v:SetShown(equipped>0 or i==1 and not history)
+            if history then F.hub.still(v) end
         end
         local head=state.drop.id
         local reward
@@ -266,11 +293,18 @@ local function buildTableBody(win,state)
             u.setIcon(row.reward,reward)
             row.reward.wishes=u.pairList(head,reward)
         end
+        if history then
+            F.hub.still(row.reward)
+            F.hub.still(row.letter)
+            row.letter:SetShown(r.note~=nil)
+        end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
         row.bonus:SetText(r.bonus and signed(r.bonus) or "")
         row.total:SetText(r.roll and tostring(L.total(r)) or "")
         row:EnableMouse(not not (state.pick or state==L and L.leader(L.boss) and not L.drop.winner))
         u.active(row,(state==L and selected or state.selected)==r.name or won)
+        -- A reader of the history cannot pick anyone: flat rows, not buttons.
+        if history and not state.pick then u.style(row,won and "cardSelected" or "inset") end
     end)
     win.empty=text(win,32,218,904,60,"","GameFontHighlight","CENTER")
 end
@@ -313,11 +347,21 @@ end
 local function paintTable(win,state,live)
     local b,d=state.boss,state.drop
     local history=state~=L
-    win.run.label:SetText("   "..runTitle(state.view))
-    win.boss.label:SetText("   "..(b and b.name or T("No boss kills")))
-    win.item.label:SetText("   "..dropTitle(d))
-    win.item.id=d and d.id
-    u.setIcon(win.dropIcon,win.item.id)
+    if history then
+        local head=win.head
+        local name,texture=u.item(d.id)
+        head.picture:SetTexture(texture)
+        head.name:SetText(name)
+        head.about:SetText(color(b.name,gold).."     "..color(runTitle(state.view),muted))
+        head.hover.id=d.id
+        head.hover:SetSize(64+head.name:GetStringWidth(),44)
+    else
+        win.run.label:SetText("   "..runTitle(state.view))
+        win.boss.label:SetText("   "..(b and b.name or T("No boss kills")))
+        win.item.label:SetText("   "..dropTitle(d))
+        win.item.id=d and d.id
+        u.setIcon(win.dropIcon,win.item.id)
+    end
     local rows=d and d.rows and L.rows(d) or {}
     if state.pick and d then
         -- Everybody who was there can turn out to be the recipient.
@@ -367,11 +411,9 @@ local function paintList()
     for _,b in ipairs(run.bosses) do items=items+#b.drops end
     s:begin()
     s.frame:Show()
-    s:label(16,44,318,18,T("RAID   /   LOCKOUT"),muted,11)
-    s:box(16,64,318,36,"plain")
-    s:label(20,64,310,36,"   "..runTitle(run))
-    s:label(348,64,240,36,T("Bosses %d   /   Items %d"):format(#run.bosses,items),muted)
-    s:label(592,64,360,36,T("Click an item for answers and rolls."),muted,11,false,"RIGHT")
+    s:label(16,47,600,22,runTitle(run),nil,14,true)
+    s:label(16,70,600,22,T("Bosses %d   /   Items %d"):format(#run.bosses,items),muted,11)
+    s:label(592,70,360,22,T("Click an item for answers and rolls."),muted,11,false,"RIGHT")
     for _,h in ipairs({{76,"ITEM"},{506,"RECEIVED BY"},{766,"ROLL"}}) do
         s:label(h[1],106,170,18,T(h[2]),muted,11)
     end
@@ -381,7 +423,7 @@ local function paintList()
     for _,b in ipairs(run.bosses) do
         local h=38+math.max(1,#b.drops)*36
         list:box(0,y,list.w,h,"panel")
-        list:box(4,y+4,list.w-8,28,"cardSelected")
+        list:box(12,y+33,list.w-24,1,"divider")
         list:label(16,y+4,560,28,b.name,gold,14,true)
         list:label(list.w-216,y+4,200,28,u.stamp(b.at),muted,11,false,"RIGHT")
         local top=y+36
@@ -418,7 +460,8 @@ local function paintDetail()
     local drops=state.boss.drops
     for i,icon in ipairs(view.icons) do
         local d=drops[i]
-        icon:SetShown(d~=nil)
+        -- A lone item has nothing to switch to.
+        icon:SetShown(d~=nil and #drops>1)
         if d then
             u.setIcon(icon,d.id)
             u.active(icon,d==state.drop)
@@ -446,11 +489,6 @@ local function buildArchive(parent)
     local view=u.panel(archive,0,0,tableW,tableH)
     archive.detail=view
     buildTableBody(view,state)
-    view.run:EnableMouse(false)
-    view.boss:EnableMouse(false)
-    local function link() u.shiftLink(state.drop.id) end
-    view.item:SetScript("OnClick",link)
-    view.dropIcon:SetScript("OnClick",link)
     view.icons={}
     for i=1,16 do
         view.icons[i]=u.icon(view,16+(i-1)*42,554,36,function()
