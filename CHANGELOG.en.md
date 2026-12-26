@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.6
+- Professions: the item tooltip opens only over the recipe name itself; reagents show over the whole cell.
+
 ## 1.4.5
 - Loot history: "Equipped" keeps what was worn at the kill; the raid is inspected right after the boss.
 - Attendance opens over the loot history; Escape comes back to it.
