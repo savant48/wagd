@@ -289,6 +289,8 @@ local function kill(id,title)
     if not F.preview then L.select(run,boss) L.closeVote() end
     F.guild.finish(boss)
     if RequestRaidInfo then RequestRaidInfo() end
+    -- What the raid wears now is what it wore at this kill.
+    F.queueInspect()
     F.refresh()
 end
 
@@ -320,12 +322,41 @@ local function addDrop(b,s,id,copy)
     end
     return d
 end
-function L.inspect(name,equip)
+-- How long after a kill the raid is still inspected for what it wore there.
+local KILL_GEAR=300
+-- The kill the raid is being inspected for, if it is recent enough.
+function L.inspectSince()
     local b=L.run and L.run.bosses[#L.run.bosses]
-    if not b or b.closed then return end
-    for _,d in ipairs(b.drops) do
-        local r=d.rows[name]
-        if r and not r.reported and not d.winner then r.gear=gear(r.slot,equip) end
+    if not F.preview and b and F.raiding() and now()-b.at<KILL_GEAR then return b.at end
+end
+-- The first look at a player after the kill stays: later changes of gear are not
+-- what was worn there. A player not reached before the award is still filled in.
+local upload
+function L.inspect(name,equip)
+    local run=L.run
+    if not run then return end
+    local changed
+    for i,b in ipairs(run.bosses) do
+        if now()-b.at<KILL_GEAR or i==#run.bosses and not b.closed then
+            for _,d in ipairs(b.drops) do
+                local r=d.rows[name]
+                if r and not r.reported and not r.seen then
+                    local g=gear(r.slot,equip)
+                    -- The winner may wear the item already.
+                    if (g[1]>0 or g[2]>0) and not (d.winner==name and (g[1]==d.id or g[2]==d.id)) then
+                        r.gear,r.seen,changed=g,true,b
+                    end
+                end
+            end
+        end
+    end
+    -- The guild may hold the record already: send it again once the round is over.
+    if changed and not upload then
+        upload=true
+        C_Timer.After(30,function()
+            upload=nil
+            F.guild.finish(changed,run)
+        end)
     end
 end
 function L.live(b)
@@ -339,7 +370,7 @@ function L.live(b)
 end
 function L.inspectActive()
     local b=L.run and L.run.bosses[#L.run.bosses]
-    return not F.preview and L.live(b) and #b.drops>0
+    return not F.preview and (L.live(b) and #b.drops>0 or L.inspectSince()~=nil)
 end
 -- Master Loot, and who the Master Looter is. nil: the client does not tell the method.
 local function method()

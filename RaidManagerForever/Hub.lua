@@ -24,6 +24,7 @@ function H.nick(name,class) return U.color(name,H.classHex(name,class)) end
 -- What Escape closes before the window itself: each returns true if it closed something.
 H.closers={}
 function H.dismiss()
+    if H.closePopup() then return true end
     if H.overlay.frame:IsShown() then H.close() return true end
     for _,close in ipairs(H.closers) do if close() then return true end end
 end
@@ -642,7 +643,39 @@ local function dialogClosed()
     H.onClose=nil
     if undo then undo() end
 end
+-- A small window on top of an open dialog, which stays as it is underneath.
+function H.closePopup()
+    if not H.veil or not H.veil.frame:IsShown() then return end
+    H.popupWindow:begin()
+    H.veil:begin()
+    H.veil.frame:Hide()
+    return true
+end
+function H.popup(w,h,title)
+    if not H.veil then
+        H.veil=H.surface(H.overlay.frame,0,0,H.width(),H.h,40)
+        H.popupWindow=H.surface(H.veil.frame,0,0,1,1,10)
+    end
+    local s,m=H.veil,H.popupWindow
+    s.frame:SetSize(H.width(),H.h)
+    s:begin()
+    s.frame:Show()
+    local shade=s:button(0,0,H.width(),H.h,"",H.closePopup,"shade")
+    shade:SetAlpha(.6)
+    -- The wheel must not scroll what is underneath.
+    shade:EnableMouseWheel(true)
+    shade:SetScript("OnMouseWheel",function() end)
+    m:begin()
+    m.frame:ClearAllPoints()
+    U.place(m.frame,(H.w-w)/2,(H.h-h)/2,w,h)
+    m.frame:EnableMouse(true)
+    U.style(m.frame,"modal")
+    m:label(18,8,w-65,32,title,gold,15,true)
+    m:button(w-40,8,30,30,"",H.closePopup,"plain",13)
+    return m
+end
 function H.close()
+    H.closePopup()
     dialogClosed()
     H.modalID=(H.modalID or 0)+1
     H.overlay.frame:Hide()
@@ -659,6 +692,7 @@ local function closeFonts()
 end
 H.closers[#H.closers+1]=closeFonts
 function H.modal(w,h,title,anchorX,anchorY)
+    H.closePopup()
     dialogClosed()
     closeFonts()
     H.modalID=(H.modalID or 0)+1

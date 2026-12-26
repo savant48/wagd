@@ -78,6 +78,10 @@ wait(.3)
 saveScene("04-attendance")
 key("ESCAPE")
 wait(.3)
+-- Attendance lies over the history: the first Escape comes back to it.
+expectText("Received by") expectNoText("1 / 2")
+key("ESCAPE")
+wait(.3)
 -- A second event on the same lockout: the raid goes on tomorrow.
 local ev2 = raidEvent("Barrow Deeps", { owner = lead, n = 2, invites = raid, core = raid, title = "Night two", from = 60, to = 9000 })
 local more = F.guild.copy(run)

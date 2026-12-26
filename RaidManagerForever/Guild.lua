@@ -543,14 +543,15 @@ local function remove(p)
     s:button(117,110,130,34,T("Cancel"),H.close)
     s:button(257,110,130,34,T("Remove"),function() if not live then return H.demo() end G.move(S.groups[group].id,p.name) H.close() end,"bad")
 end
-local function participants(e)
+-- "over": opened from the loot history, which stays underneath.
+local function participants(e,over)
     local rows=e.present or S.lockouts[e.lock]
     if not rows then return end
-    local run=F.Loot.eventRun(e)
-    local s=H.modal(480,run and 408 or 362,e.lock.."   •   "..e.raid)
+    local run=not over and F.Loot.eventRun(e)
+    local s=(over and H.popup or H.modal)(480,run and 408 or 362,e.lock.."   •   "..e.raid)
     if run then
         s:button(14,357,452,34,T("Loot Table"),function()
-            F.Loot.openEvent(run,function() participants(e) end,e.id)
+            F.Loot.openEvent(run,function() participants(e,true) end,e.id)
         end,"on")
     end
     local list=s:scroll("attendance",14,51,452,294)
@@ -579,9 +580,9 @@ local function participants(e)
 end
 local function eventHistory(e)
     local run=F.Loot.eventRun(e)
-    local attendance=(e.present or S.lockouts[e.lock]) and function() participants(e) end
+    local attendance=(e.present or S.lockouts[e.lock]) and function() participants(e,true) end
     if run then F.Loot.openEvent(run,attendance,e.id)
-    elseif attendance then attendance() end
+    elseif attendance then participants(e) end
 end
 local function count(e)
     local n=0

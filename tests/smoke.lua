@@ -1644,6 +1644,28 @@ local function testRaidLoot()
     print("raid lockouts, two kills, duplicate drops, eligibility, votes, roles, chat, sorting, roll and GiveMasterLoot OK")
 end
 testRaidLoot()
+-- Equipped in the history is what was worn at the kill.
+do
+    local L=F.Loot
+    local saved=L.run
+    local function row() return {slot="FINGER",gear={0,0}} end
+    local drop={id=900,rows={A=row(),B=row()},winner="B"}
+    local boss={at=GetServerTime(),drops={drop}}
+    L.run={bosses={boss}}
+    L.inspect("A",{[11]=1,[12]=2})
+    L.inspect("A",{[11]=3,[12]=4})
+    assert(drop.rows.A.gear[1]==1 and drop.rows.A.gear[2]==2,"the first look after the kill stays")
+    L.inspect("B",{[11]=900})
+    assert(drop.rows.B.gear[1]==0,"the winner wears the item already")
+    L.inspect("B",{[11]=5})
+    assert(drop.rows.B.gear[1]==5,"a player reached after the award is filled in")
+    boss.at,boss.closed=GetServerTime()-600,GetServerTime()
+    drop.rows.A=row()
+    L.inspect("A",{[11]=7})
+    assert(drop.rows.A.gear[1]==0,"an old kill is not inspected")
+    L.run=saved
+    print("gear at the kill: first look, winner, late fill and old kills OK")
+end
 
 local function testVoteGrid()
     local L=F.Loot
@@ -2828,11 +2850,14 @@ local function testGuildHub()
         assert(board.state.drop==rolled and visible(received("Lyra Dawnwhisper")))
         click("Назад")
         assert(not board.state.drop and list.viewport:visible() and not board.detail:visible() and list.offset==at)
+        -- Attendance lies over the history; Escape comes back to the same place.
+        list:scrollTo(60)
         click("Учасники рейду")
-        assert(not board:visible() and H.dialog.scrolls.attendance.used.box==12)
-        click("Таблиця луту")
-        assert(board:visible())
+        assert(board:visible() and H.veil.frame:visible() and H.popupWindow.scrolls.attendance.used.box==12)
+        assert(H.dismiss() and not H.veil.frame:visible() and board:visible() and list.offset==at)
+        click("Учасники рейду")
         H.close()
+        assert(not H.veil.frame:visible())
         assert(not board:visible() and H.section==3)
         local saved={raid=event.raid,started=sample.started,lockID="7-482910",bosses={sample.bosses[4]}}
         event.loot=nil

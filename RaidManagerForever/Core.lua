@@ -553,11 +553,13 @@ end
 
 -- Inspections are session-only. Never advance another player's sync clock.
 local queue, pending, lastInspect = {}, nil, 0
-function F.queueInspect()
+-- "since": only those not looked at after that moment.
+function F.queueInspect(since)
     queue = {}
     if F.preview or not F.Loot.canConfigure() then return end
     for name, member in pairs(F.roster) do
-        if name ~= F.name then queue[#queue+1] = member.unit end
+        local seen = since and F.inspected[name]
+        if name ~= F.name and not (seen and seen.at >= since) then queue[#queue+1] = member.unit end
     end
 end
 
@@ -570,7 +572,13 @@ local function nearby(unit)
 end
 
 local function inspectTick()
-    if not pending and #queue == 0 then return end
+    if not pending and #queue == 0 then
+        -- Whoever was out of reach after the kill is tried again.
+        local since = F.Loot.inspectSince()
+        if not since or GetTime() - lastInspect < 20 then return end
+        F.queueInspect(since)
+        if #queue == 0 then return end
+    end
     if F.preview or not (F.lootVisible() or F.Loot.inspectActive()) or not F.Loot.canConfigure() then
         queue, pending = {}, nil
         return
