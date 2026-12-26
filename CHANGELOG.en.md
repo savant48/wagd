@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2
+- Roll bonus: the raid leader adds or takes it in the `/rmf roll` window; it is added to the next Need roll.
+- Event loot history: the whole raid as a list by boss with recipients and rolls; answers for an item are one click away.
+- The boss and drop dropdowns highlight the current choice.
+
 ## 1.4.1
 - Demand: the "Only my wishes" checkbox keeps only the items on your wishlist in the list; received ones are ticked.
 
