@@ -5,10 +5,10 @@ local F, W = addon(), rmfWorld
 local L, me = F.Loot, W.me
 local raid = raidOf(10, { master = me })
 local ev = raidEvent("Hyjal Summit", { core = raid })
-enterRaid("Hyjal Summit", 2950)
-lockout("Hyjal Summit", 2950, 4711)
+enterRaid("Hyjal Summit", 2981)
+lockout("Hyjal Summit", 2981, 4711)
 -- 1. Two of the four bosses drop an item each, the same one, and a third corpse another one.
-bossDies(3010, "Council of Thorns")
+bossDies(3347, "Council of Thorns")
 openLoot({ 279488 }, 101) closeLoot()
 openLoot({ 279488 }, 102) closeLoot()
 openLoot({ 279490 }, 103)
@@ -30,7 +30,7 @@ local l = F.guild.db.EVENTS["l:" .. ev]
 expect(l and #l.run.bosses == 1 and #l.run.bosses[1].drops == 3, "one boss with three items on the event")
 expect(l and l.run.bosses[1].drops[1].winner == raid[2] and l.run.bosses[1].drops[2].winner == raid[3], "each copy has its own recipient")
 -- 2. The next boss is dead, its adds are not: cards wait for the end of combat.
-bossDies(3001, "Nythus the Dreambound")
+bossDies(3348, "Nythus the Dreambound")
 G.InCombatLockdown = function() return true end
 fire("PLAYER_REGEN_DISABLED")
 openLoot({ 278475 }, 104)
@@ -42,7 +42,7 @@ fire("PLAYER_REGEN_ENABLED") wait(1.5)
 expect(G.RaidManagerForeverLootVote and G.RaidManagerForeverLootVote:IsShown(), "the card opens when combat ends")
 receivesLoot(raid[2], 278475, 1) closeLoot()
 -- 3. The same with chat shut by the game: Start waits by itself.
-bossDies(3002, "Old Gloomlurker")
+bossDies(3338, "Old Gloomlurker")
 G.InCombatLockdown = function() return true end
 local locked = F.locked
 F.locked = function() return true end

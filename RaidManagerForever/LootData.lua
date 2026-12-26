@@ -49,6 +49,18 @@ F.raids = {
 -- chat format of released versions.
 F.questHeads = {Horde=18422, Alliance=18423}
 F.questRewards = {18404, 18403, 18406}
+-- The game's own numbers, client data 1.60.1.71619 (Map, DungeonEncounter). Names differ there:
+-- "The Barrow Deeps", "Bandalar, Summit Guardian", "Priestess of the Eclipse" and others,
+-- and a client in another language translates them.
+F.raidMaps = {[3052]="Barrow Deeps", [2981]="Hyjal Summit", [249]="Onyxia's Lair"}
+F.encounters = {
+    [3491]="Chillhowl", [3489]="Khalith the Dreadspinner", [3486]="Elder Tangleclaw", [3483]="Well of Sorrow",
+    [3484]="Amethrax", [3487]="Del'lynar Songwood", [3485]="Ravus and Darlissa", [3490]="Sonya Darkhallow", [3488]="Umbrinoth",
+    [3337]="Bandalar", [3344]="Ancient of Decay", [3339]="Time-Lost Battalion", [3340]="Sylvestris Dusksong",
+    [3338]="Old Gloomlurker", [3345]="Gharalis the Abyssal", [3346]="Kathris the Haunted", [3342]="Elder Minderel",
+    [3341]="Anara Chillwind", [3343]="Tracker Stillwind", [3347]="Council of Thorns", [3349]="The Wild King",
+    [3348]="Nythus the Dreambound", [1084]="Onyxia",
+}
 F.questRewardHints = {[18404]="NECK", [18403]="FINGER", [18406]="TRINKET"}
 
 -- Inventory hints also cover cold caches, tier tokens and non-equippable drops.

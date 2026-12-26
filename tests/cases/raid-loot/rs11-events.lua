@@ -55,6 +55,19 @@ do local w = night()
     go(w, "The Barrow Deeps") E.boss(w.l, 3001, "Chillhowl", 4711, X)
     S.check("RS11-8", E.seen(w, a), "гра називає рейд інакше (The Barrow Deeps): лут усе одно на івенті")
 end
+-- As the game has it (client data 1.60.1.71619): map 3052, encounter 3485; then a client in another language.
+do local w = night()
+    local a = S.eventBy(w.l, "A", { invites = raid })
+    go(w, "The Barrow Deeps", 3052) E.boss(w.l, 3485, "Torment of the Sayaad", 4711, X)
+    local run, text = E.seen(w, a)
+    S.check("RS11-8a", run and run.raid == BD and run.bosses[1].name == "Ravus and Darlissa", "справжні назви з гри стають назвами каталогу: " .. text)
+end
+do local w = night()
+    local a = S.eventBy(w.l, "A", { invites = raid })
+    go(w, "Die Grabhügeltiefen", 3052) E.boss(w.l, 3491, "Frostheuler", 4711, X)
+    local run, text = E.seen(w, a)
+    S.check("RS11-8b", run and run.bosses[1].name == "Chillhowl", "клієнт іншою мовою: рейд і бос упізнані за номерами: " .. text)
+end
 do local w = night()
     local a = S.eventBy(w.l, "A", { invites = raid, from = 1200 })
     go(w) E.boss(w.l, 3001, "Chillhowl", 4711, X)

@@ -94,8 +94,9 @@ end
 local PAUSE,NIGHT=3600,43200
 -- Starts pressed in combat while chat is shut.
 local waiting={}
--- The game can name a raid with an article: "The Barrow Deeps".
-function L.raidName(name)
+-- The catalog name of a raid: by its map, else by the name ("The Barrow Deeps" in the game).
+function L.raidName(name,map)
+    if F.raidMaps[map] then return F.raidMaps[map] end
     if type(name)~="string" then return name end
     local plain=name:lower():gsub("^the%s+","")
     for _,raid in ipairs(F.raids) do
@@ -195,7 +196,7 @@ function L.resolve(create)
     if not run and create then
         local pending=base.."pending-"..now()
         while L.history[pending] do pending=pending.."+" end
-        run={raid=raid,base=base,map=map,difficulty=diff,started=now(),bosses={},key=pending}
+        run={raid=L.raidName(raid,map),base=base,map=map,difficulty=diff,started=now(),bosses={},key=pending}
         L.history[run.key]=run
     end
     if run and id then run=settle(run,id,expires) end
@@ -230,7 +231,7 @@ function L.eventRun(event)
     local function matches(run)
         if not run or not run.lockID or not run.bosses or #run.bosses==0 then return false end
         if event.map and run.map~=event.map or event.difficulty and run.difficulty~=event.difficulty then return false end
-        if not event.map and L.raidName(run.raid)~=L.raidName(event.raid) then return false end
+        if not event.map and L.raidName(run.raid,run.map)~=L.raidName(event.raid) then return false end
         local lock=tostring(run.lockID)
         return lock==id or lock:match("^%d+%-(%d+)$")==id
     end
@@ -268,6 +269,7 @@ local function newBoss(run,s,id,title)
 end
 local function kill(id,title)
     if not F.readable(title) or not F.readable(id) or not title then return end
+    title=F.encounters[id] or title
     local run=L.resolve(true)
     if not run then return end
     local last=run.bosses[#run.bosses]

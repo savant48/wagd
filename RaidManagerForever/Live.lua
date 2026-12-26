@@ -111,15 +111,16 @@ end
 local function bossesDown(run)
     local listed,total,seen,n={},0,{},0
     for _,raid in ipairs(F.raids) do
-        if raid.name==run.raid then
+        if raid.name==F.Loot.raidName(run.raid) then
             for _,boss in ipairs(raid.bosses) do
                 if not boss.group then listed[boss.name],total=true,total+1 end
             end
         end
     end
     for _,boss in ipairs(run.bosses or {}) do
-        if not seen[boss.name] and (listed[boss.name] or boss.id and not boss.inferred) then
-            seen[boss.name],n=true,n+1
+        local name=F.encounters[boss.id] or boss.name
+        if not seen[name] and (listed[name] or boss.id and not boss.inferred) then
+            seen[name],n=true,n+1
         end
     end
     return math.min(n,total)
@@ -137,7 +138,8 @@ function G.progress(id)
         local loot=v.roster==id and not v.deleted and G.db.EVENTS["l:"..key]
         if loot and loot.run and loot.run.raid then
             local n=bossesDown(loot.run)
-            if n>(best[loot.run.raid] or 0) then best[loot.run.raid]=n end
+            local raid=F.Loot.raidName(loot.run.raid)
+            if n>(best[raid] or 0) then best[raid]=n end
         end
     end
     return best
@@ -435,7 +437,7 @@ function G.finish(b,run)
     G.recordRun(run)
 end
 local function logOf(run)
-    local out={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
+    local out={started=run.started,raid=F.Loot.raidName(run.raid,run.map),lockID=run.lockID,bosses={}}
     for _,boss in ipairs(run.bosses) do
         if boss.distributed and boss.guildKey==G.key then
             local b=G.copy(boss)
