@@ -1,4 +1,4 @@
--- RL-17: items left: Finish Distribution, and the next boss killed before the last item is given.
+-- RL-17: the next boss is killed before the last item of the first one is given.
 openAddon()
 slash("/rmf")
 local F, W = addon(), rmfWorld
@@ -15,30 +15,23 @@ lockout("Barrow Deeps", 2900, 4711)
 bossDies(3001, "Chillhowl")
 openLoot({ 279493, 278555 })
 click("Loot Table") wait(.3) click("Start all") wait(.5)
-receivesLoot(raid[2], 279493, 1) wait(2)
-print("1 one of two given, no Finish:", onEvent())
+receivesLoot(raid[2], 279493, 1) wait(24)
+expect(onEvent() == "Chillhowl 1/2", "on the event with an item left: " .. onEvent())
 closeLoot()
 -- The pull goes on, the second item waits in the corpse.
 bossDies(3002, "Khalith the Dreadspinner")
 wait(1)
-receivesLoot(raid[3], 278555) wait(1)
-print("2 next boss dead, then the old item is given: old", L.run.bosses[1].drops[2].winner, "new boss drops", #L.run.bosses[2].drops, "event:", onEvent())
--- FINDING C-4: Chillhowl should be on the event.
+receivesLoot(raid[3], 278555) wait(24)
+expect(L.run.bosses[1].drops[2].winner == raid[3] and #L.run.bosses[2].drops == 0, "the late item stays with its own boss")
+expect(onEvent() == "Chillhowl 2/2, Khalith the Dreadspinner 0/0", "both bosses on the event: " .. onEvent())
 L.open() L.select(L.run, L.run.bosses[1], L.run.bosses[1].drops[2]) wait(.3)
-saveScene("01-old-boss-closed")
-expectNoText("Finish Distribution")
+saveScene("01-late-item")
 openLoot({ 279496, 278664, 278659 }, 77)
 L.select(L.run, L.run.bosses[2], L.run.bosses[2].drops[1]) wait(.2)
-receivesLoot(raid[4], 279496, 1) wait(.5)
-local shown
-shown = G.RaidManagerForeverLootWindow and L.leader(L.run.bosses[2]) and not L.run.bosses[2].distributed
--- FINDING C-1: two items are still in the corpse, so the button should be there.
-print("3a Finish button on the new boss", shown, "distributed", L.run.bosses[2].distributed)
-wait(1.5)
-print("3 finished with items left:", onEvent())
-saveScene("02-no-finish-button")
-receivesLoot(raid[5], 278664, 2) wait(1)
-print("4 an item given after Finish:", L.run.bosses[2].drops[2].winner, onEvent())
+receivesLoot(raid[4], 279496, 1) wait(1)
+receivesLoot(raid[5], 278664, 2) wait(24)
+expect(onEvent() == "Chillhowl 2/2, Khalith the Dreadspinner 2/3", "two of three given: " .. onEvent())
+saveScene("02-one-item-left")
 key("ESCAPE") wait(.2)
-if not F.mainVisible() then slash("/rmf") end wait(1) nav("Calendar") wait(1) saveScene("03-event-without-first-boss")
+if not F.mainVisible() then slash("/rmf") end wait(1) nav("Calendar") wait(1) saveScene("03-event")
 noErrors()

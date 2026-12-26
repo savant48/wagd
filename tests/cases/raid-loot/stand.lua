@@ -115,7 +115,7 @@ local function link(id) return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[G
 S.link = link
 function GetNumLootItems() return me().corpse and #me().corpse or 0 end
 function GetLootSlotLink(i) local id = me().corpse and me().corpse[i] return id and link(id) or nil end
-function GetLootSourceInfo(i) return me().corpse and me().corpse[i] and "Creature-1" end
+function GetLootSourceInfo(i) return me().corpse and me().corpse[i] and me().corpseID end
 function IsMasterLooter() return group() ~= nil and group().master == me().name end
 Enum = Enum or {}
 Enum.LootMethod = { Masterlooter = 2, Group = 3 }
@@ -190,11 +190,12 @@ function S.client(name, class)
 end
 -- /reload, or logging in again: only SavedVariables stay.
 function S.reload(c)
+    if not c.gone then S.event(c, "PLAYER_LOGOUT") end
     for _, t in ipairs(queue) do if t.c == c then t.dead = true end end
     c.db, c.gone = deep(c.db), nil
     return boot(c)
 end
-function S.logout(c) c.gone = true end
+function S.logout(c) S.event(c, "PLAYER_LOGOUT") c.gone = true end
 
 -- Game actions. `who`: a list of clients, all in the group by default.
 local function crowd(who, g)
@@ -232,6 +233,7 @@ function S.exit(who)
 end
 -- A boss dies: everyone gets both events, then the lockout `id` (nil: none listed yet).
 function S.kill(id, name, lock, who)
+    S.killed = id
     for _, c in ipairs(crowd(who)) do
         if lock and c.instance then c.saved = { { name = c.instance.name, id = lock, map = c.instance.map } } end
         S.event(c, "ENCOUNTER_END", id, name, 0, 10, 1)
@@ -239,7 +241,8 @@ function S.kill(id, name, lock, who)
     end
     S.tick(1)
 end
-function S.open(c, items) c.corpse = items S.event(c, "LOOT_OPENED", false) end
+-- corpse: whose loot it is; the latest boss killed by default.
+function S.open(c, items, corpse) c.corpse, c.corpseID = items, "Creature-" .. (corpse or S.killed or 1) S.event(c, "LOOT_OPENED", false) end
 -- "<name> receives loot" in everyone's chat; the slot empties for whoever has the corpse open.
 function S.loot(name, id, who)
     for _, c in ipairs(crowd(who)) do
@@ -258,7 +261,6 @@ function S.boss(c) local r = c.F.Loot.run return r and r.bosses[#r.bosses], r en
 function S.start(c, d) S.as(c, c.F.Loot.start, S.boss(c), d) end
 function S.vote(c, i, n, note) local b = S.boss(c) return S.as(c, c.F.Loot.vote, b, b.drops[i], n, note) end
 function S.roll(c, i) local b = S.boss(c) S.as(c, c.F.Loot.roll, b, b.drops[i]) end
-function S.finish(c) S.as(c, c.F.guild.finish, S.boss(c), true) end
 -- Guild records.
 function S.put(c, ...) return S.as(c, c.F.guild.put, ...) end
 function S.role(by, who, role) S.put(by, "ROSTERS", "@" .. who.name, { role = role }, "ROSTER_UPD") S.tick(3) end
@@ -276,7 +278,8 @@ function S.eventBy(c, title, opts)
     return id
 end
 -- The loot history an event has in a client's guild data.
-function S.history(c, event) local l = c.F.guild.db.EVENTS["l:" .. event] return l and l.run, l end
+-- Waits first: the log leaves 20 s after the last item.
+function S.history(c, event) S.tick(22) local l = c.F.guild.db.EVENTS["l:" .. event] return l and l.run, l end
 
 -- Results. ok: the behaviour is as it should be. A false one is a finding, not a crash of the stand.
 S.results = {}

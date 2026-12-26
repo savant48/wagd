@@ -72,8 +72,8 @@ do local w = night(both, L)
 end
 do local w = night(both, L)
     S.kill(1, B1, 4711) S.open(w.l, { 279493, 278555 }) S.tick(1) S.loot(X, 279493) S.tick(5)
-    local before = E.seen(w, w.ev) S.finish(w.l) S.tick(10)
-    local run = show("RS12-11", w, "річ ніхто не взяв, натиснуто Finish Distribution (до того: " .. (before and "є" or "немає") .. ")", B1)
+    local before = E.seen(w, w.ev)
+    local run = show("RS12-11", w, "одну річ ніхто не взяв: бос однаково на івенті", B1)
 end
 do local w = night(both, L)
     S.kill(1, B1, 4711) S.open(w.l, { 279493 }) S.tick(1) S.start(w.l) S.tick(2)

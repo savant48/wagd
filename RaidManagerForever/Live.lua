@@ -258,8 +258,19 @@ function G.raidLeaders()
     G.picker=fill
     fill()
 end
--- Only publish bosses whose distribution was explicitly or automatically finished.
-local function attach(n,run,fallback)
+-- Seconds a raid log waits for the next item before it is sent.
+local SEND=20
+local waiting={}
+-- What a raid log says, short enough to compare: bosses, items and who has them.
+local function digest(run)
+    local t={}
+    for _,b in ipairs(run.bosses) do
+        t[#t+1]=b.name.."@"..b.at
+        for _,d in ipairs(b.drops) do t[#t+1]=d.id.."/"..(d.copy or 1).."/"..(d.winner or "") end
+    end
+    return table.concat(t,";")
+end
+local function attach(n,run)
     local event,id
     local boss=run.bosses[#run.bosses]
     if not boss then return end
@@ -297,19 +308,19 @@ local function attach(n,run,fallback)
     if old and old.run.lockID~=run.lockID then return end
     -- An officer can take over midway through a lockout with a shorter local log.
     if old then
-        if fallback then
-            for _,record in ipairs(old.run.bosses) do
-                if record.name==boss.name then return end
-            end
-        end
-        local seen={}
-        for _,b in ipairs(run.bosses) do seen[b.name]=true end
-        for _,b in ipairs(old.run.bosses) do
-            if not seen[b.name] then table.insert(run.bosses,b) end
+        for _,b in ipairs(G.copy(old.run.bosses)) do
+            local twin
+            for _,v in ipairs(run.bosses) do if F.Loot.sameKill(v,b) then twin=v break end end
+            if twin then
+                F.Loot.mergeKill(twin,b)
+                if not b.inferred then twin.at=b.at end
+            else table.insert(run.bosses,b) end
         end
         table.sort(run.bosses,function(a,b) return a.at<b.at end)
+        if digest(old.run)==digest(run) then return old end
     end
-    local saved=G.put("EVENTS","l:"..id,{event=id,ts=event.startTs,run=run},"EVENT_RAID_ID_UPD")
+    -- Sent once for several items given in a row; the change survives a logout.
+    local saved=G.put("EVENTS","l:"..id,{event=id,ts=event.startTs,run=run},"EVENT_RAID_ID_UPD",n==F.name and SEND or nil)
     if saved then G.keepProgress(event.roster) end
     return saved
 end
@@ -322,13 +333,13 @@ function G.delegate(n,run)
         if member.unit and UnitIsConnected(member.unit) and G.edit(nil,name) then
             rank=rank+1
             if name==F.name then
-                if rank==1 then return attach(n,run,true) end
+                if rank==1 then return attach(n,run) end
                 local db=G.db
                 local snapshot=G.copy(run)
                 C_Timer.After(2.5*(rank-1),function()
                     local leader=F.roster[n] and F.roster[n].unit
                     if G.active() and G.db==db and leader and UnitIsGroupLeader(leader) and G.edit() then
-                        attach(n,snapshot,true)
+                        attach(n,snapshot)
                     end
                 end)
                 return
@@ -336,27 +347,47 @@ function G.delegate(n,run)
         end
     end
 end
-function G.finish(b,manual)
-    local L=F.Loot
-    if not G.active() or not G.key or not L.leader(b) or L.pending then return end
-    if not manual then
-        for _,d in ipairs(b.drops) do if not d.winner then return end end
-    end
+-- The leader's client puts a boss on record from its kill on, and again with every item given.
+function G.finish(b,run)
+    run=run or F.Loot.run
+    if not b or not run or not G.active() or not G.key or not F.raiding() or not UnitIsGroupLeader("player") then return end
     b.distributed,b.guildKey=true,G.key
-    if manual then b.closed=GetServerTime() end
-    G.recordRun(L.run)
+    G.recordRun(run)
+end
+local function logOf(run)
+    local out={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
+    for _,boss in ipairs(run.bosses) do
+        if boss.distributed and boss.guildKey==G.key then
+            local b=G.copy(boss)
+            b.guids=nil
+            for _,d in ipairs(b.drops) do d.corpse=nil end
+            out.bosses[#out.bosses+1]=b
+        end
+    end
+    return out
 end
 function G.recordRun(run)
-    if not run or not G.key or F.preview then return end
+    if not run or not G.key then return end
+    run.unsent=true
+    if F.preview then return end
     if not run.lockID then
         if not run.awaitingID then run.awaitingID=true if RequestRaidInfo then RequestRaidInfo() end end
         return
     end
     run.awaitingID=nil
-    local out={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
-    for _,boss in ipairs(run.bosses) do
-        if boss.distributed and boss.guildKey==G.key then out.bosses[#out.bosses+1]=G.copy(boss) end
+    local out=logOf(run)
+    if #out.bosses==0 then run.unsent=nil return end
+    if G.edit() then
+        run.unsent=nil
+        return attach(F.name,out)
     end
-    if #out.bosses==0 then return end
-    if G.edit() then attach(F.name,out) else G.forward(out) end
+    -- Without rights the log goes to an officer in the raid, once for several items in a row.
+    if waiting[run] then return end
+    waiting[run]=true
+    C_Timer.After(SEND,function()
+        waiting[run]=nil
+        if not G.key or F.preview or not run.unsent then return end
+        run.unsent=nil
+        G.forward(logOf(run))
+    end)
 end

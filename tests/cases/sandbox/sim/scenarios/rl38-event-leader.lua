@@ -22,7 +22,8 @@ for i, name in ipairs(names) do
     later(400)
     bossDies(3000 + i, name)
     local ids = {}
-    for k = 1, i == 2 and 18 or 2 do ids[k] = all[(i * 2 + k) % #all + 1] end
+    local own = bosses[i] and bosses[i].items or all -- items of the boss itself: others would join their own boss
+    for k = 1, i == 2 and 18 or 2 do ids[k] = own[(k - 1) % #own + 1] end
     openLoot(ids)
     closeLoot()
     local b = L.run.bosses[i]

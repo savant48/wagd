@@ -60,10 +60,9 @@ S.check("RS31-11", got and got.drops[1].winner == N[3], "given by the game's own
 g.master = N[1]
 kill("Amethrax", { 279494, 278614 }) S.start(a) S.tick(1) S.loot(N[2], 279494) S.tick(5)
 got = nil for _, x in ipairs(S.history(b, ev).bosses) do if x.name == "Amethrax" then got = x end end
-S.check("RS31-12", not got, "(one item left on the corpse: nothing goes out by itself)")
-S.finish(a) S.tick(3)
+S.check("RS31-12", got, "one item left on the corpse: the boss is on the event all the same")
 for _, x in ipairs(S.history(b, ev).bosses) do if x.name == "Amethrax" then got = x end end
-S.check("RS31-13", got and got.drops[2].winner == nil, "Finish Distribution sends it")
+S.check("RS31-13", got and got.drops[2].winner == nil, "the item left has no winner")
 S.loot(N[3], 278614) S.tick(3)
 for _, x in ipairs(S.history(b, ev).bosses) do if x.name == "Amethrax" then got = x end end
-S.check("RS31-14", got.drops[2].winner == N[3], "an item given after Finish Distribution is added")
+S.check("RS31-14", got.drops[2].winner == N[3], "an item given later is added")

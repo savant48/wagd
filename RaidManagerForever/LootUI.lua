@@ -367,9 +367,6 @@ local function build()
     win.close.label:SetSize(24,28)
     text(win,16,9,225,31,"Raid Loot","GameFontNormalLarge")
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
-    win.finish=button(win,457,11,181,28,"Finish Distribution",function()
-        if L.boss then F.guild.finish(L.boss,true) F.refresh() end
-    end)
     win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()
@@ -553,8 +550,28 @@ function L.offer(b)
     end
     L.refresh()
 end
+-- Cards never cover a fight: until it ends there is only the icon by the minimap.
+local held={}
+function L.showHeld()
+    local list=held
+    held={}
+    for _,v in ipairs(list) do L.present(v.boss,v.drops) end
+end
 function L.present(b,fresh)
     if not L.live(b) then return end
+    if not F.preview and InCombatLockdown() then
+        local open={}
+        for _,d in ipairs(fresh) do if L.canAnswer(b,d) then open[#open+1]=d end end
+        if #open>0 then
+            local entry
+            for _,v in ipairs(held) do if v.boss==b then entry=v end end
+            if not entry then entry={boss=b,drops={}} held[#held+1]=entry end
+            for _,d in ipairs(open) do entry.drops[#entry.drops+1]=d end
+            announce(b,entry.drops)
+        end
+        L.refresh()
+        return
+    end
     if ballot~=b then L.closeVote() ballot=b end
     local eligible=false
     for _,d in ipairs(fresh) do
@@ -569,6 +586,19 @@ function L.present(b,fresh)
         showSync()
     end
     L.refresh()
+end
+
+-- After /reload or a way back into the raid: the cards still without an answer.
+function L.resume()
+    local bosses=L.run and L.run.bosses or {}
+    for i=#bosses,1,-1 do
+        local b,open=bosses[i],{}
+        for _,d in ipairs(b.drops) do
+            local r=d.rows[F.name]
+            if r and not r.answer and L.canAnswer(b,d) then open[#open+1]=d end
+        end
+        if #open>0 then return L.present(b,open) end
+    end
 end
 
 function L.prompt(b,d)
@@ -611,7 +641,6 @@ function L.refresh()
     if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
-    win.finish:SetShown(not not (leader and F.guild.active() and F.guild.key and not b.distributed))
     win.reply:SetShown(not not L.canAnswer(b,d))
     win.roll:SetShown(not not (leader and d))
     win.give:SetShown(not not (leader and d))

@@ -1,4 +1,4 @@
--- RL-27: the leader is not the Master Looter: the first receipt finishes a boss whose other items nobody has seen.
+-- RL-27: the leader is not the Master Looter: items are known only from the chat.
 openAddon()
 slash("/rmf")
 local F, W = addon(), rmfWorld
@@ -11,10 +11,10 @@ lockout("Barrow Deeps", 2900, 4711)
 bossDies(3001, "Chillhowl")
 receivesLoot(raid[3], 279493) wait(1)
 receivesLoot(raid[4], 278555) wait(3)
-receivesLoot(raid[5], 278666) wait(1)
+receivesLoot(raid[5], 278666) wait(24)
 local b = L.run.bosses[1]
 local l = F.guild.db.EVENTS["l:" .. ev]
-print("the leader's boss: drops", #b.drops, "distributed", b.distributed, "on the event: drops", l and #l.run.bosses[1].drops)
+expect(#b.drops == 3 and l and #l.run.bosses[1].drops == 3, "every received item is on the event")
 -- Two copies to one player within two seconds.
 bossDies(3002, "Khalith the Dreadspinner")
 openLoot({ 279496, 279496 }) wait(.3)

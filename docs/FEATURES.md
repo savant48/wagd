@@ -163,6 +163,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | `NEW_RECIPE_LEARNED`, `LEARNED_SPELL_IN_SKILL_LINE` | `Collection.lua` → `learned` | Вивчений рецепт потрапляє в кеш і опубліковану професію без відкриття вікна ([деталі](DATA-AND-SYNC.md#рецепти-автододавання-та-відправка)) |
 | `GUILDBANKFRAME_OPENED`, `GUILDBANKBAGSLOTS_CHANGED`, `GUILDBANKFRAME_CLOSED` | `Collection.lua` → `begin`, `capture`, `finish` | Доступність вкладки, збереження відкритих вкладок і золота |
 | `BOSS_KILL`, успішний `ENCOUNTER_END` | `L.events` → `kill` → `newBoss` | Повторні події одного вбивства зливаються. `UPDATE_INSTANCE_INFO` оновлює ID КД |
+| `PLAYER_REGEN_ENABLED`, `ADDON_RESTRICTION_STATE_CHANGED` | [Loot.lua](../RaidManagerForever/Loot.lua) → `L.afterCombat` → `L.showHeld`, `L.start` | Бос мертвий, але бій триває: картки й Start під закритим чатом чекають кінця бою |
 | `LOOT_OPENED`, `START_LOOT_ROLL` | `opened` або `startRoll` → `collect` → `L.offer` | Локальний збір для РЛ. Інші клієнти отримують лише оголошені копії через пакет P. `LOOT_SLOT_CLEARED` і `LOOT_CLOSED` скидають зв’язки зі слотами |
 | `CHAT_MSG_LOOT`, `ENCOUNTER_LOOT_RECEIVED` | `lootChat` або обробник події → `F.recordLoot` | Позначки Acquired і Loot. Ці події фіксують отримувача |
 | `BAG_UPDATE_DELAYED`, `PLAYER_EQUIPMENT_CHANGED`, `PLAYER_ENTERING_WORLD`, `TRADE_*` | `F.owned.events` | Отримані речі; після виходу з інста — повторний скан і `G.sync` (якщо Auto Sync увімкнено) |

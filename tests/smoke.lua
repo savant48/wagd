@@ -1107,7 +1107,7 @@ local function testDeveloper()
     click("Random 3")
     click("Kill boss")
     assert(#F.preview.items==3)
-    assert(#F.preview.run.bosses==2 and F.preview.run.bosses[1].closed)
+    assert(#F.preview.run.bosses==2 and not F.preview.run.bosses[1].closed,"a boss with items left stays open next to the new one")
     assert(not F.Loot.visible() and F.Loot.leader(F.Loot.boss))
     notice.open.scripts.OnClick()
     assert(dev:visible() and not F.mainVisible() and tableWin:visible() and not notice:visible())
@@ -1257,7 +1257,8 @@ local function testRaidLoot()
     local loot={same,same,other}
     function GetNumLootItems() return #loot end
     function GetLootSlotLink(slot) return loot[slot] and "|Hitem:"..loot[slot]..":0|h[Item]|h" end
-    function GetLootSourceInfo() return "bossGUID" end
+    local corpse="first"
+    function GetLootSourceInfo() return corpse end
     function IsMasterLooter() return open end
     local given
     function GetMasterLootCandidate(slot,index) assert(slot==1 or slot==2) return names["raid"..index] end
@@ -1499,12 +1500,12 @@ local function testRaidLoot()
     event("LOOT_CLOSED")
     assert(not L.candidate(b,d,remote))
     event("BOSS_KILL",102,"Second")
-    assert(#run.bosses==2 and not L.live(b))
+    assert(#run.bosses==2 and L.live(b),"items left: the first boss stays open after the second kill")
     L.refresh()
     council.boss.scripts.OnClick()
     click("First  (3)")
     L.refresh()
-    assert(L.boss==b and not council.give:IsShown() and not council.roll:IsShown())
+    assert(L.boss==b and council.give:IsShown() and council.roll:IsShown())
     checkTooltip(me)
     local savedGear=me.gear[1]
     F.me.equip[11]=991
@@ -1547,6 +1548,7 @@ local function testRaidLoot()
     advance(3)
     sent={}
     event("BOSS_KILL",103,"Third")
+    corpse="third"
     loot={other,same}
     event("LOOT_OPENED")
     advance(1)
@@ -1568,6 +1570,7 @@ local function testRaidLoot()
     F.me.wishlist[key]={slot="OTHER",p=1}
     RaidManagerForeverLootWindow:Hide()
     event("BOSS_KILL",104,"Fourth")
+    corpse="fourth"
     loot={key}
     event("LOOT_OPENED")
     local fourth=L.run.bosses[#L.run.bosses]

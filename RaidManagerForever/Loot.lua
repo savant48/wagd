@@ -7,12 +7,13 @@ function F.instanceGroup()
 end
 -- A home raid or a matchmade instance group.
 function F.raiding() return IsInRaid() or F.instanceGroup() end
-local tokens, sources = {}, {}
+local tokens, sources, listed = {}, {}, {}
 for _,ids in pairs(F.tierTokens) do
     for slot,id in ipairs(ids) do tokens[id] = F.tierSlots[slot] end
 end
 for _,raid in ipairs(F.raids) do
     for _,boss in ipairs(raid.bosses) do
+        listed[boss.name]=true
         for _,id in ipairs(boss.items) do
             if not sources[id] then sources[id] = boss.name
             elseif sources[id] ~= boss.name then sources[id] = "" end
@@ -88,14 +89,84 @@ local function lockout(raid,map,diff)
         end
     end
 end
-local function detach()
-    if L.run then
-        L.run.ended=now()
-        local last=L.run.bosses[#L.run.bosses]
-        if last then last.closed=now() end
+-- Out of the raid the loot only pauses: the same lockout goes on within an hour.
+-- over: the lockout itself is gone.
+local PAUSE,NIGHT=3600,43200
+-- Starts pressed in combat while chat is shut.
+local waiting={}
+local function closeAll(run)
+    for _,b in ipairs(run.bosses) do b.closed=b.closed or now() end
+end
+local function detach(over)
+    local run=L.run
+    if run then
+        run.left=run.left or now()
+        if over then run.ended=now() closeAll(run) end
     end
     L.run,L.bindings,L.pending=nil,{},nil
+    waiting={}
     if not F.preview then L.closeVote() end
+end
+local function comeBack(run)
+    local last=run.bosses[#run.bosses]
+    if run.left and now()-run.left>PAUSE or last and now()-last.at>NIGHT then closeAll(run) end
+    run.left=nil
+end
+local function hasOpen(b)
+    for _,d in ipairs(b.drops) do if not d.winner then return true end end
+    return false
+end
+-- One kill recorded twice: before and after the lockout ID was known.
+local function sameKill(a,b)
+    return a.name==b.name and (a.inferred or b.inferred or math.abs(a.at-b.at)<=120)
+end
+L.sameKill=sameKill
+-- Takes from b what a lacks. Of two recipients the later one stays.
+function L.mergeKill(a,b)
+    for name,class in pairs(b.players or {}) do a.players[name]=a.players[name] or class end
+    for _,d in ipairs(b.drops) do
+        local own
+        for _,v in ipairs(a.drops) do if v.id==d.id and (v.copy or 1)==(d.copy or 1) then own=v break end end
+        if not own then
+            a.drops[#a.drops+1]=d
+            d.index=#a.drops
+        elseif d.winner and (not own.winner or (d.awarded or 0)>(own.awarded or 0)) then
+            local index=own.index
+            for k,v in pairs(d) do own[k]=v end
+            own.index=index
+        end
+    end
+    if a.inferred and not b.inferred then a.id,a.at,a.inferred=b.id,b.at,nil end
+    a.distributed,a.guildKey=a.distributed or b.distributed,a.guildKey or b.guildKey
+    a.wire=a.wire or b.wire
+    return a
+end
+-- A run without an ID joins the saved one of the lockout it turned out to be.
+local function settle(run,id,expires)
+    local key=run.base..id
+    if run.key~=key then
+        L.history[run.key]=nil
+        local saved=L.history[key]
+        if saved and saved~=run then
+            for _,b in ipairs(run.bosses) do
+                local twin
+                for _,v in ipairs(saved.bosses) do if sameKill(v,b) then twin=v break end end
+                if twin then
+                    L.mergeKill(twin,b)
+                    twin.closed=twin.closed and b.closed
+                    if L.boss==b then L.boss=twin end
+                else saved.bosses[#saved.bosses+1]=b end
+            end
+            table.sort(saved.bosses,function(a,b) return a.at<b.at end)
+            if L.view==run then L.view=saved end
+            saved.awaitingID=saved.awaitingID or run.awaitingID
+            saved.unsent=saved.unsent or run.unsent
+            run=saved
+        end
+    end
+    run.key,run.lockID,run.expires=key,id,expires
+    L.history[key]=run
+    return run
 end
 function L.resolve(create)
     local raid,map,diff=instance()
@@ -104,12 +175,12 @@ function L.resolve(create)
     local id,expires=lockout(raid,map,diff)
     local run=L.run
     if run and (run.base~=base or (run.expires and run.expires<=now()) or
-        (id and run.lockID and id~=run.lockID)) then detach() run=nil end
+        (id and run.lockID and id~=run.lockID)) then detach(run.base==base) run=nil end
     local key=id and base..id
     if not run and key then run=L.history[key] end
     if not run then
         for _,r in pairs(L.history) do
-            if r.base==base and not r.ended and not r.lockID and now()-r.started<43200 then run=r end
+            if r.base==base and not r.ended and not r.lockID and now()-r.started<NIGHT then run=r end
         end
     end
     if not run and create then
@@ -118,21 +189,28 @@ function L.resolve(create)
         run={raid=raid,base=base,map=map,difficulty=diff,started=now(),bosses={},key=pending}
         L.history[run.key]=run
     end
-    if run and id then
-        local saved=L.history[key]
-        if run.key~=key then
-            L.history[run.key]=nil
-            if saved then
-                for _,b in ipairs(run.bosses) do saved.bosses[#saved.bosses+1]=b end
-                if L.view==run then L.view=saved end
-                run=saved
-            end
-        end
-        run.key,run.lockID,run.expires=key,id,expires
-        L.history[key]=run
-    end
+    if run and id then run=settle(run,id,expires) end
+    local back=run and not L.run
     L.run=run
+    if back then
+        comeBack(run)
+        if not F.preview then L.resume() end
+    end
     return run
+end
+-- The raid left before the game told its ID: the list of lockouts still has it.
+local function settleLeft()
+    local waiting={}
+    for _,run in pairs(L.history) do
+        if run~=L.run and not run.lockID and not run.ended and now()-run.started<NIGHT then waiting[#waiting+1]=run end
+    end
+    for _,run in ipairs(waiting) do
+        local id,expires=lockout(run.raid,run.map,run.difficulty)
+        if id then
+            run=settle(run,id,expires)
+            if run.awaitingID then F.guild.recordRun(run) end
+        end
+    end
 end
 -- A synced event may carry its own run, or reference this character's saved lockout.
 -- Never substitute the most recent run, a map alone, or an ambiguous short ID.
@@ -172,7 +250,8 @@ end
 local function newBoss(run,s,id,title)
     run.ended=nil
     local previous=run.bosses[#run.bosses]
-    if previous then previous.closed=previous.closed or now() end
+    -- What is still to be given stays open next to the new boss.
+    if previous and not hasOpen(previous) then previous.closed=previous.closed or now() end
     local b={id=id,name=title,at=now(),drops={},players={}}
     for name,m in pairs(s.roster) do b.players[name]=m.class or "UNKNOWN" end
     run.bosses[#run.bosses+1]=b
@@ -191,6 +270,7 @@ local function kill(id,title)
     local boss=newBoss(run,F,id,title)
     L.bindings={}
     if not F.preview then L.select(run,boss) L.closeVote() end
+    F.guild.finish(boss)
     if RequestRaidInfo then RequestRaidInfo() end
     F.refresh()
 end
@@ -234,7 +314,10 @@ end
 function L.live(b)
     local run=L.run
     if F.preview then run=F.preview.run end
-    return b and not b.closed and run and b==run.bosses[#run.bosses] and not run.ended
+    if not b or b.closed or not run or run.ended then return false end
+    local listed
+    for _,v in ipairs(run.bosses) do if v==b then listed=true break end end
+    return listed
         and (F.preview~=nil or (F.raiding() and not run.simulated and (not run.expires or now()<run.expires)))
 end
 function L.inspectActive()
@@ -369,16 +452,45 @@ local function collect(ids,slots,stamp,copies,mask,sender)
     local run=L.resolve(true)
     if not run then return end
     if F.preview then F.exitPreview() end
-    local b=run.bosses[#run.bosses]
-    local title=sources[ids[1]]
-    if stamp then
-        for _,past in ipairs(run.bosses) do
-            if past.closed and past.wire==stamp then return end
+    local last=run.bosses[#run.bosses]
+    -- The boss these items belong to, if they all agree.
+    local b,title
+    for _,id in ipairs(ids) do
+        local owner=sources[id]
+        if owner and owner~="" then
+            if title and title~=owner then title=nil break end
+            title=owner
         end
-        if b and not b.inferred and stamp<b.at-60 then return end
     end
-    if not b or b.closed or (stamp and b.wire and stamp>b.wire) or (not stamp and b.inferred and title and title~="" and title~=b.name) then
-        b=newBoss(run,F,0,title and title~="" and title or "Current loot")
+    if stamp then
+        -- The leader's stamp names the boss; the kill time does until the first packet.
+        for _,past in ipairs(run.bosses) do
+            if past.wire==stamp then b=past end
+        end
+        if not b then
+            for _,past in ipairs(run.bosses) do
+                if not past.wire and math.abs(past.at-stamp)<=60 then b=past end
+            end
+        end
+        if not b then
+            if last and not last.inferred and stamp<last.at-60 then return end
+            b=last
+            if b and (b.closed or b.wire and stamp>b.wire) then b=nil end
+        end
+    else
+        -- The same corpse, then the boss the item belongs to, then the latest kill.
+        local guid=slots and source(slots[1])
+        for _,past in ipairs(run.bosses) do
+            if guid and past.guids and past.guids[guid] then b=past end
+        end
+        if not b and title and last and listed[last.name] then
+            for _,past in ipairs(run.bosses) do if past.name==title then b=past end end
+        end
+        if not b and last and not last.closed and not (last.inferred and title) then b=last end
+    end
+    if b then b.closed,run.ended=nil,nil
+    else
+        b=newBoss(run,F,0,title or "Current loot")
         b.inferred=true
         if RequestRaidInfo then RequestRaidInfo() end
     end
@@ -386,22 +498,45 @@ local function collect(ids,slots,stamp,copies,mask,sender)
     local fresh,seen,requested={},{},{}
     -- A reopened corpse can still list a just-awarded slot. Only switch to
     -- numbering the remaining copies after the awarded slots disappear.
+    -- One fight can leave several corpses: the same item on another one is another copy.
+    local corpse=not stamp and slots and source(slots[1]) or nil
+    local function fits(d) return not corpse or not d.corpse or d.corpse==corpse end
     local counts,remaining={},{}
     for _,id in ipairs(ids) do counts[id]=(counts[id] or 0)+1 end
     for _,d in ipairs(b.drops) do
-        if not d.winner then remaining[d.id]=(remaining[d.id] or 0)+1 end
+        if not d.winner and fits(d) then remaining[d.id]=(remaining[d.id] or 0)+1 end
     end
     for i,id in ipairs(ids) do
         seen[id]=(seen[id] or 0)+1
         local copy=copies and copies[i]
         local compact=not stamp and counts[id]<=(remaining[id] or 0)
-        local d=findDrop(b,id,copy or seen[id],compact)
+        local d
+        if copy then d=findDrop(b,id,copy)
+        else
+            -- Copies are counted within the corpse, while their numbers belong to the boss.
+            local n=0
+            for _,v in ipairs(b.drops) do
+                if v.id==id and fits(v) and not (compact and v.winner) then
+                    n=n+1
+                    if n==seen[id] then d=v break end
+                end
+            end
+            if d then d.corpse=d.corpse or corpse end
+        end
         if not d then
             d=addDrop(b,F,id,copy)
+            d.corpse=corpse
             fresh[#fresh+1]=d
         end
         requested[#requested+1]=d
         if slots and not d.winner then L.bindings[d]={slot=slots[i],source=source(slots[i])} end
+    end
+    if slots then
+        b.guids=b.guids or {}
+        for _,slot in ipairs(slots) do
+            local guid=source(slot)
+            if guid then b.guids[guid]=true end
+        end
     end
     b.wire=stamp or b.wire or b.at
     if #fresh>0 then
@@ -409,6 +544,7 @@ local function collect(ids,slots,stamp,copies,mask,sender)
         if not stamp then
             F.queueInspect()
             L.offer(b)
+            if not b.inferred then F.guild.finish(b) end
         end
     elseif slots and L.leader(b) then F.queueInspect() end
     if stamp then publish(b,requested,mask,sender) end
@@ -479,21 +615,51 @@ function L.give(b,d,name)
     end)
     F.refresh()
 end
+-- Outside the instance: the run left less than an hour ago.
+local function pausedRun()
+    local run
+    for _,r in pairs(L.history) do
+        if r.left and not r.ended and now()-r.left<PAUSE and (not run or r.left>run.left) then run=r end
+    end
+    return run
+end
 function L.received(name,id)
-    local b=L.run and L.run.bosses[#L.run.bosses]
-    if not b or b.closed then return end
-    local d=findDrop(b,id,1,true)
-    if L.pending and L.pending.drop.id==id and L.pending.name==name then d=L.pending.drop end
-    if not d and L.track(id) and F.roster[name] and not findDrop(b,id,1) and now()-b.at<900 then
+    local run=L.run or F.raiding() and pausedRun()
+    local last=run and run.bosses[#run.bosses]
+    if not last then return end
+    local pending=L.pending and L.pending.drop.id==id and L.pending.name==name and L.pending.drop
+    -- The latest boss first, then the earlier ones with something left to give.
+    local b,d
+    for i=#run.bosses,1,-1 do
+        local boss=run.bosses[i]
+        if pending then
+            if boss.drops[pending.index]==pending then b,d=boss,pending break end
+        elseif not boss.closed then
+            d=findDrop(boss,id,1,true)
+            if d then b=boss break end
+        end
+    end
+    if not pending then
+        -- Chat and the encounter event report the same item.
+        for _,boss in ipairs(run.bosses) do
+            for _,v in ipairs(boss.drops) do
+                if v.id==id and v.winner==name and now()-v.awarded<=2 then return end
+            end
+        end
+    end
+    if not d and L.run and L.track(id) and F.roster[name] then
+        b=last
+        local title=listed[last.name] and sources[id]
+        for _,boss in ipairs(run.bosses) do
+            if boss.name==title then b=boss end
+        end
+        if b==last and b.closed or findDrop(b,id,1) or now()-b.at>=900 then return end
         d=addDrop(b,F,id)
-        if L.boss==b and not L.drop then L.select(L.run,b,d) end
+        if L.boss==b and not L.drop then L.select(run,b,d) end
     end
     if not d or not d.rows[name] then return end
-    for _,v in ipairs(b.drops) do
-        if v.id==id and v.winner==name and now()-v.awarded<=2 and not (L.pending and L.pending.drop==d) then return end
-    end
     award(d,name)
-    F.guild.finish(b,false)
+    F.guild.finish(b,run)
 end
 
 -- Raid wire protocol. Only the leader can publish a batch or roll results.
@@ -502,6 +668,17 @@ local function send(packet,label,manual,onCommit)
     if #packet>245 then F.say("Loot packet too large.") return end
     if manual then F.lootDraft(packet,label,onCommit)
     elseif not F.locked() then F.raidPacket(packet) end
+end
+-- The adds of a dead boss can keep the raid in combat, and chat may be shut until it ends.
+function L.afterCombat()
+    if InCombatLockdown() then return end
+    L.showHeld()
+    if F.locked() then return end
+    local list=waiting
+    waiting={}
+    for _,w in ipairs(list) do
+        if L.live(w.boss) then L.start(w.boss,w.drop) end
+    end
 end
 -- Publish only selected copies. No other item IDs leave the leader's client.
 function L.start(b,selected)
@@ -515,6 +692,12 @@ function L.start(b,selected)
         end
     end
     if #drops==0 then return end
+    if not F.preview and InCombatLockdown() and F.locked() then
+        for _,w in ipairs(waiting) do if w.boss==b and w.drop==selected then return end end
+        waiting[#waiting+1]={boss=b,drop=selected}
+        F.say("Voting starts when combat ends.")
+        return
+    end
     b.wire=b.wire or b.at
     local function commit()
         for _,d in ipairs(drops) do
@@ -642,8 +825,11 @@ function L.receive(sender,packet)
         end
         return collect(ids,nil,stamp,copies,tonumber(body:sub(1,1)),sender)
     end
-    local b=L.run and L.run.bosses[#L.run.bosses]
-    if not b or b.closed or b.wire~=stamp then return end
+    local b
+    for _,boss in ipairs(L.run and L.run.bosses or {}) do
+        if boss.wire==stamp and not boss.closed then b=boss end
+    end
+    if not b then return end
     if kind=="R" and leader then
         local id,n,key,rolls=body:match("^(%d+):(%d+):(%d+):(%d+)$")
         if not id then return end
@@ -698,7 +884,9 @@ function L.simulate(s,simulation)
 end
 local function update()
     L.resolve(false)
-    if L.run and L.run.awaitingID and L.run.lockID then F.guild.recordRun(L.run) end
+    settleLeft()
+    local run=L.run
+    if run and run.lockID and (run.awaitingID or run.unsent) then F.guild.recordRun(run) end
     F.refresh()
 end
 local rolls={}
@@ -719,12 +907,17 @@ L.events={
         update()
         if instance() and RequestRaidInfo then RequestRaidInfo() end
     end,
-    GROUP_ROSTER_UPDATE=function() if not F.raiding() then detach() end end,
+    PLAYER_LOGOUT=function() if L.run then L.run.left=now() end end,
+    GROUP_ROSTER_UPDATE=function()
+        if not F.raiding() then detach() elseif not L.run then L.resolve(false) end
+    end,
     UPDATE_INSTANCE_INFO=update, ZONE_CHANGED_NEW_AREA=update,
     BOSS_KILL=kill,
     ENCOUNTER_END=function(id,name,_,_,success)
         if F.readable(success) and success==1 then kill(id,name) end
     end,
+    PLAYER_REGEN_ENABLED=function() L.afterCombat() C_Timer.After(1,L.afterCombat) end,
+    ADDON_RESTRICTION_STATE_CHANGED=function() L.afterCombat() end,
     LOOT_OPENED=opened, START_LOOT_ROLL=startRoll,
     LOOT_CLOSED=function() L.bindings={} F.refresh() end,
     LOOT_SLOT_CLEARED=function(slot)

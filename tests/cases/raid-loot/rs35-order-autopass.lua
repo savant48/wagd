@@ -29,7 +29,7 @@ for i = 1, 5 do local can = a.F.tierClasses[CL[i]].lookup[token] ~= nil if (D.ro
 S.check("RS35-1", #wrong == 0, "a token: classes that cannot use it pass by themselves, the others do not (wrong: " .. table.concat(wrong, ", ") .. ")")
 S.check("RS35-2", not S.vote(a, 1, 2), "and cannot vote")
 -- P of two single starts in reverse order
-kill("Khalith the Dreadspinner", { X, X, Y })
+kill("Copies", { X, X, Y })
 local held = {}
 S.drop = function(from, to, tag, t) if to == N[2] and tag == "FWL1" and t:sub(3, 3) == "P" then held[#held + 1] = t:sub(3) return true end end
 S.start(a, S.boss(a).drops[1]) S.tick(1) S.start(a, S.boss(a).drops[2]) S.tick(1) S.drop = nil
@@ -47,6 +47,6 @@ S.check("RS35-6", #a.F.Loot.run.bosses == 2, "a repeated kill event within 30 s 
 S.tick(40) S.event(a, "BOSS_KILL", bossNo, "Khalith the Dreadspinner") S.tick(1)
 S.check("RS35-7", #a.F.Loot.run.bosses == 2, "nor 40 s later (artificial: the game is not known to repeat it so late)")
 -- R before the last answer; the old boss's P after the next kill
-kill("Elder Tangleclaw", { X }) S.start(a) S.tick(1) local old = last("P").text:sub(3)
-kill("Well of Sorrow", { Y }) S.start(a) S.tick(1) inject(b, N[1], old)
+kill("Amethrax", { 279494 }) S.start(a) S.tick(1) local old = last("P").text:sub(3)
+kill("Well of Sorrow", { 279495 }) S.start(a) S.tick(1) inject(b, N[1], old)
 S.check("RS35-8", S.boss(b).name == "Well of Sorrow" and #S.boss(b).drops == 1, "a late P of the previous boss changes nothing")
