@@ -3651,3 +3651,94 @@ local function testProfessionFilters()
     print("Professions: type and slot filters, late items, both views, reagent tooltip and placement OK")
 end
 testProfessionFilters()
+
+local function testOwned()
+    local O=F.owned
+    local saved={C_Container,GetInventoryItemID,IsInInstance,GetTradePlayerItemLink,F.me.got,F.me.gotRaid,F.me.wishlist,F.me.class}
+    local bag,worn,inside,size,trade={}, {},false,16,{}
+    C_Container={GetContainerNumSlots=function(b) return b==0 and size or 0 end,
+        GetContainerItemID=function(b,cell) return bag[cell] end}
+    GetInventoryItemID=function(_,slot) return worn[slot] end
+    IsInInstance=function() return inside end
+    GetTradePlayerItemLink=function(slot) return trade[slot] and "|Hitem:"..trade[slot]..":|h[x]|h" end
+    F.me.class,F.me.got,F.me.gotRaid="MAGE",nil,nil
+    local first,second,third=F.hints.HEAD[1],F.hints.HEAD[2],F.hints.HEAD[3]
+    local class=F.tierClasses.MAGE
+    local token,piece=F.tierTokens[class.family][1],class[1][1]
+    local backpack=17966
+    local function traded(id)
+        trade={id} O.events.TRADE_ACCEPT_UPDATE() trade={} O.events.TRADE_CLOSED()
+    end
+
+    -- Only tracked gear is remembered, a set piece as its token, worn or in bags.
+    bag={first,backpack,6948} worn={[1]=piece}
+    O.scan()
+    assert(F.me.got[first] and F.me.got[token] and not F.me.got[piece])
+    assert(not F.me.got[backpack] and not F.me.got[6948],"bags, hearthstones and such are ignored")
+    bag={} worn={} O.scan()
+    assert(F.me.got[first] and F.me.got[token],"remembered after it is gone")
+
+    -- A drop inside an instance is provisional until the first scan outside.
+    inside=true bag={second,third} O.scan()
+    assert(F.me.got[second] and F.me.gotRaid[second])
+    bag={third} O.scan()
+    assert(F.me.got[second],"still provisional while inside")
+    inside=false O.scan()
+    assert(not F.me.got[second] and F.me.got[third] and not next(F.me.gotRaid))
+
+    -- Unreadable bags change nothing.
+    inside=true bag={second} O.scan()
+    inside=false size=0 O.scan()
+    assert(F.me.got[second] and F.me.gotRaid[second])
+    size=16 O.scan()
+
+    -- A trade takes a fresh mark back; a cancelled one and an old mark stay.
+    bag={second} O.scan()
+    traded(second) advance(2)
+    assert(F.me.got[second],"cancelled trade")
+    advance(12)
+    traded(second) bag={} advance(2)
+    assert(not F.me.got[second])
+    F.me.got[first]=GetServerTime()-13*3600 bag={first} O.scan()
+    traded(first) bag={} advance(2)
+    assert(F.me.got[first])
+    advance(12)
+
+    -- Leaving an instance rescans and then pulls what others reported.
+    local G,syncs=F.guild,0
+    local sync,settings=G.sync,G.settings
+    G.sync,G.settings=function() syncs=syncs+1 end,{autoUpdate=true}
+    inside=true O.events.PLAYER_ENTERING_WORLD() advance(4)
+    assert(syncs==0)
+    inside=false O.events.PLAYER_ENTERING_WORLD() advance(4)
+    assert(syncs==1)
+    G.sync,G.settings=sync,settings
+
+    -- What was seen looted counts only until the owner reports after it.
+    local now=GetServerTime()
+    local record={updatedAt=now-10}
+    local state={name=F.name,db={Other=record},acquired={Other={[piece]=now}}}
+    assert(O.has(state,"Other",token),"old version or no report yet")
+    record.got={}
+    assert(O.has(state,"Other",token))
+    record.updatedAt=now+10
+    assert(not O.has(state,"Other",token),"the owner's later report wins")
+    record.got={[token]=now}
+    assert(O.has(state,"Other",token) and not O.has(state,"Other",first))
+
+    -- The tick on My Character.
+    F.me.wishlist={[first]={slot="HEAD",p=1},[second]={slot="HEAD",p=2}}
+    F.me.got={[first]=now}
+    if not F.mainVisible() then F.toggle() end
+    F.showCharacter(F.name) advance(1)
+    local ticks={}
+    for _,w in ipairs(frames) do
+        if w.check and w.id and w:visible() then ticks[w.id]=w.check:IsShown() end
+    end
+    assert(ticks[first]==true and ticks[second]==false)
+    RaidManagerForeverWindow:Hide()
+
+    C_Container,GetInventoryItemID,IsInInstance,GetTradePlayerItemLink,F.me.got,F.me.gotRaid,F.me.wishlist,F.me.class=unpack(saved,1,8)
+    print("Received items: tracked gear only, provisional in instances, trades, witnesses and the tick OK")
+end
+testOwned()

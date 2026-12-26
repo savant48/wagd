@@ -12,6 +12,7 @@
 | [Samples.lua](../RaidManagerForever/Samples.lua) | Приклади складу, подій, луту, професій і банку для демонстраційного UI |
 | [Loot.lua](../RaidManagerForever/Loot.lua) | `F.Loot`, історія КД, збір дропів, учасники, голосування, нотатки, рол і видача |
 | [Core.lua](../RaidManagerForever/Core.lua) | Вхід у гру, команди, міграція імен, склад групи, вішліст, Tier 1, інспекція і події отримання |
+| [Owned.lua](../RaidManagerForever/Owned.lua) | Одразу після `Core.lua`. `F.owned`: які трековані речі персонаж мав у сумках чи на собі (`F.me.got`), попередні позначки в інстансі, зняття після трейду, синхронізація після виходу з інста та правило галочки (`F.owned.has`). Власний фрейм подій |
 | [Comms.lua](../RaidManagerForever/Comms.lua) | Маршрутизація addon-повідомлень, компактний обмін вішлістом і ручне надсилання через поле чату |
 | [Developer.lua](../RaidManagerForever_Dev/Developer.lua) | Окремий LoadOnDemand-аддон [RaidManagerForever_Dev](../RaidManagerForever_Dev/RaidManagerForever_Dev.toc): панель `/rmf dev`, симуляція босів і відповідей, призначення луту. Дістає `F` з `_G.RaidManagerForever` і реєструє `F.dev`; у релізному ZIP його немає |
 | [FLBImport.lua](../RaidManagerForever/FLBImport.lua) | Стоїть перед `UI.lua`. `F.flb`: опціональна інтеграція з Forever Leveling BiS (`## OptionalDeps`). Безпечний адаптер публічного API, побудова плану P1–P3, модалка прев'ю, пакетний запис і кеш бейджів апгрейду. `F.ui` та `F.hub` використовує лише під час виконання |

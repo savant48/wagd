@@ -13,6 +13,7 @@ Catalog.lua
 Samples.lua
 Loot.lua
 Core.lua
+Owned.lua
 Comms.lua
 Theme.lua
 FLBImport.lua

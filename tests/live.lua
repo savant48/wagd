@@ -1077,6 +1077,58 @@ do -- Quest head pairs against a real 1.0.0 client, taken from git by run.py.
     clients=all
     print("Quest head compatibility: 1.0.0 receives, patches, relays and draws pairs; its heads arrive unchanged OK")
 end
+do -- Received items travel as an optional field that 1.0.0 keeps and relays.
+    local head,other=a.hints.HEAD[1],a.hints.HEAD[2]
+    a.guild.scan() b.guild.scan()
+    local myName=names.player
+    names.player=names.raid3
+    local c=client(names.raid3,OLD_ADDON)
+    names.player=myName
+    assert(not c.owned,"this must be the released code")
+    local all=clients
+    clients={a,b,c}
+    advance(30)
+    active=c c.guild.scan() assert(c.guild.sync()) tick(20)
+    local saved={C_Container,IsInInstance,GetTradePlayerItemLink}
+    local bag,inside={head,other},true
+    C_Container={GetContainerNumSlots=function(n) return n==0 and 16 or 0 end,
+        GetContainerItemID=function(_,cell) return bag[cell] end}
+    IsInInstance=function() return inside end
+    local function got(client) local r=client.guild.db.WISHLIST[a.name] return r and r.got or {} end
+
+    active=a a.me.got,a.me.gotRaid=nil,nil a.owned.scan() tick(12)
+    assert(got(b)[head] and got(b)[other] and got(c)[head] and got(c)[other])
+    -- The scan after leaving replaces what was published inside.
+    bag,inside={head},false
+    active=a a.owned.scan() tick(12)
+    assert(got(b)[head] and not got(b)[other])
+    assert(got(c)[head] and not got(c)[other],"the old client patches the removal")
+
+    -- The old client passes the unknown field on.
+    b.guild.db.WISHLIST[a.name],b.db[a.name]=nil,nil
+    clients={b,c}
+    advance(30)
+    active=b assert(b.guild.sync()) tick(20)
+    assert(got(b)[head])
+    clients={a,b,c}
+
+    -- The chat format has no such field: what is known stays.
+    local compact=a.pack(a.me,true)
+    assert(b.importCompact("!FWL~v4~"..compact:sub(1,9)..compact:sub(86),a.name))
+    assert(b.db[a.name].got[head])
+
+    -- A record from the old client has no field; only witnesses can tick it.
+    active=c assert(c.assign(head,"HEAD",1)) tick(12)
+    assert(a.guild.db.WISHLIST[c.name] and not a.guild.db.WISHLIST[c.name].got)
+    assert(not a.owned.has(a,c.name,head))
+    a.acquired[c.name]={[head]=GetServerTime()}
+    assert(a.owned.has(a,c.name,head))
+    a.acquired[c.name]=nil
+
+    C_Container,IsInInstance,GetTradePlayerItemLink=unpack(saved,1,3)
+    clients=all
+    print("Received items compatibility: 1.0.0 keeps, patches and relays the field; its records still arrive OK")
+end
 print("Live Hub: two peers, access, queued changes, failover codes, RSVP, loot, partial bank, professions, pull sync, themes and guild isolation OK")
 -- Guild and community chat: saved history, merge with the client's club history,
 -- secret values, lockdown and a client without communities.

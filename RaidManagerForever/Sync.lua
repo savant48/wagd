@@ -408,7 +408,7 @@ end
 function G.profile(cmd)
     if not G.key then return end
     local m=F.me
-    G.put("WISHLIST",F.name,{class=m.class,wishlist=m.wishlist,tier=m.tier,equip=m.equip,
+    G.put("WISHLIST",F.name,{class=m.class,wishlist=m.wishlist,tier=m.tier,equip=m.equip,got=m.got,
         updatedAt=m.updatedAt,main=m.main,off=m.off,note=m.note,account=G.accountLink()},cmd or "WL_OPS",cmd and 3 or 10)
 end
 function G.delete(d,k)

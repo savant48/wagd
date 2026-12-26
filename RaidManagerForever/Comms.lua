@@ -100,6 +100,8 @@ local function accept(sender, data)
     local current = F.db[sender]
     if sender ~= F.name and (not current or current.updatedAt < record.updatedAt) then
         F.inspected[sender] = nil
+        -- These formats have no received items; keep the ones already known.
+        record.got = current and current.got
         F.db[sender] = record
         if record.tier then F.tierLoot[sender] = nil end
         local pending = earlyTier[sender]
@@ -380,6 +382,7 @@ function F.importCompact(msg,sender)
         local old=F.db[sender]
         if not old or record.updatedAt>=old.updatedAt then
             record.equip=old and old.equip or {}
+            record.got=old and old.got
             -- The chat format has no quest rewards. Keep the ones already known
             -- from the guild exchange for this same version of the wishlist.
             if old and old.updatedAt==record.updatedAt then

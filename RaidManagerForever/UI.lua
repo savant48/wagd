@@ -991,7 +991,15 @@ local function buildCharacter(page,options)
             if weapon then card.headers[p]=text(card,0,0,1,1,priority(p),nil,"CENTER") end
             card.wishes[p]={}
             card.count[p]=0
-            for i=1,F.capacity(slot,p) do card.wishes[p][i]=linkIcon(card,0,0,M.iconMd,change) end
+            for i=1,F.capacity(slot,p) do
+                local b=linkIcon(card,0,0,M.iconMd,change)
+                -- Ticks an item the character has had at least once.
+                b.check=b:CreateTexture(nil,"OVERLAY")
+                b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+                b.check:SetPoint("BOTTOMRIGHT",2,-2)
+                b.check:Hide()
+                card.wishes[p][i]=b
+            end
         end
     end
     for col,slots in ipairs(columns) do
@@ -1019,6 +1027,7 @@ local function buildCharacter(page,options)
                 position(b,start+(i-1)*(size+gap),y+(h-size)/2,size,size)
                 b.tex:SetSize(size-2,size-2)
                 b.label:SetSize(math.max(1,size-4),size)
+                if b.check then b.check:SetSize(math.max(10,size*.65),math.max(10,size*.65)) end
             end
         end
     end
@@ -1142,6 +1151,7 @@ local function buildCharacter(page,options)
                         b.pictured=piece
                         b.tex:SetTexture(select(2,item(piece)))
                     end
+                    b.check:SetShown(ids[i]~=nil and F.owned.has(state,shown,ids[i]))
                     b:SetShown(ids[i]~=nil)
                 end
             end

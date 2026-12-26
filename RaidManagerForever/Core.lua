@@ -481,7 +481,7 @@ function F.recordLoot(state,name,id)
         state.tierLoot[name][info.slot] = id
     end
     state.acquired[name] = state.acquired[name] or {}
-    state.acquired[name][id] = true
+    state.acquired[name][id] = GetServerTime()
     F.refresh()
 end
 
