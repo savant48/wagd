@@ -39,7 +39,7 @@
 | [Home.lua](../RaidManagerForever/Home.lua) | Одразу після `Guild.lua`. `F.home`: сторінка Home (`H.builders[9]`) — підрахунок статистики гільдії (`home.collect`), професії з даних гри (`home.gameProfessions`), кільцева діаграма класів і ряд прогресу ростерів. Нічого не зберігає й не надсилає |
 | [Recipes.lua](../RaidManagerForever/Recipes.lua) | Стоїть перед `Trades.lua`. `F.recipes`: що гра знає про рецепт за ID (предмет, тип, слот, реагенти), відбір для фільтрів, тултіпи предмета й реагентів та їх розміщення |
 | [Trades.lua](../RaidManagerForever/Trades.lua) | Інтерфейс професій, пошук рецептів і майстрів, демонстраційний банк |
-| [LootUI.lua](../RaidManagerForever/LootUI.lua) | Окреме вікно Raid Loot, картки відповідей і таблиця історії події |
+| [LootUI.lua](../RaidManagerForever/LootUI.lua) | Окреме вікно Raid Loot, картки відповідей і історія події (список рейду по босах і таблиця однієї речі) |
 
 ## Сервер feature request-ів
 

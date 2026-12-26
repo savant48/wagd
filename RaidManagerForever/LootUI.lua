@@ -136,13 +136,15 @@ end
 local function dropTitle(d)
     return d and ("#"..d.index.."   "..u.item(d.id)) or T("No drops recorded")
 end
-local function choose(which,x,state)
-    local owner=state.panel or win
-    local menu=owner.menu
-    if state~=L and which==1 then return end
+-- The dropdowns of the live table. What is shown now is highlighted, and the
+-- list opens on the page that holds it.
+local function choose(which,x)
     if menu:IsShown() and menu.which==which then menu:Hide() return end
-    local entries={}
-    local function entry(label,fn,id) entries[#entries+1]={title=label,fn=fn,id=id} end
+    local entries,current={},nil
+    local function entry(label,fn,id,on)
+        entries[#entries+1]={title=label,fn=fn,id=id,on=on}
+        if on then current=#entries end
+    end
     if which==1 then
         local saved={}
         for _,run in pairs(F.preview and {F.preview.run} or L.history) do saved[#saved+1]=run end
@@ -153,21 +155,16 @@ local function choose(which,x,state)
                 L.select(run,b,b and b.drops[1])
             end)
         end
-    elseif which==2 and state.view then
-        for _,b in ipairs(state.view.bosses) do
+    elseif which==2 and L.view then
+        for _,b in ipairs(L.view.bosses) do
             entry(u.stamp(b.at).."    "..b.name.."  ("..#b.drops..")",function()
-                state.select(state.view,b,b.drops[1])
-            end)
+                L.select(L.view,b,b.drops[1])
+            end,nil,b==L.boss)
         end
-    elseif which==3 and state.boss then
-        for _,d in ipairs(state.boss.drops) do
-            local status
-            if state==L then
-                status=d.winner and T("Given") or d.started and T("Voting") or L.leader(state.boss) and T("Ready") or ""
-            else
-                status=d.winner and F.hub.nick(d.winner) or ""
-            end
-            entry(dropTitle(d).."  "..status,function() state.select(state.view,state.boss,d) end,d.id)
+    elseif which==3 and L.boss then
+        for _,d in ipairs(L.boss.drops) do
+            local status=d.winner and T("Given") or d.started and T("Voting") or L.leader(L.boss) and T("Ready") or ""
+            entry(dropTitle(d).."  "..status,function() L.select(L.view,L.boss,d) end,d.id,d==L.drop)
         end
     elseif which==4 and F.guild.lootChoice then
         for _,id in ipairs(F.guild.lootChoice.list) do
@@ -181,8 +178,8 @@ local function choose(which,x,state)
     if #entries==0 then return end
     menu.which=which
     menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT",owner,"TOPLEFT",math.min(x,tableW-menu.widthLimit-16),-105)
-    menu.list:update(entries,true)
+    menu:SetPoint("TOPLEFT",win,"TOPLEFT",math.min(x,tableW-menu.widthLimit-16),-105)
+    menu.list:update(entries,true,current)
     menu:Show()
 end
 -- The note button: the addon's speech-bubble icon, gold and framed once a note exists.
@@ -211,13 +208,13 @@ local function signed(n) return n>0 and color("+"..n,"77e2cf") or color(tostring
 local function buildTableBody(win,state)
     local function picker(x,w,label,i)
         text(win,x,44,w,18,color(label,muted),"GameFontHighlightSmall")
-        local b=button(win,x,64,w,36,"",function() choose(i,math.min(x,610),state) end)
+        local b=button(win,x,64,w,36,"",function() choose(i,math.min(x,610)) end)
         b.label:SetJustifyH("LEFT")
         return b
     end
     win.run=picker(16,318,"RAID   /   LOCKOUT",1)
     win.boss=picker(344,256,"BOSS",2)
-    win.dropIcon=u.icon(win,610,64,36,function() choose(3,610,state) end)
+    win.dropIcon=u.icon(win,610,64,36,function() choose(3,610) end)
     win.item=picker(652,300,"DROP",3)
     u.tipTarget(win.item)
     win.status=text(win,17,106,930,24,"","GameFontHighlightSmall")
@@ -278,7 +275,7 @@ local function buildTableBody(win,state)
     win.empty=text(win,32,218,904,60,"","GameFontHighlight","CENTER")
 end
 local function buildMenu(win)
-    local width=win==archive and 540 or 342
+    local width=342
     local menu=u.panel(win,0,0,width,290)
     menu.widthLimit=width
     u.style(menu,"popup")
@@ -295,6 +292,7 @@ local function buildMenu(win)
         row.label:SetPoint("LEFT",row,"LEFT",e.id and 34 or 6,0)
         row.label:SetSize(width-(e.id and 52 or 24),27)
         row.label:SetText(e.title)
+        u.active(row,e.on)
     end)
     menu:Hide()
     win.menu=menu
@@ -344,13 +342,81 @@ local function paintTable(win,state,live)
         (F.preview and T("Select drops and click Kill boss.")
             or T(F.hasDevModule() and "No kills recorded yet. Use /rmf dev to simulate a boss." or "No kills recorded yet."))))
 end
--- Event history reuses the loot table but never selects a live run or opens a ballot.
-local function paintEvent()
-    local state=archive.state
-    if not state.drop then state.drop=state.boss.drops[1] end
-    paintTable(archive,state,false)
+-- Event history never selects a live run or opens a ballot: a list of the whole
+-- raid, and behind each item the loot table of that item alone.
+local paintEvent
+local function itemTip(widget,id)
+    widget.enter=function()
+        GameTooltip:SetOwner(widget,"ANCHOR_CURSOR_RIGHT")
+        GameTooltip:SetItemByID(id)
+        GameTooltip:Show()
+    end
+end
+-- Who got the item, and the winning roll with its bonus, when there was one.
+local function outcome(boss,d)
+    if not d.winner then return color(T("Not given"),muted),"" end
+    local row=d.rows and d.rows[d.winner]
+    local class=row and row.class or boss.players and boss.players[d.winner]
+    local roll=row and row.roll and tostring(L.total(row)) or ""
+    if roll~="" and row.bonus then roll=roll.."  ("..signed(row.bonus)..")" end
+    return F.hub.nick(d.winner,type(class)=="string" and class or nil),roll
+end
+local function paintList()
+    local state,s=archive.state,archive.list
+    local run,items=state.view,0
+    for _,b in ipairs(run.bosses) do items=items+#b.drops end
+    s:begin()
+    s.frame:Show()
+    s:label(16,44,318,18,T("RAID   /   LOCKOUT"),muted,11)
+    s:box(16,64,318,36,"plain")
+    s:label(20,64,310,36,"   "..runTitle(run))
+    s:label(348,64,240,36,T("Bosses %d   /   Items %d"):format(#run.bosses,items),muted)
+    s:label(592,64,360,36,T("Click an item for answers and rolls."),muted,11,false,"RIGHT")
+    for _,h in ipairs({{76,"ITEM"},{506,"RECEIVED BY"},{766,"ROLL"}}) do
+        s:label(h[1],106,170,18,T(h[2]),muted,11)
+    end
+    local list=s:scroll("raid",16,128,936,tableH-144)
+    list:begin()
+    local y=0
+    for _,b in ipairs(run.bosses) do
+        local h=38+math.max(1,#b.drops)*36
+        list:box(0,y,list.w,h,"panel")
+        list:box(4,y+4,list.w-8,28,"cardSelected")
+        list:label(16,y+4,560,28,b.name,gold,14,true)
+        list:label(list.w-216,y+4,200,28,u.stamp(b.at),muted,11,false,"RIGHT")
+        local top=y+36
+        if #b.drops==0 then list:label(60,top,400,32,T("No drops recorded"),muted) end
+        for _,d in ipairs(b.drops) do
+            local function open()
+                if not u.shiftLink(d.id) then state.select(run,b,d) end
+            end
+            list:card(24,top,list.w-32,32,false,open)
+            local name,texture=u.item(d.id)
+            local pic=list:get("image",30,top+3,26,26)
+            pic:SetTexture(texture)
+            pic:SetTexCoord(.07,.93,.07,.93)
+            F.ThemeManager.mask(list.frame,pic)
+            list:label(60,top,420,32,name)
+            local winner,roll=outcome(b,d)
+            list:label(490,top,250,32,winner)
+            list:label(750,top,160,32,roll)
+            -- Only the picture and the name explain the item.
+            local hover=list:playerHover(28,top,454,32,nil,open)
+            hover.drop=d
+            itemTip(hover,d.id)
+            top=top+36
+        end
+        y=y+h+10
+    end
+    if #run.bosses==0 then list:label(16,8,list.w-32,32,T("No kills recorded yet."),muted) y=48 end
+    list:finish(math.max(0,y-10),state.top and 0 or nil)
+    state.top=nil
+end
+local function paintDetail()
+    local state,view=archive.state,archive.detail
+    paintTable(view,state,false)
     local drops=state.boss.drops
-    for i,icon in ipairs(archive.icons) do
+    for i,icon in ipairs(view.icons) do
         local d=drops[i]
         icon:SetShown(d~=nil)
         if d then
@@ -359,49 +425,66 @@ local function paintEvent()
         end
     end
     local name,d=state.selected,state.drop
-    archive.change:SetShown(state.pick~=nil and d~=nil)
-    archive.change.label:SetText(name and T(state.sure and "Confirm: %s" or "New recipient: %s"):format(name) or T("Select the new recipient"))
-    enable(archive.change,name~=nil and d and d.winner~=name)
+    view.hint:SetShown(not state.pick)
+    view.change:SetShown(state.pick~=nil)
+    view.change.label:SetText(name and T(state.sure and "Confirm: %s" or "New recipient: %s"):format(name) or T("Select the new recipient"))
+    enable(view.change,name~=nil and d.winner~=name)
+end
+function paintEvent()
+    local detail=archive.state.drop~=nil
+    archive.detail:SetShown(detail)
+    if detail then
+        archive.list.frame:Hide()
+        paintDetail()
+    else paintList() end
+end
+local function buildArchive(parent)
+    archive=u.panel(parent,0,0,tableW,tableH)
+    local state={}
+    archive.state=state
+    archive.list=F.hub.surface(archive,0,0,tableW,tableH,1)
+    local view=u.panel(archive,0,0,tableW,tableH)
+    archive.detail=view
+    buildTableBody(view,state)
+    view.run:EnableMouse(false)
+    view.boss:EnableMouse(false)
+    local function link() u.shiftLink(state.drop.id) end
+    view.item:SetScript("OnClick",link)
+    view.dropIcon:SetScript("OnClick",link)
+    view.icons={}
+    for i=1,16 do
+        view.icons[i]=u.icon(view,16+(i-1)*42,554,36,function()
+            local d=state.boss.drops[i]
+            if not u.shiftLink(d.id) then state.select(state.view,state.boss,d) end
+        end)
+    end
+    view.back=button(view,tableW-383,9,160,28,"Back",function() state.select(state.view) end)
+    view.hint=text(view,tableW-275,552,257,38,color("Hover equipped items for details.",muted),"GameFontHighlightSmall","RIGHT")
+    -- Without a drop this is the list; it keeps its place while an item is open.
+    function state.select(run,b,d)
+        if d~=state.drop then state.selected,state.sure=nil,nil end
+        state.view,state.boss,state.drop=run,b,d
+        GameTooltip:Hide()
+        paintEvent()
+    end
+    view.change=button(view,tableW-275,557,259,32,"",function()
+        if not state.sure then state.sure=true return paintEvent() end
+        local saved=F.guild.correctLoot(state.event,state.boss,state.drop,state.selected)
+        state.selected,state.sure=nil,nil
+        for _,b in ipairs(saved and saved.bosses or {}) do
+            if b.at==state.boss.at and b.name==state.boss.name then
+                return state.select(saved,b,b.drops[state.drop.index])
+            end
+        end
+        -- The list must show the corrected copy too.
+        if saved then state.view=saved end
+        paintEvent()
+    end)
+    archive:SetScript("OnHide",function() GameTooltip:Hide() end)
 end
 function L.openEvent(run,attendance,event)
     local dialog=F.hub.modal(tableW,tableH,T("Raid Loot").."    •    "..T(event and not F.preview and F.guild.active() and F.guild.edit() and "History" or "History   /   Read only"))
-    if not archive then
-        archive=u.panel(dialog.frame,0,0,tableW,tableH)
-        archive.state={panel=archive}
-        buildTableBody(archive,archive.state)
-        buildMenu(archive)
-        archive.run:EnableMouse(false)
-        archive.icons={}
-        for i=1,16 do
-            archive.icons[i]=u.icon(archive,16+(i-1)*42,554,36,function()
-                local state=archive.state
-                state.select(state.view,state.boss,state.boss.drops[i])
-            end)
-        end
-        function archive.state.select(view,b,d)
-            local state=archive.state
-            if d~=state.drop then state.selected,state.sure=nil,nil end
-            state.view,state.boss,state.drop=view,b,d
-            archive.menu:Hide()
-            paintEvent()
-        end
-        archive.change=button(archive,tableW-275,557,259,32,"",function()
-            local state=archive.state
-            if not state.sure then state.sure=true return paintEvent() end
-            local saved=F.guild.correctLoot(state.event,state.boss,state.drop,state.selected)
-            state.selected,state.sure=nil,nil
-            for _,b in ipairs(saved and saved.bosses or {}) do
-                if b.at==state.boss.at and b.name==state.boss.name then
-                    return state.select(saved,b,b.drops[state.drop.index])
-                end
-            end
-            paintEvent()
-        end)
-        archive:SetScript("OnHide",function()
-            archive.menu:Hide()
-            GameTooltip:Hide()
-        end)
-    end
+    if not archive then buildArchive(dialog.frame) end
     local state=archive.state
     state.event,state.selected,state.sure,state.pick=event,nil,nil,nil
     if event and not F.preview and F.guild.active() and F.guild.edit() then
@@ -413,12 +496,8 @@ function L.openEvent(run,attendance,event)
     dialog.content=archive
     archive:Show()
     if attendance then dialog:button(tableW-215,9,160,28,T("Attendance"),attendance,"soft") end
-    if not state.pick then dialog:label(tableW-275,552,257,38,T("Hover equipped items for details."),muted,11,false,"RIGHT") end
-    local first=run.bosses[1]
-    for _,b in ipairs(run.bosses) do
-        if #b.drops>0 then first=b break end
-    end
-    archive.state.select(run,first,first.drops[1])
+    state.top=true
+    state.select(run)
 end
 
 -- /rmf roll: the balances of the raid, apart from the loot table.
@@ -505,7 +584,7 @@ local function build()
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
     win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
     -- Shown only when two events suit this raid equally.
-    win.event=button(win,480,11,158,28,"Choose event",function() choose(4,480,L) end)
+    win.event=button(win,480,11,158,28,"Choose event",function() choose(4,480) end)
     u.active(win.event,true)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()

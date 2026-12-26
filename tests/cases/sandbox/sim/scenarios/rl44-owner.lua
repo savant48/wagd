@@ -23,6 +23,9 @@ if G.RaidManagerForeverLootNotice then G.RaidManagerForeverLootNotice:Hide() end
 if not F.mainVisible() then slash("/rmf") end
 nav("Calendar") wait(1)
 click("Loot Table") wait(.5)
+local run = F.guild.db.EVENTS["l:" .. ev].run
+expectText("RECEIVED BY") expectText(raid[4])
+click(raid[4]) wait(.3) -- the item's row in the list opens its own table
 expectText("traded by") expectText("Select the new recipient")
 saveScene("01-traded")
 click(raid[7]) wait(.3)
@@ -33,4 +36,6 @@ click("Confirm: " .. raid[7]) wait(.5)
 local drop = F.guild.db.EVENTS["l:" .. ev].run.bosses[1].drops[1]
 expect(drop.winner == raid[7] and drop.log[#drop.log].by == me, "corrected, with who did it")
 expectText("changed by") saveScene("03-changed")
+click("Back") wait(.3)
+expectText("RECEIVED BY") expectText(raid[7]) saveScene("04-list")
 noErrors()

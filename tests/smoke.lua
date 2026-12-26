@@ -2776,18 +2776,58 @@ local function testGuildHub()
         assert(visible("23.12.2026") and visible("Таблиця луту") and visible("Босів 4   /   Предметів 8"))
         click("Raid ID #482910")
         local board=H.dialog.content
-        assert(board:visible() and board.state.view==sample and board.state.boss==sample.bosses[1])
+        local list=board.list.scrolls.raid
         local function received(name) return "Отримав |r"..H.nick(name) end
-        assert(visible(received("Persetron Ironward")) and not visible("Видати лут"))
-        click("   Chillhowl")
-        click("Khalith the Dreadspinner")
-        assert(board.state.boss==sample.bosses[2] and visible(received("Lyra Dawnwhisper")))
-        board.item.scripts.OnClick(board.item)
-        assert(board.menu:visible())
-        click("#2   ")
-        assert(board.state.drop.id==278659 and visible(received("Illuminat Beerserker")))
-        board.icons[1].scripts.OnClick(board.icons[1])
-        assert(board.state.drop==sample.bosses[2].drops[1])
+        -- The list: every boss with its items, no item open yet.
+        assert(board:visible() and board.state.view==sample and not board.state.drop)
+        assert(list.viewport:visible() and not board.detail:visible() and not visible("Видати лут"))
+        for _,b in ipairs(sample.bosses) do
+            assert(visible(b.name))
+            for _,d in ipairs(b.drops) do if d.winner then assert(visible(d.winner.."|r")) end end
+        end
+        local function row(d)
+            for _,w in ipairs(list.pool.name) do if w:visible() and w.drop==d then return w end end
+            error("no row for the drop")
+        end
+        -- A rolled bonus is shown with the total, and only for the winner.
+        local rolled=sample.bosses[2].drops[1]
+        local won=rolled.rows[rolled.winner]
+        local saved={won.roll,won.bonus}
+        won.roll,won.bonus=73,10
+        F.refresh() advance(.25)
+        assert(visible("83  (|cff77e2cf+10|r)"))
+        won.roll,won.bonus=saved[1],saved[2]
+        local open=sample.bosses[2].drops[2]
+        local owner=open.winner
+        open.winner=nil
+        F.refresh() advance(.25)
+        assert(visible("Не видано"))
+        open.winner=owner
+        local empty=sample.bosses[3].drops
+        sample.bosses[3].drops={}
+        F.refresh() advance(.25)
+        assert(visible("Луту немає"))
+        sample.bosses[3].drops=empty
+        F.refresh() advance(.25)
+        -- A small window: the list scrolls, and keeps its place behind an item.
+        list:scrollTo(60)
+        local at=list.offset
+        assert(at==math.min(60,list.limit))
+        -- Shift links the item and does not open it.
+        local shift,link=IsShiftKeyDown,ChatFrameUtil
+        local linked
+        IsShiftKeyDown=function() return true end
+        ChatFrameUtil={LinkItem=function(id) linked=id end}
+        row(rolled).scripts.OnClick(row(rolled),"LeftButton")
+        IsShiftKeyDown,ChatFrameUtil=shift,link
+        assert(linked==rolled.id and not board.state.drop)
+        row(open).scripts.OnClick(row(open),"LeftButton")
+        assert(board.detail:visible() and not list.viewport:visible())
+        assert(board.state.boss==sample.bosses[2] and board.state.drop==open and visible(received(open.winner)))
+        board.detail.icons[1].scripts.OnClick(board.detail.icons[1])
+        assert(board.state.drop==rolled and visible(received("Lyra Dawnwhisper")))
+        click("Назад")
+        assert(not board.state.drop and list.viewport:visible() and not board.detail:visible() and list.offset==at)
         click("Учасники рейду")
         assert(not board:visible() and H.dialog.scrolls.attendance.used.box==12)
         click("Таблиця луту")
@@ -2804,7 +2844,7 @@ local function testGuildHub()
         advance(.25)
         assert(L.eventRun(event)==saved and visible("Босів 1"))
         click("Таблиця луту")
-        assert(board.state.view==saved and visible("Well of Sorrow"))
+        assert(board.state.view==saved and not board.state.drop and visible("Well of Sorrow"))
         event.loot=sample
         assert(L.eventRun(event)==saved)
         H.close()
