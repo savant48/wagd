@@ -213,6 +213,13 @@ function Surface:get(kind,x,y,w,h)
     obj:Show()
     return obj
 end
+-- Text with a tooltip is not a button: no box lights up under it. The next style of a
+-- pooled widget paints all three again.
+function H.still(b)
+    b.hover:SetColorTexture(0,0,0,0)
+    b.press:SetColorTexture(0,0,0,0)
+    if b.glow then b.glow:Hide() end
+end
 -- A hover area over a written name: tooltip, and the menu on a right click.
 -- "click" keeps what lies under it clickable.
 function Surface:playerHover(x,y,w,h,name,click)
@@ -220,6 +227,7 @@ function Surface:playerHover(x,y,w,h,name,click)
     F.ui.style(b,"chromeless")
     b:SetAlpha(1)
     b:SetEnabled(true)
+    H.still(b)
     if b.glyph then b.glyph:Hide() end
     if b.picture then b.picture:Hide() end
     if b.refreshMark then b.refreshMark:Hide() end
@@ -615,6 +623,7 @@ end
 -- A caption that does nothing on click but still explains itself on hover.
 local function caption(s,x,y,w,h,value,tint,size,title,body)
     local b=s:button(x,y,w,h,value,nil,{"nav",tint},nil,true,size)
+    H.still(b)
     b:EnableMouse(true)
     hint(b,title,body)
     return b

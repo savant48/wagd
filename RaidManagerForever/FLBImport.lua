@@ -973,6 +973,7 @@ local function drawRow(list,row,y)
     local data=F.englishItems[row.id]
     local name=U.color(flb.name(row.id),row.status and H.muted or QUALITY[data and data[4]] or "c084fc")
     local title=list:button(86,y+1,310,24,name,function() end,"nav",nil,true,12)
+    F.hub.still(title)
     title.enter=function()
         GameTooltip:SetOwner(title,"ANCHOR_CURSOR_RIGHT")
         GameTooltip:SetItemByID(tip)
