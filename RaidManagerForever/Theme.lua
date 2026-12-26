@@ -58,8 +58,10 @@ M.themes=themes
 -- {background, border} token names plus optional gradient bottom, text and decorations.
 local variants={
     window={"windowBg","windowBorder",alpha="windowAlpha",tex="window",inner="windowInnerBorder",accent="windowTopAccent"},
-    header={"headerBgTop","headerBorder",bottom="headerBgBottom"},
-    sidebar={"sidebarBg","sidebarBorder",alpha="sidebarAlpha",tex="sidebar"},
+    -- The header and the sidebars lie on the window's own corners: same radius, those corners only.
+    header={"headerBgTop","headerBorder",bottom="headerBgBottom",round=6,corners={TOPLEFT=true,TOPRIGHT=true}},
+    sidebar={"sidebarBg","sidebarBorder",alpha="sidebarAlpha",tex="sidebar",round=6,corners={BOTTOMLEFT=true}},
+    dock={"sidebarBg","sidebarBorder",alpha="sidebarAlpha",tex="sidebar",round=6,corners={BOTTOMRIGHT=true}},
     panel={"panelBg","panelBorder",alpha="panelAlpha"},
     popup={"popupBg","modalBorder"},
     modal={"popupBg","modalBorder",tex="window",inner="windowInnerBorder",accent="windowTopAccent"},
@@ -77,8 +79,8 @@ local variants={
     badge={"btnBg","inputBorder"},
     badgeGold={"btnBg","btnHoverBorder"},
     badgeAccent={"windowBg","cardSelectedBorder"},
-    scrollTrack={"scrollTrack","scrollTrack"},
-    scrollThumb={"scrollThumb","scrollThumb"},
+    scrollTrack={"scrollTrack","scrollTrack",thin=true},
+    scrollThumb={"scrollThumb","scrollThumb",thin=true},
     shade={"windowBg","windowBg"},
     accentLine={"tabAccentBar","tabAccentBar"},
     chromeless={none=true},
@@ -155,34 +157,196 @@ local function paint(t,top,bottom,alpha)
         t.graded=true
     else t:SetColorTexture(r,g,b,alpha) end
 end
-local sides={{"TOPLEFT","TOPRIGHT"},{"BOTTOMLEFT","BOTTOMRIGHT"},{"TOPLEFT","BOTTOMLEFT"},{"TOPRIGHT","BOTTOMRIGHT"}}
-local function lines(f,layer,inset)
-    local out={}
-    for i,a in ipairs(sides) do
-        local edge=f:CreateTexture(nil,layer)
-        for j=1,2 do
-            local x=a[j]:find("LEFT") and inset or -inset
-            local y=a[j]:find("TOP") and -inset or inset
-            edge:SetPoint(a[j],f,a[j],x,y)
+-- Rounded corners. The client has no such primitive: a shape is flat pieces plus
+-- a small texture in each corner, so a fill never overlaps itself and a gradient runs
+-- through it unbroken. Radii are layout units, before the window scale.
+local MEDIA="Interface\\AddOns\\RaidManagerForever\\Media\\Round\\"
+-- TexCoords mirror the one top-left corner texture into the other three.
+local corners={
+    {"TOPLEFT",1,-1,0,1,0,1},{"TOPRIGHT",-1,-1,1,0,0,1},
+    {"BOTTOMLEFT",1,1,0,1,1,0},{"BOTTOMRIGHT",-1,1,1,0,1,0},
+}
+
+function M.radius(w,h,thin)
+    if M.square then return 0 end
+    local small=math.min(w or 0,h or 0)
+    local r
+    if thin or small<=6 then r=math.floor(small/2)
+    elseif w>=600 and h>=300 then r=6
+    else r=math.floor(small/3) r=math.min(r,4) end
+    return r<2 and 0 or math.min(r,6)
+end
+
+local Shape={}
+Shape.__index=Shape
+local function place(t,a,x,y,b,u,v)
+    t:ClearAllPoints()
+    t:SetPoint(a,t.host,a,x,y)
+    if b then t:SetPoint(b,t.host,b,u,v) end
+end
+-- One vertical gradient over the whole shape: each piece gets its own slice of it,
+-- "from" and "to" being the piece's edges measured down from the top.
+local function shade(t,top,bottom,alpha,from,to,textured)
+    if t.graded then t:SetVertexColor(1,1,1,1) t.graded=nil end
+    local r,g,b=F.ui.rgb(top)
+    if bottom~=top and t.SetGradient and CreateColor then
+        local x,y,z=F.ui.rgb(bottom)
+        local function mix(k) return CreateColor(r+(x-r)*k,g+(y-g)*k,b+(z-b)*k,alpha) end
+        if not textured then t:SetColorTexture(1,1,1,1) end
+        t:SetGradient("VERTICAL",mix(to),mix(from))
+        t.graded=true
+    elseif textured then t:SetVertexColor(r,g,b,alpha) t.graded=true
+    else t:SetColorTexture(r,g,b,alpha) end
+end
+function Shape:paint()
+    if not self.top then return end
+    local host,r=self.host,self.r
+    local h=(host:GetHeight() or 0)-2*self.inset
+    local k=(r>0 and h>0) and r/h or 0
+    local top,bottom,alpha=self.top,self.bottom,self.alpha
+    if self.ring then
+        for _,t in ipairs(self.lines) do shade(t,top,top,alpha) end
+        for _,t in ipairs(self.corner) do if t.round then shade(t,top,top,alpha,0,1,true) end end
+        return
+    end
+    shade(self.mid,top,bottom,alpha,k,1-k)
+    shade(self.cap,top,bottom,alpha,0,k)
+    shade(self.foot,top,bottom,alpha,1-k,1)
+    for i,t in ipairs(self.corner) do
+        shade(t,top,bottom,alpha,i<3 and 0 or 1-k,i<3 and k or 1,t.round)
+    end
+end
+function Shape:SetColorTexture(r,g,b,a)
+    local hex=("%02x%02x%02x"):format(r*255+.5,g*255+.5,b*255+.5)
+    self:color(hex,hex,a or 1)
+end
+function Shape:color(top,bottom,alpha)
+    self.top,self.bottom,self.alpha=top,bottom,alpha
+    self:paint()
+end
+function Shape:layout()
+    local f,i=self.host,self.inset
+    local r=math.max(0,(f.round or 0)-i)
+    if r<2 then r=0 end
+    self.r=r
+    local set=f.roundCorners
+    local rounded={}
+    for n,c in ipairs(corners) do rounded[n]=r>0 and (not set or set[c[1]]) and true or false end
+    local tl,tr,bl,br=rounded[1],rounded[2],rounded[3],rounded[4]
+    local w,h=(f:GetWidth() or 0)-2*i,(f:GetHeight() or 0)-2*i
+    local shown=self.shown
+    for n,c in ipairs(corners) do
+        local t=self.corner[n]
+        t.round=rounded[n]
+        if t.round then
+            t:SetTexture(MEDIA..(self.ring and "Rim"..r or "Fill"))
+            t:SetTexCoord(c[4],c[5],c[6],c[7])
         end
-        if i<3 then edge:SetHeight(1) else edge:SetWidth(1) end
-        out[i]=edge
+        if r>0 then t:SetSize(r,r) place(t,c[1],c[2]*i,c[3]*i) end
+        -- A square corner of a ring is covered by the two lines, which then run to it.
+        t:SetShown(shown and r>0 and (t.round or not self.ring))
     end
-    return out
+    local function cut(on) return on and r or 0 end
+    if self.ring then
+        local top,bottom,left,right=self.lines[1],self.lines[2],self.lines[3],self.lines[4]
+        place(top,"TOPLEFT",i+cut(tl),-i,"TOPRIGHT",-i-cut(tr),-i)
+        place(bottom,"BOTTOMLEFT",i+cut(bl),i,"BOTTOMRIGHT",-i-cut(br),i)
+        place(left,"TOPLEFT",i,-i-cut(tl),"BOTTOMLEFT",i,i+cut(bl))
+        place(right,"TOPRIGHT",-i,-i-cut(tr),"BOTTOMRIGHT",-i,i+cut(br))
+        top:SetHeight(1) bottom:SetHeight(1) left:SetWidth(1) right:SetWidth(1)
+        for _,t in ipairs(self.lines) do t:SetShown(shown) end
+    else
+        place(self.mid,"TOPLEFT",i,-i-r,"BOTTOMRIGHT",-i,i+r)
+        self.mid:SetShown(shown and (r==0 or h>2*r))
+        if r>0 then
+            place(self.cap,"TOPLEFT",i+r,-i,"TOPRIGHT",-i-r,-i)
+            place(self.foot,"BOTTOMLEFT",i+r,i,"BOTTOMRIGHT",-i-r,i)
+            self.cap:SetHeight(r) self.foot:SetHeight(r)
+        end
+        self.cap:SetShown(shown and r>0 and w>2*r)
+        self.foot:SetShown(shown and r>0 and w>2*r)
+    end
+    self:paint()
 end
+function Shape:SetShown(shown)
+    shown=shown and true or false
+    if shown==self.shown then return end
+    self.shown=shown
+    self:layout()
+end
+function Shape:Show() self:SetShown(true) end
+function Shape:Hide() self:SetShown(false) end
+function Shape:IsShown() return self.shown end
+
+-- Recompute the frame's radius from its size and lay every shape and strip out again.
+function M.fit(f)
+    f.round=M.radius(f:GetWidth(),f:GetHeight(),f.roundThin)
+    if f.round>0 and f.roundFixed then f.round=math.min(f.roundFixed,math.floor(f:GetHeight()/2)) end
+    for _,shape in ipairs(f.shapes or {}) do shape:layout() end
+    local r=f.round
+    if f.grain then
+        -- Two units in clears a radius of six.
+        local d=r>0 and 2 or 0
+        f.grain:ClearAllPoints()
+        f.grain:SetPoint("TOPLEFT",f,"TOPLEFT",d,-d)
+        f.grain:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-d,d)
+    end
+    local function span(t,a,x,y,b,u,v)
+        if not t then return end
+        t:ClearAllPoints()
+        t:SetPoint(a,f,a,x,y)
+        t:SetPoint(b,f,b,u,v)
+    end
+    local side=math.max(1,math.ceil(r/2))
+    span(f.accent,"TOPLEFT",side,-1,"TOPRIGHT",-side,-1)
+    span(f.bar,"TOPLEFT",0,-r,"BOTTOMLEFT",0,r)
+    span(f.underline,"BOTTOMLEFT",r,0,"BOTTOMRIGHT",-r,0)
+end
+local function watch(f)
+    if f.shapes then return end
+    f.shapes={}
+    -- New media is unknown until the client restarts: everything stays square until then.
+    if M.square==nil then
+        local probe=f:CreateTexture(nil,"BACKGROUND")
+        M.square=probe:SetTexture(MEDIA.."Fill")==false or probe:SetTexture(MEDIA.."Rim6")==false
+        probe:Hide()
+    end
+    if f.HookScript then f:HookScript("OnSizeChanged",M.fit) end
+end
+-- A rounded fill, or with "ring" a one unit outline, following the frame's corners.
+function M.shape(f,layer,inset,ring)
+    watch(f)
+    local s=setmetatable({host=f,inset=inset or 0,ring=ring,shown=true,corner={}},Shape)
+    local function piece()
+        local t=f:CreateTexture(nil,layer)
+        t.host=f
+        return t
+    end
+    for n=1,4 do s.corner[n]=piece() end
+    if ring then s.lines={piece(),piece(),piece(),piece()}
+    else s.mid,s.cap,s.foot=piece(),piece(),piece() end
+    f.shapes[#f.shapes+1]=s
+    if not f.round then f.round=M.radius(f:GetWidth(),f:GetHeight(),f.roundThin) end
+    s:layout()
+    return s
+end
+-- Item icons get their corners from a mask; a client without masks keeps them square.
+function M.mask(owner,icon)
+    if icon.roundMask or not (owner.CreateMaskTexture and icon.AddMaskTexture) then return end
+    local mask=owner:CreateMaskTexture()
+    if mask:SetTexture(MEDIA.."Mask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")==false then return end
+    mask:SetAllPoints(icon)
+    icon:AddMaskTexture(mask)
+    icon.roundMask=mask
+end
+
 -- One-sided strip used for the window accent, the tab bar and the sub-tab line.
-local function strip(f,key,layer,from,to,size,vertical,inset)
-    local t=f[key]
-    if not t then
-        t=f:CreateTexture(nil,layer)
-        t:SetPoint(from,f,from,inset,-inset)
-        t:SetPoint(to,f,to,-inset,-inset)
-        if vertical then t:SetWidth(size) else t:SetHeight(size) end
-        f[key]=t
-    end
-    return t
+local function strip(f,key,layer,size,vertical)
+    if f[key] then return end
+    local t=f:CreateTexture(nil,layer)
+    if vertical then t:SetWidth(size) else t:SetHeight(size) end
+    f[key]=t
 end
-local function set(list,shown) for _,t in ipairs(list or {}) do t:SetShown(shown) end end
 
 function M.skin(f,variant,mark)
     variant=variant or f.variant or "panel"
@@ -191,13 +355,16 @@ function M.skin(f,variant,mark)
     M.widgets[f]=true
     f.variant,f.mark=variant,mark
     local t=themes[M.theme]
+    f.roundThin,f.roundFixed,f.roundCorners=v.thin,v.round,v.corners
+    watch(f)
+    f.round=M.radius(f:GetWidth(),f:GetHeight(),v.thin)
+    if f.round>0 and v.round then f.round=math.min(v.round,math.floor(f:GetHeight()/2)) end
     if not f.bg then
-        f.bg=f:CreateTexture(nil,"BACKGROUND")
-        f.bg:SetAllPoints()
-        f.edges=lines(f,"BORDER",0)
+        f.bg=M.shape(f,"BACKGROUND")
+        f.edges=M.shape(f,"BORDER",0,true)
     end
     f.bg:SetShown(not v.none)
-    set(f.edges,not v.none)
+    f.edges:SetShown(not v.none)
     local disabled=v.button and f.IsEnabled and f:IsEnabled()==false
     if not v.none then
         local top,edge,bottom
@@ -205,15 +372,14 @@ function M.skin(f,variant,mark)
         else top,edge,bottom=t[v[1]],t[v[2]],t[v.bottom or v[1]] end
         if disabled then top,bottom=t.btnDisabledBg,t.btnDisabledBg end
         if mark then edge=t[marks[mark]] end
-        paint(f.bg,top,bottom,v.alpha and t[v.alpha] or 1)
-        for _,line in ipairs(f.edges) do paint(line,edge,edge,1) end
+        f.bg:color(top,bottom,v.alpha and t[v.alpha] or 1)
+        f.edges:color(edge,edge,1)
     end
 
     -- Decorations are created when a skin first needs them and hidden otherwise.
     local texture=v.tex and t[v.tex.."Tex"]
     if texture and not f.grain then
         f.grain=f:CreateTexture(nil,"BACKGROUND",nil,1)
-        f.grain:SetAllPoints()
     end
     if f.grain then
         local ok=texture and f.grain:SetTexture(texture,"REPEAT","REPEAT")~=false
@@ -226,22 +392,22 @@ function M.skin(f,variant,mark)
         end
     end
     local inner=v.inner and t[v.inner]
-    if inner and not f.inner then f.inner=lines(f,"ARTWORK",1) end
-    set(f.inner,inner and true or false)
-    if inner then for _,line in ipairs(f.inner) do paint(line,inner,inner,1) end end
+    if inner and not f.inner then f.inner=M.shape(f,"ARTWORK",1,true) end
+    if f.inner then f.inner:SetShown(inner and true or false) end
+    if inner then f.inner:color(inner,inner,1) end
 
     local accent=v.accent and t[v.accent]
-    if accent then strip(f,"accent","ARTWORK","TOPLEFT","TOPRIGHT",1,false,1) end
+    if accent then strip(f,"accent","ARTWORK",1) end
     if f.accent then
         f.accent:SetShown(accent and true or false)
         if accent then paint(f.accent,accent,accent,.55) end
     end
-    if v.bar then strip(f,"bar","ARTWORK","TOPLEFT","BOTTOMLEFT",3,true,0) end
+    if v.bar then strip(f,"bar","ARTWORK",3,true) end
     if f.bar then
         f.bar:SetShown(v.bar or false)
         if v.bar then paint(f.bar,t.tabAccentBar,t.tabAccentBar,1) end
     end
-    if v.line then strip(f,"underline","ARTWORK","BOTTOMLEFT","BOTTOMRIGHT",2,false,0) end
+    if v.line then strip(f,"underline","ARTWORK",2) end
     if f.underline then
         f.underline:SetShown(v.line or false)
         if v.line then paint(f.underline,t.subtabActiveLine,t.subtabActiveLine,1) end
@@ -254,10 +420,12 @@ function M.skin(f,variant,mark)
         r,g,b=rgb(t.textAccent)
         f.press:SetColorTexture(r,g,b,.14)
         local glows=not v.none and not disabled
-        if glows and not f.glow then f.glow=lines(f,"HIGHLIGHT",0) end
-        set(f.glow,glows)
-        local edge=t[v.hover or "btnHoverBorder"]
-        for _,line in ipairs(f.glow or {}) do paint(line,edge,edge,.8) end
+        if glows and not f.glow then f.glow=M.shape(f,"HIGHLIGHT",0,true) end
+        if f.glow then
+            f.glow:SetShown(glows and true or false)
+            local edge=t[v.hover or "btnHoverBorder"]
+            f.glow:color(edge,edge,.8)
+        end
     end
     if v.button and f.label then
         if disabled then f.label:SetTextColor(rgb(t.btnDisabledText))
@@ -267,6 +435,7 @@ function M.skin(f,variant,mark)
         local r,g,b=rgb(disabled and t.btnDisabledText or M.text(f.label.tint or "e2e8f0"))
         for _,line in ipairs(f.sign) do line:SetColorTexture(r,g,b,1) end
     end
+    M.fit(f)
 end
 
 -- Named entry points for the widget kinds.
