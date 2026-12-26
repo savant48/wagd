@@ -2098,3 +2098,148 @@ local function testHome()
     print("Home: counts, roles, synced and game professions, quiet failure, rosters, offline filter and both sizes OK")
 end
 testHome()
+
+-- The header while the game blocks addon messages: every state, its tooltip and the way out.
+local function testLockdownHeader()
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+    local me,peer,released=names.raid1,names.raid2,names.raid3
+    local saved={InCombatLockdown,IsInInstance,GameTooltip.SetText,GameTooltip.AddLine,GameTooltip.SetOwner,GameTooltip.IsOwned}
+    guild="Alpha"
+    local fight,inside=false,false
+    InCombatLockdown=function() return fight end
+    IsInInstance=function() return inside end
+    local lines,owner={},nil
+    GameTooltip.SetOwner=function(_,f) owner,lines=f,{} end
+    GameTooltip.SetText=function(_,v) lines[1]=v end
+    GameTooltip.AddLine=function(_,v) lines[#lines+1]=v end
+    GameTooltip.IsOwned=function(self,f) return self.shown and owner==f end
+    local function said(part) return table.concat(lines,"\n"):find(part,1,true) end
+    local function fresh(n,language)
+        return client(n,nil,{language=language or "en",settings={}})
+    end
+    local a,b=fresh(me),fresh(peer)
+    local mine=names.player
+    names.player=released
+    local old=client(released,OLD_ADDON,{language="en",settings={}})
+    names.player=mine
+    local g,H=a.guild,a.hub
+    tick(20)
+    -- Only this client is blocked: the others keep receiving.
+    local function block(on)
+        C_ChatInfo.InChatMessagingLockdown=function() return on and active==a end
+    end
+    local function step(seconds)
+        for i=1,seconds*4 do
+            advance(.25)
+            for fn in pairs(pumps) do
+                for j=1,20 do
+                    local k,v=debug.getupvalue(fn,j)
+                    if k=="G" then for _,c in ipairs(clients) do if c.guild==v then active=c end end break end
+                end
+                fn()
+            end
+        end
+        active=a
+    end
+    local function shown() local x=H.indicator return x:IsShown() and x.label.value or nil end
+    local function hover() owner=nil H.indicator.scripts.OnEnter(H.indicator) end
+    active=a
+
+    -- Blocked before the window was ever drawn: a button that never spun must not break.
+    block(true)
+    a.toggle() H.go(1)
+    assert(shown()=="II    Paused","nothing to send: paused")
+    hover()
+    assert(lines[1]=="Sync paused" and said("right now") and said("Nothing is waiting") and said("once the game allows it"))
+    assert(said("not queued") and not said("Waiting:") and not said("Auto Sync is off"))
+
+    -- The open tooltip follows combat and the instance without another hover.
+    fight=true step(2)
+    assert(said("while you are in combat.") and said("after you leave combat or the instance"))
+    fight,inside=false,true step(2)
+    assert(said("while you are in an instance.") and not said("in combat."))
+    fight=true step(2)
+    assert(said("in an instance and in combat."))
+
+    -- Something saved under the block: in queue, named, and not sent.
+    g.put("PROFS",me,{jobs={[171]={skill=300,recipes={[31]=true}}}},"PROFS_UPD")
+    assert(shown()=="II    In queue")
+    step(2)
+    assert(lines[1]=="Messages in queue" and said("Waiting: Professions") and not said("No guildmates"))
+    assert(not b.guild.db.PROFS[me] and not old.guild.db.PROFS[me])
+
+    -- A wishlist still in its delay is waiting too.
+    a.me.wishlist={} a.assign(a.hints.HEAD[1],"HEAD",2)
+    step(1)
+    assert(said("Waiting: Wishlist, Professions"))
+
+    -- Messages without a saved record behind them.
+    g.message({c="LFG_ASK"},nil,"lfg-ask")
+    step(1)
+    assert(not said("Looking for Group"),"asking for listings is not the player's data")
+    g.message({c="LFG_JOIN",id=1,role="TANK"},peer)
+    g.forward({lockID="0-1",started=GetServerTime(),raid="Barrow Deeps",bosses={}})
+    step(1)
+    assert(said("Looking for Group, Raid Loot"))
+
+    g.online=false step(1) assert(said("No guildmates online")) g.online=true
+    g.settings.autoUpdate=false step(1) assert(said("Auto Sync is off")) g.settings.autoUpdate=nil
+
+    -- Redraws, tab switches and both widths keep the state.
+    for _,w in ipairs({980,1400}) do H.w=w H.draw() assert(shown()=="II    In queue") end
+    H.go(5) assert(shown()=="II    In queue")
+
+    -- The block ends with no event at all: the queue still leaves by itself.
+    fight,inside=false,false
+    hover()
+    block(false)
+    local spun=false
+    for i=1,120 do
+        step(.25)
+        if shown()=="Syncing" then spun=true assert(not GameTooltip:IsShown(),"no tooltip while syncing") end
+    end
+    assert(spun and not shown() and not next(g.db.dirty),"sent and cleared")
+    assert(b.guild.db.PROFS[me].jobs[171].recipes[31] and b.guild.db.WISHLIST[me].wishlist[a.hints.HEAD[1]])
+    assert(old.guild.db.PROFS[me].jobs[171].recipes[31],"the released 1.0.0 gets the late records")
+
+    -- Blocked with nothing to send, then free again: the header empties.
+    block(true) step(2) assert(shown()=="II    Paused")
+    hover() block(false) step(2)
+    assert(not shown() and not GameTooltip:IsShown())
+    -- And the queue is not left paused: others' requests are answered again.
+    active=b b.guild.syncDue=0 b.guild.db.PROFS[me]=nil assert(b.guild.sync()) step(30)
+    assert(b.guild.db.PROFS[me])
+
+    -- A held record (its exchange is off) is not announced as waiting.
+    g.setShares("PROFS",false)
+    g.put("PROFS",me,{jobs={[171]={skill=301,recipes={[31]=true}}}},"PROFS_UPD")
+    block(true) step(2)
+    assert(shown()=="II    Paused" and #g.waiting()==0)
+
+    -- A wide font shrinks the label; the usual one returns with a short text.
+    a.language="uk" H.draw()
+    assert(shown()=="II    Пауза")
+    hover()
+    assert(lines[1]=="Синхронізацію призупинено" and said("У черзі порожньо"))
+    g.put("ROSTERS","Alpha:1",{owner=me,core={me},bench={},size=10,name="One"},"ROSTER_UPD")
+    step(1)
+    assert(shown()=="II    У черзі" and said("Чекає відправки: Ростери") and said("Нікого з гільдії")==nil)
+    a.language="en"
+
+    -- Outside a guild there is nothing to sync.
+    guild=nil
+    local inGuild=IsInGuild
+    IsInGuild=function() return false end
+    g.scan() H.draw() step(2)
+    assert(not g.status() and not H.indicator:IsShown())
+    IsInGuild=inGuild guild="Alpha"
+
+    block(false)
+    InCombatLockdown,IsInInstance,GameTooltip.SetText,GameTooltip.AddLine,GameTooltip.SetOwner,GameTooltip.IsOwned=unpack(saved,1,6)
+    C_ChatInfo.InChatMessagingLockdown=function() return denied end
+    print("Lockdown header: paused, in queue, combat and instance wording, late delivery without events, 1.0.0, both languages and no guild OK")
+end
+testLockdownHeader()

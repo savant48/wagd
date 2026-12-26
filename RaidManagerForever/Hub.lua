@@ -1233,27 +1233,67 @@ function H.go(i)
     if H.onOpen[i] then H.onOpen[i]() end
     H.draw()
 end
+local waitNames={WISHLIST="Wishlist",ROSTERS="Rosters",EVENTS="Calendar",PROFS="Professions",
+    BANK="Bank",DEBTS="Usury",LFG="Looking for Group",LOOT="Raid Loot"}
+local function held(state) return state=="Queue" or state=="Paused" end
+-- Says only what really is sent later: chat, invite requests and loot answers are not.
+function H.syncTip(b)
+    local G=F.guild
+    local state=G.status()
+    local fight,inside=InCombatLockdown(),IsInInstance()
+    local known=fight or inside
+    GameTooltip:SetOwner(b,"ANCHOR_BOTTOM")
+    GameTooltip:SetText(T(state=="Queue" and "Messages in queue" or "Sync paused"),1,1,1)
+    local function line(value,r,g,bl) GameTooltip:AddLine(value,r or .9,g or .9,bl or .9,true) end
+    line(T(fight and inside and "The game blocks some addon functions while you are in an instance and in combat."
+        or fight and "The game blocks some addon functions while you are in combat."
+        or inside and "The game blocks some addon functions while you are in an instance."
+        or "The game is blocking addon messages right now."))
+    if state=="Queue" then
+        local list=G.waiting()
+        for i,d in ipairs(list) do list[i]=T(waitNames[d]) end
+        if #list>0 then line(string.format(T("Waiting: %s"),table.concat(list,", ")),.96,.84,.5) end
+        line(T(known and "It is sent automatically after you leave combat or the instance."
+            or "It is sent automatically once the game allows it."))
+        if not G.online then line(T("No guildmates online: it goes out when one appears.")) end
+    else
+        line(T(known and "Nothing is waiting. New changes are sent after you leave combat or the instance."
+            or "Nothing is waiting. New changes are sent once the game allows it."))
+    end
+    line(T("Chat, invite requests and loot answers are not queued."),.58,.64,.72)
+    if G.settings.autoUpdate==false then
+        line(T("Auto Sync is off: press Sync afterwards to get other players' changes."),.58,.64,.72)
+    end
+    GameTooltip:Show()
+end
 function H.syncStatus()
     local b=H.indicator
     if not b then return end
     local state=F.guild.status()
+    local paused=held(state)
     b:SetShown(state~=nil)
-    b:EnableMouse(state=="Queue")
-    b.label:SetText(state and T(state) or "")
+    b:EnableMouse(paused)
+    U.font(b.label,M.fontMd)
+    b.label:SetText(paused and "II    "..T(state=="Queue" and "In queue" or "Paused") or state and T(state) or "")
+    -- A wider font than usual must not get its label cut.
+    local wide=b.label.GetUnboundedStringWidth or b.label.GetStringWidth
+    if paused and wide(b.label)>123 then U.font(b.label,M.fontSm) end
     if state=="Syncing" then
         b.elapsed=0
         b:SetScript("OnUpdate",function(self,delta)
             self.elapsed=self.elapsed+delta
             if self.glyph.SetRotation then self.glyph:SetRotation(-self.elapsed*5) end
         end)
-    else
-        b:SetScript("OnUpdate",nil)
-        if state then b.glyph:Hide() b.label:SetText("II    "..T(state)) end
-    end
-    if state=="Syncing" then
         local t=symbol(b,0,9,7,16,gold)
         t:SetTexture("Interface\\Buttons\\UI-RefreshButton")
         t:SetTexCoord(0,1,0,1)
+    else
+        b:SetScript("OnUpdate",nil)
+        -- A button that has never spun has no glyph yet.
+        if b.glyph then b.glyph:Hide() end
+    end
+    if GameTooltip.IsOwned and GameTooltip:IsOwned(b) and GameTooltip:IsShown() then
+        if paused then H.syncTip(b) else GameTooltip:Hide() end
     end
 end
 function H.guildRank()
@@ -1350,11 +1390,7 @@ function H.draw()
     if G.active() then
         H.indicator=s:button(w-495,y,131,M.btnH,"",nil,"soft",0,true)
         H.indicator.enter=function()
-            if G.status()~="Queue" then return end
-            GameTooltip:SetOwner(H.indicator,"ANCHOR_BOTTOM")
-            local fight,inside=InCombatLockdown(),IsInInstance()
-            GameTooltip:SetText(T(fight and not inside and "Paused during combat" or inside and not fight and "Paused in an instance" or "Paused in combat or an instance"))
-            GameTooltip:Show()
+            if held(G.status()) then H.syncTip(H.indicator) end
         end
         H.indicator:SetScript("OnLeave",function() GameTooltip:Hide() end)
         H.syncStatus()

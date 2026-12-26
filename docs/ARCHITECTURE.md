@@ -21,7 +21,7 @@
 | [Notify.lua](../RaidManagerForever/Notify.lua) | Одразу після `UI.lua`. `F.notify`: спільні значки сповіщень біля мінікарти. Власник щоразу віддає повний список ключів свого виду (`F.notify.set(kind,keys,info)`), модуль вирішує, чи блимати (новий ключ), що вже прочитано й де стоїть значок. Нічого не надсилає |
 | [GearUI.lua](../RaidManagerForever/GearUI.lua) | Одразу після `Notify.lua`. `F.gear`: вкладка Gear Check, пошук гільдійців і модель; спорядження й побажання малює спільна з My Character `F.ui.paperDoll` (`options`: `name`, `draw`, `center`, `compact`). `F.ui` та `F.hub` використовує лише під час виконання |
 | [Hub.lua](../RaidManagerForever/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
-| [Sync.lua](../RaidManagerForever/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1 |
+| [Sync.lua](../RaidManagerForever/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1. Секундний тікер стежить за блокуванням гри ([Стан черги](DATA-AND-SYNC.md#стан-черги)) |
 | [Alts.lua](../RaidManagerForever/Alts.lua) | Перед `Live.lua`. Персонажі акаунта, мейн, поле `account` власного запису WISHLIST та групування альтів (`G.alts`) |
 | [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP і передача історії роздачі в календар |
 | [Chat.lua](../RaidManagerForever/Chat.lua) | Одразу після `Live.lua`. `F.chat`: права панель гільдії та ігрової спільноти, збереження історії в SavedVariables, злиття з історією клієнта (`C_Club`), перемикачі режиму, каналу й адресата, надсилання. Має власний фрейм подій `CLUB_*` |
