@@ -378,8 +378,7 @@ end
 function Surface:card(x,y,w,h,on,fn)
     local b=self:box(x,y,w,h,on and "cardSelected" or "card")
     if not b.highlight then
-        b.highlight=b:CreateTexture(nil,"HIGHLIGHT")
-        b.highlight:SetAllPoints()
+        b.highlight=F.ThemeManager.shape(b,"HIGHLIGHT",1)
         b.highlight:SetColorTexture(.6,.7,.95,.055)
     end
     b.highlight:Show()
@@ -995,7 +994,7 @@ local function drawChat()
     H.chatLive=false
     if not H.chat then return end
     local w,h=s.w,s.h
-    s:box(0,0,w,h,"sidebar")
+    s:box(0,0,w,h,"dock")
     -- With a community the mode buttons take the place of the title.
     local switcher=F.chat.header(s,w)
     if s.frame.glyph then s.frame.glyph:SetShown(not switcher) end

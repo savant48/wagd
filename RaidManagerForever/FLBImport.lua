@@ -969,6 +969,7 @@ local function drawRow(list,row,y)
     pic:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(tip) or 134400)
     pic:SetTexCoord(.07,.93,.07,.93)
     pic:SetVertexColor(1,1,1)
+    F.ThemeManager.mask(list.frame,pic)
     local data=F.englishItems[row.id]
     local name=U.color(flb.name(row.id),row.status and H.muted or QUALITY[data and data[4]] or "c084fc")
     local title=list:button(86,y+1,310,24,name,function() end,"nav",nil,true,12)

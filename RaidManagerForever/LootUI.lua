@@ -89,7 +89,8 @@ local function window(name,w,h,noClose)
     f:SetScript("OnDragStop",function() dock:StopMovingOrSizing() end)
     f:SetFrameStrata("DIALOG")
     u.style(f,"window")
-    u.style(u.panel(f,0,0,w,3),"accentLine")
+    -- Short of the corners it would otherwise stick out past.
+    u.style(u.panel(f,6,0,w-12,3),"accentLine")
     -- Same size and column as the note button on the cards.
     if not noClose then f.close=button(f,w-44,9,32,30,"X",function() f:Hide() end) end
     table.insert(UISpecialFrames,name)

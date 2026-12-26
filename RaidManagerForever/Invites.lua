@@ -286,9 +286,8 @@ local function buildPopup()
     local back=U.panel(f,0,0,284,86)
     U.style(back,"window")
     local glow=U.panel(f,0,0,284,86)
-    for _,edge in ipairs({{0,0,284,2},{0,84,284,2},{0,0,2,86},{282,0,2,86}}) do
-        U.background(U.panel(glow,edge[1],edge[2],edge[3],edge[4]),1,0.82,0,1)
-    end
+    -- Two one unit rings: a two unit gold frame that follows the popup's corners.
+    for inset=0,1 do F.ThemeManager.shape(glow,"BACKGROUND",inset,true):SetColorTexture(1,0.82,0,1) end
     f.pulse=glow:CreateAnimationGroup()
     local alpha=f.pulse:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0.2)

@@ -1981,6 +1981,64 @@ local function testSkins()
     print("skins: identical layout, switching, saved theme migration and locked skin OK")
 end
 testSkins()
+-- Rounded corners: radii by size, one corner set per variant, square without the media.
+local function testCorners()
+    local T=F.ThemeManager
+    for _,case in ipairs({{100,24,4},{36,15,4},{18,9,3},{7,200,2},{200,4,2},{300,2,0},{600,300,6},{599,300,4}}) do
+        assert(T.radius(case[1],case[2])==case[3],"radius of "..case[1].."x"..case[2])
+    end
+    assert(T.radius(7,200,true)==3)
+    local function sized(w,h)
+        local f=widget()
+        f.width,f.height,f.textures=w,h,{}
+        f.GetWidth=function(self) return self.width end
+        f.GetHeight=function(self) return self.height end
+        f.CreateTexture=function(self)
+            local t=widget(self)
+            t.points={}
+            t.SetPoint=function(tex,a,_,_,x,y) tex.points[a]={x,y} end
+            t.ClearAllPoints=function(tex) tex.points={} end
+            t.SetTexture=function(tex,file) tex.file=file end
+            t.SetColorTexture=function(tex) tex.file=nil end
+            self.textures[#self.textures+1]=t
+            return t
+        end
+        return f
+    end
+    local function rounded(f,shape)
+        local out={}
+        for i,t in ipairs(shape.corner) do out[i]=t.shown and t.file and t.file:match("Round\\(%w+)$") or "-" end
+        return table.concat(out," ")
+    end
+    local card=sized(150,50)
+    T.skin(card,"card")
+    assert(card.round==4 and rounded(card,card.bg)=="Fill Fill Fill Fill" and rounded(card,card.edges)=="Rim4 Rim4 Rim4 Rim4")
+    assert(card.bg.mid.points.TOPLEFT[2]==-4 and card.bg.cap.points.TOPLEFT[1]==4)
+    local header=sized(900,38)
+    T.skin(header,"header")
+    assert(rounded(header,header.bg)=="Fill Fill - -" and rounded(header,header.edges)=="Rim6 Rim6 - -")
+    assert(header.edges.lines[2].points.BOTTOMLEFT[1]==0 and header.edges.lines[1].points.TOPLEFT[1]==6)
+    local side=sized(188,500)
+    T.skin(side,"sidebar")
+    assert(rounded(side,side.bg)=="- - Fill -")
+    T.skin(side,"dock")
+    assert(rounded(side,side.bg)=="- - - Fill")
+    -- A pooled frame changes size and variant: the corners follow.
+    card.width,card.height=800,400
+    T.fit(card)
+    assert(rounded(card,card.edges)=="Rim6 Rim6 Rim6 Rim6")
+    T.skin(card,"divider")
+    card.height=1
+    T.fit(card)
+    assert(card.round==0 and rounded(card,card.bg)=="- - - -")
+    T.square=true
+    local plain=sized(150,50)
+    T.skin(plain,"card")
+    assert(plain.round==0 and plain.bg.mid.shown and not plain.bg.cap.shown)
+    T.square=false
+    print("corners: radii, header and sidebar sets, resize, dividers and missing media OK")
+end
+testCorners()
 local function testCommandList()
     local H,L=F.hub,F.Loot
     local saved={w=H.w,h=H.h,chat=H.chat,language=F.language,can=L.canConfigure,dev=F.hasDevModule}
