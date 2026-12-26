@@ -5,5 +5,5 @@ export default {
   addons: ["../../../RaidManagerForever", "../../../RaidManagerForever_Dev", ...(flb ? [flb] : [])],
   installed: [],
   scenarios: "sim/scenarios",
-  plugins: ["sim/plugins/guild.lua"],
+  plugins: ["sim/plugins/guild.lua", "sim/plugins/raid.lua"],
 };
