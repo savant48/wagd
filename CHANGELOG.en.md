@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.3
+- A green tick on every wished item a player is already wearing: in Demand, Gear Check and other players' wishlists.
+
 ## 1.4.2
 - Roll bonus: the raid leader adds or takes it in the `/rmf roll` window; it is added to the next Need roll.
 - Event loot history: the whole raid as a list by boss with recipients and rolls; answers for an item are one click away.
