@@ -48,6 +48,8 @@ end
 -- a trade takes a mark back only while it is this young.
 local RECENT = 12*3600
 local offered, closedAt = {}, nil
+-- The other side of the trade, and how many of each item I had before it.
+local partner, before
 local wasInside = false
 
 -- Marks made inside an instance are provisional (F.me.gotRaid). The first scan
@@ -108,12 +110,26 @@ end
 -- the bags, so the scan after it changes nothing.
 local function offer()
     if not GetTradePlayerItemLink then return end
-    offered, closedAt = {}, nil
+    offered, closedAt, before = {}, nil, {}
     for slot=1,6 do
         local link = GetTradePlayerItemLink(slot)
         local id = F.readable(link) and link and tonumber(link:match("item:(%d+)"))
         local key = id and O.track(id)
         if key then offered[key] = true end
+        local count = id and C_Item.GetItemCount and C_Item.GetItemCount(id)
+        if count and F.readable(count) then before[id] = count end
+    end
+end
+-- A completed trade takes the items out of the bags; a cancelled one does not.
+local function handOver()
+    local to, had = partner, before
+    partner, before = nil, nil
+    if not to then return end
+    for id,count in pairs(had or {}) do
+        local left = C_Item.GetItemCount(id)
+        if F.readable(left) then
+            for _=1,count-(left or count) do F.Loot.gave(to,id) end
+        end
     end
 end
 
@@ -135,11 +151,12 @@ O.events = {
     BAG_UPDATE_DELAYED = O.scan,
     PLAYER_EQUIPMENT_CHANGED = O.scan,
     PLAYER_REGEN_ENABLED = O.scan,
+    TRADE_SHOW = function() partner, before = F.unitName("NPC"), nil end,
     TRADE_PLAYER_ITEM_CHANGED = offer,
     TRADE_ACCEPT_UPDATE = offer,
     TRADE_CLOSED = function()
         closedAt = GetTime()
-        C_Timer.After(1, O.scan)
+        C_Timer.After(1, function() handOver() O.scan() end)
     end,
 }
 local frame = CreateFrame("Frame")

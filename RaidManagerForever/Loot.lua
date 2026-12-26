@@ -335,14 +335,45 @@ function L.inspectActive()
     local b=L.run and L.run.bosses[#L.run.bosses]
     return not F.preview and L.live(b) and #b.drops>0
 end
+-- Master Loot, and who the Master Looter is. nil: the client does not tell the method.
+local function method()
+    local mine=false
+    if IsMasterLooter then
+        local ok,is=pcall(IsMasterLooter)
+        mine=ok and F.readable(is) and is or false
+    end
+    if mine then return true,F.name end
+    if not C_PartyInfo or not C_PartyInfo.GetLootMethod then return nil end
+    local kind,party,raid=C_PartyInfo.GetLootMethod()
+    if not F.readable(kind) or kind==nil then return nil end
+    if kind~="master" and kind~=(Enum and Enum.LootMethod and Enum.LootMethod.Masterlooter) then return false end
+    if F.readable(raid) and raid and raid>0 then return true,F.unitName("raid"..raid) end
+    if F.readable(party) and party then return true,party==0 and F.name or F.unitName("party"..party) end
+    return true
+end
+-- Any other loot method leaves the items to the game: only who received them is recorded.
+function L.masterLoot() return F.preview~=nil or method()~=false end
+-- The Master Looter runs the vote. One without the addon leaves it to the group leader.
+function L.distributes()
+    if not F.raiding() then return false end
+    local is,name=method()
+    if is==false then return false end
+    if name==F.name then return true end
+    return UnitIsGroupLeader("player") and not (name and F.roster[name] and F.guild.usesAddon(name))
+end
 function L.leader(b)
     if not L.live(b) then return false end
     if F.preview then return not F.preview.asRaider end
-    return UnitIsGroupLeader("player")
+    if L.distributes() then return true end
+    -- The method changed in the middle of a boss: a vote that runs is seen through.
+    if method()==false and UnitIsGroupLeader("player") then
+        for _,d in ipairs(b.drops) do if d.started and not d.winner then return true end end
+    end
+    return false
 end
 function L.canConfigure()
     if F.preview then return not F.preview.asRaider end
-    return F.raiding() and UnitIsGroupLeader("player")
+    return F.raiding() and (UnitIsGroupLeader("player") or L.distributes())
 end
 function L.enabled(mask,n)
     if n==1 or n==4 then return true end
@@ -356,7 +387,7 @@ function L.toggleResponse(i)
     F.refresh()
 end
 function L.canStart(b,d)
-    return L.leader(b) and d and b.drops[d.index]==d and not d.started and not d.winner
+    return L.leader(b) and L.masterLoot() and d and b.drops[d.index]==d and not d.started and not d.winner
         and not (L.pending and L.pending.drop==d)
 end
 function L.canAnswer(b,d)
@@ -452,14 +483,26 @@ local function itemAt(i)
     local link=GetLootSlotLink(i)
     return F.readable(link) and link and tonumber(link:match("item:(%d+)"))
 end
-function L.track(id)
+local function wearable(id)
     if not id or type(id)~="number" or id<=0 or id>=16777216 then return false end
     if F.index[id] then return true end
     local _,_,_,loc,_,kind=C_Item.GetItemInfoInstant(id)
     return loc and loc~="" and (kind==2 or kind==4)
 end
+local colors={a335ee=4,ff8000=5}
+local function quality(id,link)
+    link=F.readable(link) and link or ""
+    local n=tonumber(link:match("|cnIQ(%d)")) or colors[(link:match("|c%x%x(%x%x%x%x%x%x)") or ""):lower()]
+    if n then return n end
+    n=select(3,C_Item.GetItemInfo(id)) or C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
+    return F.readable(n) and type(n)=="number" and n or 0
+end
+-- Gear that is not in the catalog counts from epic up: green and blue trash is nobody's concern.
+function L.track(id,link)
+    return wearable(id) and (F.index[id]~=nil or quality(id,link)>=4)
+end
 local function collect(ids,slots,stamp,copies,mask,sender)
-    if not ids[1] or (not stamp and not UnitIsGroupLeader("player")) then return end
+    if not ids[1] or not L.masterLoot() or (not stamp and not L.distributes()) then return end
     local run=L.resolve(true)
     if not run then return end
     if F.preview then F.exitPreview() end
@@ -567,7 +610,7 @@ local function opened()
     local ids,slots={},{}
     for i=1,GetNumLootItems() do
         local id=itemAt(i)
-        if L.track(id) then
+        if L.track(id,GetLootSlotLink(i)) then
             ids[#ids+1],slots[#slots+1]=id,i
         end
     end
@@ -575,16 +618,7 @@ local function opened()
 end
 
 local function master()
-    if not GiveMasterLoot or not GetMasterLootCandidate then return false end
-    if IsMasterLooter then
-        local ok,masterLoot=pcall(IsMasterLooter)
-        if ok and F.readable(masterLoot) then return masterLoot end
-    end
-    if not C_PartyInfo or not C_PartyInfo.GetLootMethod then return false end
-    local method,party,raid=C_PartyInfo.GetLootMethod()
-    local masterMethod=Enum and Enum.LootMethod and Enum.LootMethod.Masterlooter
-    return (method=="master" or (masterMethod and method==masterMethod))
-        and (party==0 or (raid and raid>0 and UnitIsUnit("player","raid"..raid)))
+    return GiveMasterLoot and GetMasterLootCandidate and select(2,method())==F.name
 end
 function L.candidate(b,d,name)
     if not L.leader(b) or not d or b.drops[d.index]~=d or d.winner or (not F.preview and L.pending) then return end
@@ -600,9 +634,11 @@ function L.candidate(b,d,name)
     end
     return nil,"Not a loot candidate"
 end
-local function award(d,name)
+-- Which reports of an item were heard: chat, the encounter event, the Master Looter's client.
+local heard=setmetatable({},{__mode="k"})
+local function award(d,name,from)
     d.winner,d.awarded=name,now()
-    d.log[#d.log+1]={at=now(),winner=name}
+    d.log[#d.log+1]={at=now(),winner=name,from=from}
     L.bindings[d]=nil
     if L.pending and L.pending.drop==d then L.pending=nil end
     F.refresh()
@@ -634,10 +670,27 @@ local function pausedRun()
     end
     return run
 end
-function L.received(name,id)
+local function sendAward(b,d)
+    if not L.distributes() then return end
+    local copies=0
+    for _,v in ipairs(b.drops) do if v.id==d.id then copies=copies+1 end end
+    if copies>1 then L.say(table.concat({"W",b.wire or b.at,d.id,numberOf(b,d),d.winner},":")) end
+end
+function L.received(name,id,link,source)
+    source=source or "chat"
     local run=L.run or F.raiding() and pausedRun()
     local last=run and run.bosses[#run.bosses]
     if not last then return end
+    -- Another report of an item that is already on record.
+    for _,boss in ipairs(run.bosses) do
+        for _,v in ipairs(boss.drops) do
+            local known=heard[v]
+            if v.id==id and v.winner==name and known and not known[source] and now()-v.awarded<=10 then
+                known[source]=true
+                return
+            end
+        end
+    end
     local pending=L.pending and L.pending.drop.id==id and L.pending.name==name and L.pending.drop
     -- The latest boss first, then the earlier ones with something left to give.
     local b,d
@@ -650,41 +703,88 @@ function L.received(name,id)
             if d then b=boss break end
         end
     end
-    if not pending then
-        -- Chat and the encounter event report the same item.
-        for _,boss in ipairs(run.bosses) do
-            for _,v in ipairs(boss.drops) do
-                if v.id==id and v.winner==name and now()-v.awarded<=2 then return end
-            end
-        end
-    end
-    if not d and L.run and L.track(id) and F.roster[name] then
+    if not d and L.run and L.track(id,link) and F.roster[name] then
         b=last
         local title=listed[last.name] and sources[id]
         for _,boss in ipairs(run.bosses) do
             if boss.name==title then b=boss end
         end
-        if b==last and b.closed or findDrop(b,id,1) or now()-b.at>=900 then return end
+        -- Known loot of this very boss can come late; anything else only right after the kill.
+        if b==last and b.closed or b.name~=sources[id] and now()-b.at>=900 then return end
         d=addDrop(b,F,id)
         if L.boss==b and not L.drop then L.select(run,b,d) end
     end
-    if not d or not d.rows[name] then return end
+    if not d then return end
+    if not d.rows[name] then
+        local member=F.roster[name]
+        if not member then return end
+        d.rows[name]=snapshot(F,name,member.class,id)
+    end
     award(d,name)
+    heard[d]={[source]=true}
+    sendAward(b,d)
     F.guild.finish(b,run)
 end
+-- The Master Looter names the copy: from chat alone a raider takes the first one that is free.
+local function confirmed(b,id,n,name)
+    local d=findDrop(b,id,n)
+    if not d or d.winner==name or not d.rows[name] then return end
+    for _,v in ipairs(b.drops) do
+        if v~=d and v.id==id and v.winner==name and not (heard[v] and heard[v].wire) then
+            if d.winner then return end
+            v.winner,v.awarded=nil,nil
+            table.remove(v.log)
+            heard[d],heard[v]=heard[v],nil
+            if v.started then L.present(b,{v}) end
+            break
+        end
+    end
+    award(d,name)
+    heard[d]=heard[d] or {}
+    heard[d].wire=true
+    F.guild.finish(b)
+end
+-- An item changed hands after it was looted. Only its recorded owner can say so.
+local function traded(from,to,id)
+    local run=L.run or F.raiding() and pausedRun()
+    if not run or from==to or not F.roster[to] then return end
+    for i=#run.bosses,1,-1 do
+        for _,d in ipairs(run.bosses[i].drops) do
+            if d.id==id and d.winner==from and now()-d.awarded<10800 then
+                award(d,to,from)
+                F.moveLoot(from,to,id)
+                F.guild.finish(run.bosses[i],run)
+                return true
+            end
+        end
+    end
+end
+function L.gave(to,id)
+    if F.preview or not traded(F.name,to,id) then return end
+    L.say(table.concat({"T",now(),id,to},":"))
+end
 
--- Raid wire protocol. Only the leader can publish a batch or roll results.
+-- Raid wire protocol. Only the leader or the Master Looter can publish a batch or roll results.
 local function send(packet,label,manual,onCommit)
     if F.preview or not F.raiding() then return end
     if #packet>245 then F.say("Loot packet too large.") return end
     if manual then F.lootDraft(packet,label,onCommit)
     elseif not F.locked() then F.raidPacket(packet) end
 end
+-- Short facts for the raid. Chat may be shut right now, so they wait for it.
+local facts={}
+function L.say(packet)
+    if F.preview or not F.raiding() then return end
+    if F.locked() then facts[#facts+1]=packet else F.raidPacket(packet) end
+end
 -- The adds of a dead boss can keep the raid in combat, and chat may be shut until it ends.
 function L.afterCombat()
     if InCombatLockdown() then return end
     L.showHeld()
     if F.locked() then return end
+    local said=facts
+    facts={}
+    for _,packet in ipairs(said) do L.say(packet) end
     local list=waiting
     waiting={}
     for _,w in ipairs(list) do
@@ -822,16 +922,21 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRN]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWT]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
-    local leader=UnitIsGroupLeader(member.unit)
+    local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
+    if kind=="T" then
+        local id,to=body:match("^(%d+):(.+)$")
+        if id then traded(sender,to,tonumber(id)) end
+        return
+    end
     if kind=="P" then
         if not leader or not body:match("^[0-3][%w_%-]+$") or (#body-1)%5~=0 then return end
         local ids,copies={},{}
         for pos=2,#body,5 do
             local id,n=F.decode(body,pos,4),F.decode(body,pos+4,1)
-            if not L.track(id) or n<1 then return end
+            if not wearable(id) or n<1 then return end
             ids[#ids+1],copies[#copies+1]=id,n
         end
         return collect(ids,nil,stamp,copies,tonumber(body:sub(1,1)),sender)
@@ -841,7 +946,10 @@ function L.receive(sender,packet)
         if boss.wire==stamp and not boss.closed then b=boss end
     end
     if not b then return end
-    if kind=="R" and leader then
+    if kind=="W" then
+        local id,n,name=body:match("^(%d+):(%d+):(.+)$")
+        if id and leader then confirmed(b,tonumber(id),tonumber(n),name) end
+    elseif kind=="R" and leader then
         local id,n,key,rolls=body:match("^(%d+):(%d+):(%d+):(%d+)$")
         if not id then return end
         local d=findDrop(b,tonumber(id),tonumber(n))
@@ -900,19 +1008,6 @@ local function update()
     if run and run.lockID and (run.awaitingID or run.unsent) then F.guild.recordRun(run) end
     F.refresh()
 end
-local rolls={}
-local function startRoll(roll)
-    if not GetLootRollItemLink or not F.readable(roll) or rolls[roll] then return end
-    local link=GetLootRollItemLink(roll)
-    local id=F.readable(link) and link and tonumber(link:match("item:(%d+)"))
-    if not L.track(id) then return end
-    local last=L.run and L.run.bosses[#L.run.bosses]
-    local ids={id}
-    for _,v in pairs(rolls) do
-        if v.boss==last and v.id==id then ids[#ids+1]=id end
-    end
-    rolls[roll]={id=id,boss=collect(ids)}
-end
 L.events={
     PLAYER_ENTERING_WORLD=function()
         update()
@@ -929,7 +1024,7 @@ L.events={
     end,
     PLAYER_REGEN_ENABLED=function() L.afterCombat() C_Timer.After(1,L.afterCombat) end,
     ADDON_RESTRICTION_STATE_CHANGED=function() L.afterCombat() end,
-    LOOT_OPENED=opened, START_LOOT_ROLL=startRoll,
+    LOOT_OPENED=opened, PARTY_LOOT_METHOD_CHANGED=function() F.refresh() end,
     LOOT_CLOSED=function() L.bindings={} F.refresh() end,
     LOOT_SLOT_CLEARED=function(slot)
         if not F.readable(slot) then return end

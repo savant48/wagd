@@ -550,7 +550,7 @@ local function participants(e)
     local s=H.modal(480,run and 408 or 362,e.lock.."   •   "..e.raid)
     if run then
         s:button(14,357,452,34,T("Loot Table"),function()
-            F.Loot.openEvent(run,function() participants(e) end)
+            F.Loot.openEvent(run,function() participants(e) end,e.id)
         end,"on")
     end
     local list=s:scroll("attendance",14,51,452,294)
@@ -566,7 +566,7 @@ end
 local function eventHistory(e)
     local run=F.Loot.eventRun(e)
     local attendance=(e.present or S.lockouts[e.lock]) and function() participants(e) end
-    if run then F.Loot.openEvent(run,attendance)
+    if run then F.Loot.openEvent(run,attendance,e.id)
     elseif attendance then attendance() end
 end
 local function count(e)

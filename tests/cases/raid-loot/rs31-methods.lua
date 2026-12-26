@@ -21,19 +21,18 @@ local function count(kind, from) local n = 0 for _, m in ipairs(S.log) do if m.t
 local function inject(to, from, body, ch) S.event(to, "CHAT_MSG_ADDON", "FWL1", "L:" .. body, ch or "RAID", from) end
 -- Loot rules: group loot rolls, free for all, a Master Looter who does not lead, a leader who opens nothing.
 fresh() g.master = nil
-local rolls = {}
-GetLootRollItemLink = function(r) return rolls[r] and S.link(rolls[r]) end
-local function roll(r, id) rolls[r] = id for _, x in ipairs({ a, b, c, d, e }) do S.event(x, "START_LOOT_ROLL", r, 60000) end S.tick(.5) end
 kill("Chillhowl")
-roll(1, X) roll(2, Y) roll(3, X)
-S.check("RS31-1", #S.boss(a).drops == 3, "group loot: three rolls make three drops at the leader (" .. #S.boss(a).drops .. ")")
 S.open(a, { X, Y, X }) S.tick(1)
-S.check("RS31-2", #S.boss(a).drops == 3, "opening the corpse too adds nothing")
+S.check("RS31-1", #S.boss(a).drops == 0 and not (RaidManagerForeverLootNotice and RaidManagerForeverLootNotice:IsShown()), "group loot: the corpse gives the leader no table and no invitation")
 S.start(a) S.tick(1)
-S.check("RS31-3", S.boss(c).drops[3] and S.boss(c).drops[3].started ~= nil, "votes work in group loot")
-local ok, why = S.as(a, a.F.Loot.candidate, S.boss(a), S.boss(a).drops[1], N[2])
-S.check("RS31-4", not ok and why == "Requires Master Looter", "Give is refused: " .. tostring(why))
+S.check("RS31-2", count("P") == 0 and not S.as(a, a.F.Loot.leader, S.boss(a)), "group loot: there is nothing to start")
+S.as(a, a.F.raidPacket, "P:" .. S.boss(a).at .. ":3" .. a.F.encode(X, 4) .. a.F.encode(1, 1)) S.tick(1)
+S.check("RS31-3", #S.boss(c).drops == 0, "group loot: a vote somebody sends is not shown")
 S.loot(N[2], X) S.loot(N[3], Y) S.loot(N[4], X) S.tick(4)
+local same, who = 0, {}
+for _, q in ipairs(S.boss(c).drops) do if q.id == X then same = same + 1 who[q.winner] = true end end
+S.check("RS31-4", same == 2 and who[N[2]] and who[N[4]], "two copies of one item with two owners are both remembered")
+S.tick(20)
 S.check("RS31-5", S.history(b, ev) and #S.history(b, ev).bosses[1].drops == 3, "and the boss reaches the event")
 -- the leader opens nothing, no rolls: everyone just loots
 kill("Khalith the Dreadspinner")
@@ -50,7 +49,7 @@ kill("Well of Sorrow", { 279495, 278661 }, b)
 S.check("RS31-8", #S.boss(b).drops > 0, "a Master Looter who is not the leader gets the table on opening the corpse")
 S.open(a, { 279495, 278661 }) S.start(a) S.tick(1)
 ok, why = S.as(a, a.F.Loot.candidate, S.boss(a), S.boss(a).drops[1], N[3])
-S.check("RS31-9", ok, "the leader who is not the Master Looter can give: " .. tostring(why))
+S.check("RS31-9", not ok, "the leader leaves the distribution to a Master Looter with the addon")
 S.given = nil S.open(b, { 279495, 278661 }) S.as(b, b.F.Loot.give, S.boss(b), S.boss(b).drops[1], N[3])
 S.check("RS31-10", S.given ~= nil, "or the Master Looter can give from the addon")
 S.loot(N[3], 279495) S.loot(N[4], 278661) S.tick(4)
@@ -66,3 +65,7 @@ S.check("RS31-13", got and got.drops[2].winner == nil, "the item left has no win
 S.loot(N[3], 278614) S.tick(3)
 for _, x in ipairs(S.history(b, ev).bosses) do if x.name == "Amethrax" then got = x end end
 S.check("RS31-14", got.drops[2].winner == N[3], "an item given later is added")
+-- the method changes while a vote runs
+kill("Sonya Darkhallow", { 279503 }) S.start(a) S.tick(1) g.master = nil S.changed(g)
+S.vote(b, 1, 2) S.tick(1) S.roll(a, 1) S.tick(1)
+S.check("RS31-15", S.boss(a).drops[1].rows[N[2]].answer == 2 and S.boss(b).drops[1].rolled ~= nil, "switched to group loot during a vote: the vote is seen through")

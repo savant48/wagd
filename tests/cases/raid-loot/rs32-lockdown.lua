@@ -69,5 +69,5 @@ local all = {} for _, n in ipairs(N) do all[n] = true end
 enter(a, all) S.tick(1) lock(false) S.tick(30)
 S.check("RS32-10", S.boss(a).drops[1].started ~= nil and S.boss(b).drops[1] ~= nil, "if the client hides chat text from addons, the vote still reaches raiders later")
 -- the leader loses leadership before Enter
-kill("Sonya Darkhallow", { 279503 }) lock(true) S.start(a) S.tick(.5) S.lead(g, N[2]) t = enter(a)
+kill("Sonya Darkhallow", { 279503 }) lock(true) S.start(a) S.tick(.5) g.master = N[2] S.lead(g, N[2]) t = enter(a)
 S.check("RS32-11", t == "" and not S.boss(a).drops[1].started, "leadership lost before Enter cancels the start")

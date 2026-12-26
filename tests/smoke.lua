@@ -609,7 +609,9 @@ advance(1)
 assert(inspection=="raid2")
 event("INSPECT_READY",UnitGUID("raid2"))
 advance(1)
-event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(),"")
+LOOT_ITEM,LOOT_ITEM_MULTIPLE="%s receives loot: %s.","%s receives loot: %sx%d."
+LOOT_ITEM_SELF="You receive loot: %s"
+event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives loot: "..GetLootSlotLink()..".","")
 event("ENCOUNTER_LOOT_RECEIVED",123,ring,GetLootSlotLink(),1,names.raid3)
 local rows=F.candidates(ring)
 assert(#rows==3 and rows[1].name==names.raid2 and rows[2].name==names.raid3 and rows[3].p==3)
@@ -1259,7 +1261,7 @@ local function testRaidLoot()
     function GetLootSlotLink(slot) return loot[slot] and "|Hitem:"..loot[slot]..":0|h[Item]|h" end
     local corpse="first"
     function GetLootSourceInfo() return corpse end
-    function IsMasterLooter() return open end
+    function IsMasterLooter() return open and leader end
     local given
     function GetMasterLootCandidate(slot,index) assert(slot==1 or slot==2) return names["raid"..index] end
     function GiveMasterLoot(slot,index) given={slot,index} end
@@ -1490,7 +1492,7 @@ local function testRaidLoot()
     assert(given[1]==2 and given[2]==2 and not d2.winner and L.pending)
     event("LOOT_SLOT_CLEARED",2)
     event("ENCOUNTER_LOOT_RECEIVED",101,same,"",1,remote)
-    event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(1),"")
+    event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives loot: "..GetLootSlotLink(1)..".","")
     assert(d2.winner==remote and not d.winner and not L.pending)
     event("LOOT_OPENED")
     assert(#b.drops==3 and not L.canStart(b,d2) and not L.bindings[d2])

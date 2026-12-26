@@ -16,12 +16,10 @@ receivesLoot(raid[4], 278659)
 receivesLoot(raid[5], 4306) -- cloth, not gear
 expect(#b.drops == 2 and b.drops[1].winner == raid[3] and b.drops[2].winner == raid[4], "receipts alone fill my own history: " .. #b.drops)
 receivesLoot(raid[6], 278659) -- the second of two identical drops
--- FINDING D-2: correct is 3 drops, the last one with raid[6].
-expect(#b.drops == 2, "the second identical item: " .. #b.drops)
+expect(#b.drops == 3 and b.drops[3].winner == raid[6], "the second identical item: " .. #b.drops)
 -- Group loot: somebody presses Need, nobody has the item yet.
 lootChat(raid[7] .. " has selected Need for: " .. itemLink(278664), raid[7])
--- A finding of findings/B-sync.md: correct is no drop with an owner.
-expect(#b.drops == 3 and b.drops[3].winner == raid[7], "a choice in group loot counts as a receipt: " .. #b.drops)
+expect(#b.drops == 3, "a choice in group loot is no receipt: " .. #b.drops)
 expect(not b.drops[1].started and not b.distributed, "without votes")
 expectNoText("Dismiss")
 slash("/rmf loot")
@@ -80,6 +78,7 @@ click("Give Loot")
 click("Confirm give")
 expect(rmfWorld.given and rmfWorld.given[1].to == raid[6], "and gives")
 -- 4. And loses it again: the buttons go.
+rmfWorld.master = rl
 setLeader(rl)
 expectNoText("Give Loot")
 expect(not F.guild.key, "no guild")

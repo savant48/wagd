@@ -77,6 +77,7 @@ function GuildControlGetRankName(i) return rankNames[i] end
 local function group() return me().group end
 local function nameOf(unit)
     if unit == "player" then return me().name end
+    if unit == "NPC" then return me().trading end
     local i = type(unit) == "string" and tonumber(unit:match("^raid(%d+)$") or "")
     return i and group() and group().members[i]
 end
@@ -111,7 +112,7 @@ function GetSavedInstanceInfo(n)
     local s = me().saved[n]
     return s.name, s.id, s.reset or 200000, s.diff or 0, true, false, s.high or 0, true, 10, "", 1, 0, false, s.map or 1
 end
-local function link(id) return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[Gear " .. id .. "]|h|r" end
+local function link(id) return (id >= 900000 and id < 900010 and "|cff1eff00" or "|cffa335ee") .. "|Hitem:" .. id .. "::::::::60:::::|h[Gear " .. id .. "]|h|r" end
 S.link = link
 function GetNumLootItems() return me().corpse and #me().corpse or 0 end
 function GetLootSlotLink(i) local id = me().corpse and me().corpse[i] return id and link(id) or nil end
@@ -119,7 +120,14 @@ function GetLootSourceInfo(i) return me().corpse and me().corpse[i] and me().cor
 function IsMasterLooter() return group() ~= nil and group().master == me().name end
 Enum = Enum or {}
 Enum.LootMethod = { Masterlooter = 2, Group = 3 }
-C_PartyInfo = { GetLootMethod = function() return group() and group().master and 2 or 3 end }
+C_PartyInfo = { GetLootMethod = function()
+    if not group() or not group().master then return 3 end
+    for i, n in ipairs(group().members) do if n == group().master then return 2, nil, i end end
+    return 2
+end }
+-- Bags matter only for trades: S.trade(from, to, id, cancelled).
+C_Item.GetItemCount = function(id) return (me().bags or {})[id] or 0 end
+function GetTradePlayerItemLink(slot) return slot == 1 and me().offers and link(me().offers) or nil end
 function GetMasterLootCandidate(slot, i) return me().corpse and me().corpse[slot] and group().members[i] or nil end
 function GiveMasterLoot(slot, i) S.given = { slot = slot, id = me().corpse[slot], to = group().members[i] } end
 local oldInstant = C_Item.GetItemInfoInstant
@@ -204,8 +212,9 @@ local function crowd(who, g)
     for _, c in ipairs(S.clients) do if c.group and (not g or c.group == g) then out[#out + 1] = c end end
     return out
 end
+-- Without a given Master Looter the leader is one, also after S.lead. Group Loot: g.master = nil.
 function S.raid(names, leader, master)
-    local g = { members = names, leader = leader or names[1], master = master }
+    local g = { members = names, leader = leader or names[1], master = master or leader or names[1], follows = not master }
     for _, n in ipairs(names) do if S.byName[n] then S.byName[n].group = g end end
     for _, c in ipairs(crowd(nil, g)) do S.event(c, "GROUP_ROSTER_UPDATE") end
     return g
@@ -213,6 +222,7 @@ end
 function S.changed(g) for _, c in ipairs(crowd(nil, g)) do S.event(c, "GROUP_ROSTER_UPDATE") end end
 function S.lead(g, name)
     g.leader = name
+    if g.follows then g.master = name end
     for _, c in ipairs(crowd(nil, g)) do S.event(c, "PARTY_LEADER_CHANGED") S.event(c, "GROUP_ROSTER_UPDATE") end
 end
 function S.leave(g, name)
@@ -253,8 +263,18 @@ function S.loot(name, id, who)
         S.event(c, "CHAT_MSG_LOOT", text, name)
     end
 end
+function S.trade(from, to, id, cancelled)
+    from.bags = from.bags or {} from.bags[id] = math.max(1, from.bags[id] or 0)
+    from.trading, from.offers = to, id
+    S.event(from, "TRADE_SHOW") S.event(from, "TRADE_PLAYER_ITEM_CHANGED", 1) S.event(from, "TRADE_ACCEPT_UPDATE", 1, 1)
+    if not cancelled then from.bags[id] = from.bags[id] - 1 end
+    S.event(from, "TRADE_CLOSED") from.trading, from.offers = nil, nil
+    S.tick(2)
+end
 function S.chat(text, sender, who) for _, c in ipairs(crowd(who)) do S.event(c, "CHAT_MSG_LOOT", text, sender or "") end end
-LOOT_ITEM_SELF = "You receive loot: %s"
+-- GlobalStrings of build 1.60.1.
+LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %s", "You receive loot: %sx%d"
+LOOT_ITEM, LOOT_ITEM_MULTIPLE = "%s receives loot: %s.", "%s receives loot: %sx%d."
 
 -- Loot actions of a client, on its current boss.
 function S.boss(c) local r = c.F.Loot.run return r and r.bosses[#r.bosses], r end

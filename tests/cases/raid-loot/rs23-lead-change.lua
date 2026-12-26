@@ -7,7 +7,7 @@ S.tick(30)
 local ev = S.eventBy(a, "Night", { invites = { N[1], N[2], N[3], N[4], N[5] } })
 local g
 local function fresh(names, leader, master)
-    g = S.raid(names or { N[1], N[2], N[3], N[4], N[5] }, leader or N[1], master or N[1])
+    g = S.raid(names or { N[1], N[2], N[3], N[4], N[5] }, leader or N[1], master or N[1]) g.follows = true
     S.enter("Barrow Deeps")
 end
 local bossNo = 3000

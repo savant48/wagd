@@ -12,7 +12,8 @@ click("Loot Table") wait(.3)
 expectText("Select a player") saveScene("01-select-a-player")
 click(raid[2]) wait(.2)
 expectText("Ready")
-W.master = nil L.refresh() wait(.2)
+W.master = raid[2] L.refresh() -- a Master Looter without the addon: I run the vote, the game menu gives
+ wait(.2)
 expectText("Requires Master Looter") saveScene("02-requires-ml")
 W.master = me
 W.away = { [raid[2]] = true } L.refresh() wait(.2)

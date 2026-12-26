@@ -690,6 +690,31 @@ function G.confirmLoot(id)
     if not run or not unconfirmed then return end
     return write(id,F.name,G.copy(run))
 end
+-- A raid leader or an officer puts another recipient on record. A later award wins every
+-- merge, so logs that arrive afterwards do not undo it.
+function G.correctLoot(id,boss,drop,name)
+    if not G.edit() or not G.db.EVENTS[id] then return end
+    local run=G.copy(G.eventLoot(id))
+    for _,b in ipairs(run and run.bosses or {}) do
+        if b.at==boss.at and b.name==boss.name then
+            for _,d in ipairs(b.drops) do
+                if d.id==drop.id and (d.copy or 1)==(drop.copy or 1) and d.winner~=name then
+                    local was=d.winner
+                    d.winner,d.awarded=name,GetServerTime()
+                    d.log=d.log or {}
+                    d.log[#d.log+1]={at=d.awarded,winner=name,from=was,by=F.name}
+                    if not d.rows[name] then
+                        local class=b.players and b.players[name]
+                        d.rows[name]={name=name,class=type(class)=="string" and class or nil,gear={0,0}}
+                    end
+                    if not G.put("EVENTS","l:"..id,{event=id,ts=G.db.EVENTS[id].startTs,run=run},"EVENT_RAID_ID_UPD") then return end
+                    F.moveLoot(was,name,d.id)
+                    return run
+                end
+            end
+        end
+    end
+end
 function G.settleRaids()
     if not G.key or not G.db or F.preview or not F.Loot.history then return end
     -- After login the guild's events come first: the raid may already be recorded.

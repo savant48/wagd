@@ -17,7 +17,8 @@ local function full(unit)
 end
 local function link(id)
     local name = G.C_Item.GetItemNameByID and G.C_Item.GetItemNameByID(id) or "Item " .. id
-    return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[" .. tostring(name) .. "]|h|r"
+    local color = world.colors and world.colors[id] or "a335ee" -- epic unless a scenario says otherwise
+    return "|cff" .. color .. "|Hitem:" .. id .. "::::::::60:::::|h[" .. tostring(name) .. "]|h|r"
 end
 local function leaderName()
     return world.leaderName or world.raid and (world.leader and world.me or world.raid[2])
@@ -169,6 +170,19 @@ plugins.addSteps(function(steps)
         steps.wait(.1)
     end
     function steps.itemLink(id) return link(id) end
+    -- I hand one item to a raid mate through the trade window.
+    function steps.tradeAway(name, id)
+        local old = { G.UnitName, G.C_Item.GetItemCount, G.GetTradePlayerItemLink }
+        local left = 1
+        G.UnitName = function(unit) if unit == "NPC" then return name:match("^(%S+) (.+)$") end return old[1](unit) end
+        G.C_Item.GetItemCount = function(item) return item == id and left or 0 end
+        G.GetTradePlayerItemLink = function(slot) return slot == 1 and link(id) or nil end
+        sim.fireEvent("TRADE_SHOW") sim.fireEvent("TRADE_PLAYER_ITEM_CHANGED", 1) sim.fireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
+        left = 0
+        sim.fireEvent("TRADE_CLOSED")
+        steps.wait(1.5)
+        G.UnitName, G.C_Item.GetItemCount, G.GetTradePlayerItemLink = old[1], old[2], old[3]
+    end
     -- A raid packet of the loot protocol, as a raid mate's addon sends it.
     function steps.raidPacket(sender, body, channel)
         sim.fireEvent("CHAT_MSG_ADDON", "FWL1", "L:" .. body, channel or "RAID", sender, "")

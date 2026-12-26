@@ -51,9 +51,29 @@ local h = S.history(b, ev)
 local w for _, x in ipairs(h and h.bosses or {}) do if x.name == "Roll boss" then w = x.drops[1].winner end end
 S.check("RS28-13", w == N[3], "and the guild's history (" .. tostring(w) .. ")")
 -- trade and mail: "receives item"
-kill("Trade boss", { X, Y }) S.start(a) S.tick(1)
-S.chat("You receive loot: " .. L(X), N[1]) S.tick(1)
-S.chat(N[2] .. " receives item: " .. L(X) .. ".", N[2]) S.tick(1)
-S.check("RS28-14", S.boss(a).drops[1].winner == N[2], "an item the leader took and traded shows its last owner (" .. tostring(S.boss(a).drops[1].winner) .. ")")
+g.master = N[1] kill("Trade boss", { X, Y }) S.start(a) S.tick(1)
+S.loot(N[1], X) S.tick(1)
+S.trade(a, N[2], X, true)
+S.check("RS28-16", S.boss(a).drops[1].winner == N[1], "a cancelled trade changes nothing")
+S.trade(a, N[2], X)
+local good = 0 for _, x in ipairs({ a, b, c, d, e }) do if S.boss(x).drops[1].winner == N[2] then good = good + 1 end end
+S.check("RS28-14", good == 5, "an item the leader took and traded shows its last owner on every client (" .. good .. " of 5)")
+S.trade(b, N[4], X)
+S.check("RS28-17", S.boss(a).drops[1].winner == N[4], "traded on by its next owner")
 S.chat(N[3] .. " receives item: " .. L(Y) .. ".", N[3]) S.tick(1)
+S.trade(c, N[4], Y)
 S.check("RS28-15", S.boss(a).drops[2].winner == nil, "an old copy traded between raiders is not the boss's drop")
+S.tick(30) h = S.history(b, ev)
+for _, x in ipairs(h and h.bosses or {}) do if x.name == "Trade boss" then w = x.drops[1] end end
+S.check("RS28-18", type(w) == "table" and w.winner == N[4] and w.log[#w.log].from == N[2], "the event's history has the last owner and who traded")
+-- somebody else cannot give away what is not theirs
+inject(a, N[3], "T:" .. GetServerTime() .. ":" .. X .. ":" .. N[5])
+S.check("RS28-19", S.boss(a).drops[1].winner == N[4], "a report from someone who does not own the item is ignored")
+-- a raid leader corrects the history
+local boss for _, x in ipairs(S.as(a, a.F.guild.eventLoot, ev).bosses) do if x.name == "Trade boss" then boss = x end end
+S.as(a, a.F.guild.correctLoot, ev, boss, boss.drops[2], N[5]) S.tick(3)
+local function fixed(x) for _, q in ipairs(S.history(x, ev).bosses) do if q.name == "Trade boss" then return q.drops[2] end end end
+S.check("RS28-20", fixed(e).winner == N[5] and fixed(e).log[#fixed(e).log].by == N[1], "a corrected recipient reaches everybody with the name of who changed it")
+S.loot(N[2], 278992) S.tick(30)
+S.check("RS28-21", fixed(e).winner == N[5], "and later loot of the same raid does not undo it")
+S.check("RS28-22", S.as(d, d.F.guild.correctLoot, ev, boss, boss.drops[2], N[4]) == nil, "a raider cannot correct")
