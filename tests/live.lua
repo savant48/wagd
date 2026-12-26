@@ -398,6 +398,7 @@ local function testProfessionRendering()
     end
     list:scrollTo(0)
     local even,odd=assert(cell("Recipe 10002")),assert(cell("Recipe 10001"))
+    even.label.IsMouseOver,odd.label.IsMouseOver=function() return true end,function() return true end
     even.scripts.OnEnter(even) assert(tip=="item10003")
     odd.scripts.OnEnter(odd) assert(tip=="spell10001")
     IsShiftKeyDown=function() return true end

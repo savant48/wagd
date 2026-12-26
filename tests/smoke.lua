@@ -4059,8 +4059,27 @@ local function testProfessionFilters()
     GameTooltip.SetSpellByID=function(_,id) spell=id end
     local plate
     for i=1,book.used.button do if book.pool.button[i].label:GetText()=="Iron Plate" then plate=book.pool.button[i] end end
+    -- Over the empty part of a cell: the reagent box only, beside the cell.
+    local onText,past=false
+    plate.label.IsMouseOver=function(_,_,_,_,right) past=right return onText end
+    itemTip=nil
     plate.enter()
     local tip=assert(RaidManagerForeverReagentTooltip)
+    assert(tip:IsShown() and #lines>0 and not itemTip and not GameTooltip:IsShown())
+    assert(tip.relativeTo==plate,"by the cell")
+    -- The name counts as wide as its drawn text, not its field.
+    assert(past==plate.label:GetStringWidth()-plate.label:GetWidth(),past)
+    -- Onto the name and back off it without leaving the cell.
+    onText=true
+    tip.scripts.OnUpdate(tip,.1)
+    assert(itemTip==9001 and GameTooltip:IsShown() and tip.relativeTo==GameTooltip)
+    onText=false
+    tip.scripts.OnUpdate(tip,.1)
+    assert(not GameTooltip:IsShown() and tip:IsShown() and tip.relativeTo==plate)
+    plate.scripts.OnLeave(plate)
+    assert(not tip:IsShown())
+    onText=true
+    plate.enter()
     assert(itemTip==9001 and GameTooltip.owner==plate and tip:IsShown())
     local text=table.concat(lines,"; ")
     assert(text:find("Mat 8001|r ×8",1,true) or text:find("Mat 8001 ×8",1,true),text)
@@ -4089,6 +4108,8 @@ local function testProfessionFilters()
     assert(R.info(424242).type=="Other items")
 
     -- By profession the chosen recipe lists its reagents above the crafters.
+    local recipeID=plate.recipe
+    plate.label.IsMouseOver=nil
     click("By profession")
     assert(visible("The game gave no reagent data.") and not visible("Reagents"))
     C_TradeSkillUI=api
@@ -4099,6 +4120,18 @@ local function testProfessionFilters()
     assert(not visible("Mat 8003"),"optional reagents stay out")
     local makers=H.body.scrolls.makers
     assert(makers.viewport.point and rows.limit==0)
+    local cell
+    for _,b in ipairs(H.body.scrolls.crafts.pool.button) do if b:IsShown() and b.recipe==recipeID then cell=b end end
+    assert(cell,"no cell by profession")
+    itemTip=nil
+    cell.enter()
+    assert(tip:IsShown() and not itemTip and not GameTooltip:IsShown())
+    cell.label.IsMouseOver=function() return true end
+    tip.scripts.OnUpdate(tip,.1)
+    assert(itemTip==9001 and GameTooltip.owner==cell)
+    cell.scripts.OnLeave(cell)
+    cell.label.IsMouseOver=nil
+    assert(not tip:IsShown() and not GameTooltip:IsShown())
     local entry=rows.pool.item[1]
     entry.enter()
     assert(itemTip==8001 and GameTooltip.owner==entry)

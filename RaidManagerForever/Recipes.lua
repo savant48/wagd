@@ -56,7 +56,7 @@ local function itemType(id,class,subclass)
 end
 
 local redraw
-local tip,shown,fill
+local tip,shown,fill,dock
 -- Item data arrives one item at a time; repaint once for a batch of them.
 local function loaded()
     if redraw then return end
@@ -216,12 +216,9 @@ function fill()
     local owner,id=shown.owner,shown.id
     tip:SetOwner(owner,"ANCHOR_NONE")
     tip:ClearLines()
-    -- A provisional place: a frame without a point has no rectangle to measure.
-    tip:ClearAllPoints()
-    tip:SetPoint("TOPLEFT",GameTooltip,"TOPRIGHT",4,0)
+    dock()
     R.tooltipLines(tip,id)
     tip:Show()
-    shown.spot=nil
 end
 
 -- Screen rectangle of a shown frame, in pixels.
@@ -263,16 +260,63 @@ function R.spot(w,h,screenW,screenH,button,main,others)
     return best[1],best[2]
 end
 
--- Runs every frame: the item tooltip grows as data loads and comparison tooltips
--- appear on Shift, and both move what is free on the screen.
+-- The side of the cell its tooltips go to: the one with more of the screen.
+local function beside(frame,owner)
+    local left,width=owner.GetLeft and owner:GetLeft(),owner.GetWidth and owner:GetWidth()
+    local screen=UIParent:GetWidth()*UIParent:GetEffectiveScale()
+    frame:ClearAllPoints()
+    if not left or (left*2+width)*owner:GetEffectiveScale()<screen then frame:SetPoint("TOPLEFT",owner,"TOPRIGHT",8,0)
+    else frame:SetPoint("TOPRIGHT",owner,"TOPLEFT",-8,0) end
+end
+
+-- Puts the reagent box by the cell, or next to the item tooltip while that is open.
+-- The latter is provisional: a frame without a point has no rectangle to measure.
+function dock()
+    shown.spot=nil
+    if not shown.over then beside(tip,shown.owner) return end
+    tip:ClearAllPoints()
+    tip:SetPoint("TOPLEFT",GameTooltip,"TOPRIGHT",4,0)
+end
+
+-- Whether the mouse is on the written name: as wide as the text, not its field.
+local function onName(owner)
+    local label=owner.label
+    -- The wrapped width is the widest line of a name broken in two.
+    local text=label.GetWrappedWidth and label:GetWrappedWidth() or 0
+    if text<=0 then text=label:GetStringWidth() end
+    return label:IsMouseOver(0,0,0,math.min(0,text-label:GetWidth())) and true or false
+end
+
+-- The item tooltip goes beside the recipe, not under the cursor: a fixed place is
+-- what lets the reagent box stay clear of it.
+local function itemTip(owner,id,name)
+    GameTooltip:SetOwner(owner,"ANCHOR_NONE")
+    beside(GameTooltip,owner)
+    local item=id and R.item(id)
+    if item then GameTooltip:SetItemByID(item)
+    elseif id then GameTooltip:SetSpellByID(id)
+    else GameTooltip:SetText(name) end
+    GameTooltip:Show()
+end
+
+-- Runs every frame: the mouse moves on and off the name without leaving the cell,
+-- the item tooltip grows as data loads and comparison tooltips appear on Shift, and
+-- all of these move what is free on the screen.
 local function follow()
     local owner=shown and shown.owner
     -- IsVisible: closing the window fires no OnLeave on a hovered button.
-    if not owner or not owner:IsVisible() or owner.recipe~=shown.id or not GameTooltip:IsShown()
-        or GameTooltip.GetOwner and GameTooltip:GetOwner()~=owner then
+    if not owner or not owner:IsVisible() or owner.recipe~=shown.id
+        or shown.over and (not GameTooltip:IsShown() or GameTooltip.GetOwner and GameTooltip:GetOwner()~=owner) then
         R.leave()
         return
     end
+    local over=onName(owner)
+    if over~=shown.over then
+        shown.over=over
+        if over then itemTip(owner,shown.id,shown.name) else GameTooltip:Hide() end
+        dock()
+    end
+    if not over then return end
     local button,main=rect(owner),rect(GameTooltip)
     if not button or not main then return end
     local others={}
@@ -301,23 +345,12 @@ local function reagentTip()
     return tip
 end
 
--- The item tooltip goes beside the recipe, not under the cursor: a fixed place is
--- what lets the reagent tooltip stay clear of it.
+-- The reagent box belongs to the whole cell, the item tooltip to the name in it.
 function R.hover(owner,id,name)
-    GameTooltip:SetOwner(owner,"ANCHOR_NONE")
-    GameTooltip:ClearAllPoints()
-    local left,width=owner.GetLeft and owner:GetLeft(),owner.GetWidth and owner:GetWidth()
-    local screen=UIParent:GetWidth()*UIParent:GetEffectiveScale()
-    local onRight=not left or (left*2+width)*owner:GetEffectiveScale()<screen
-    if onRight then GameTooltip:SetPoint("TOPLEFT",owner,"TOPRIGHT",8,0)
-    else GameTooltip:SetPoint("TOPRIGHT",owner,"TOPLEFT",-8,0) end
-    local item=id and R.item(id)
-    if item then GameTooltip:SetItemByID(item)
-    elseif id then GameTooltip:SetSpellByID(id)
-    else GameTooltip:SetText(name) end
-    GameTooltip:Show()
+    local over=onName(owner)
+    if over then itemTip(owner,id,name) else GameTooltip:Hide() end
     if reagentTip() then
-        shown={owner=owner,id=id}
+        shown={owner=owner,id=id,name=name,over=over}
         fill()
         follow()
     end

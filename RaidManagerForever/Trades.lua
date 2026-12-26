@@ -110,7 +110,8 @@ local function linkRecipe(id)
     local link=not item and C_Spell.GetSpellLink and C_Spell.GetSpellLink(id)
     if (item or link) and ChatFrameUtil and ChatFrameUtil.LinkItem then ChatFrameUtil.LinkItem(item,link) end
 end
--- Item and reagent tooltips on hover, Shift+click to link; a plain click runs "click".
+-- Reagents over the cell, the item tooltip over its name, Shift+click to link; a plain
+-- click runs "click".
 local function recipeButton(b,name,id,click)
     b.action=function()
         if IsShiftKeyDown() then
