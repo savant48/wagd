@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.5
+- Loot history: "Equipped" keeps what was worn at the kill; the raid is inspected right after the boss.
+- Attendance opens over the loot history; Escape comes back to it.
+
 ## 1.4.4
 - Loot history: what cannot be clicked no longer looks like a button or a dropdown.
 
