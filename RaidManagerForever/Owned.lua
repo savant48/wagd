@@ -88,14 +88,31 @@ function O.scan()
     end
 end
 
--- Whether to tick an item for a character. The owner's own list wins; what this
--- client saw looted counts only until the owner reports after that moment.
+-- Whether an equipment snapshot holds the item; a set piece counts as its token.
+function O.wears(equip, id)
+    local key = O.track(id)
+    if not key then return false end
+    for _, worn in pairs(equip or {}) do
+        if O.track(worn) == key then return true end
+    end
+    return false
+end
+
+-- Whether to tick an item for a character. Worn gear always counts, and for a
+-- quest head so does the reward paired with it. Otherwise the owner's own list
+-- wins; what this client saw looted counts only until the owner reports after
+-- that moment.
 function O.has(state, name, id)
     local key = O.track(id)
     if not key then return false end
     local own = state == F and name == F.name
     local record = own and F.me or state.db[name]
     local got = record and type(record.got) == "table" and record.got
+    if record then
+        if O.wears(record.equip, key) then return true end
+        local reward = F.questHead[key] and F.partner(record.wishlist, key)
+        if reward and O.wears(record.equip, reward) then return true end
+    end
     if got and got[key] then return true end
     if own then return false end
     for seen,at in pairs(state.acquired[name] or {}) do

@@ -4433,6 +4433,31 @@ local function testOwned()
         if w.check and w.id and w:visible() then ticks[w.id]=w.check:IsShown() end
     end
     assert(ticks[first]==true and ticks[second]==false)
+
+    -- Worn gear ticks without any "got" report, a set piece as its token.
+    local reward,head=F.questRewards[1],F.questHeads.Horde
+    local other={updatedAt=now+10,got={},equip={[1]=piece,[2]=reward},
+        wishlist={[token]={slot="HEAD",p=1},[first]={slot="HEAD",p=2},
+            [head]={slot="OTHER",p=1,link=reward},[reward]={slot="NECK",p=1,link=head}}}
+    state={name=F.name,db={Other=other},acquired={}}
+    assert(O.has(state,"Other",token) and O.has(state,"Other",reward))
+    assert(O.has(state,"Other",head),"the worn reward proves the paired head")
+    assert(not O.has(state,"Other",first))
+    other.wishlist[head].link=nil
+    assert(not O.has(state,"Other",head),"a head without a reward wish has no evidence")
+
+    -- Demand ticks the wished item in each player's equipped column.
+    local oldDB,oldRoster=F.db,F.roster
+    F.db={Wearer={class="MAGE",updatedAt=now,equip={[1]=first},wishlist={[first]={slot="HEAD",p=1}}},
+        Other={class="MAGE",updatedAt=now,equip={[1]=second},wishlist={[first]={slot="HEAD",p=2}}}}
+    F.roster={Wearer={class="MAGE"},Other={class="MAGE"}}
+    F.showLoot("Selected item",{first},first) advance(1)
+    local worn={}
+    for _,w in ipairs(frames) do
+        if w.gear and w.entry and w:visible() then worn[w.entry.name]=w.gear[1].check:IsShown() end
+    end
+    assert(worn.Wearer==true and worn.Other==false)
+    F.db,F.roster=oldDB,oldRoster
     RaidManagerForeverWindow:Hide()
 
     C_Container,GetInventoryItemID,IsInInstance,GetTradePlayerItemLink,F.me.got,F.me.gotRaid,F.me.wishlist,F.me.class=unpack(saved,1,8)

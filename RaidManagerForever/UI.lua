@@ -1379,6 +1379,13 @@ local function buildLoot(page)
         row.gear = {linkIcon(row,296,7,M.iconSm),linkIcon(row,334,7,M.iconSm)}
         row.stamp = text(row,442,0,231,h,"","GameFontHighlightSmall")
         row.reward = linkIcon(row,296,7,M.iconSm)
+        -- Ticks the wished item among what the player wears.
+        for _,b in ipairs({row.gear[1],row.gear[2],row.reward}) do
+            b.check=b:CreateTexture(nil,"OVERLAY")
+            b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+            b.check:SetPoint("BOTTOMRIGHT",2,-2)
+            b.check:SetSize(math.floor(M.iconSm*.65),math.floor(M.iconSm*.65))
+        end
         row.rewardName = pin(text(row,322,0,116,h,"","GameFontHighlightSmall"),296)
         row:SetScript("OnClick",function(self) F.showCharacter(self.entry.name) end)
     end,function(row,entry)
@@ -1389,7 +1396,9 @@ local function buildLoot(page)
         if F.kind(focus) == "TWO" then slots = {16,17} end
         for j,b in ipairs(row.gear) do
             b:SetShown(slots[j] ~= nil)
-            if slots[j] then setIcon(b,entry.equip[slots[j]]) b.wishes={} end
+            local worn=slots[j] and entry.equip[slots[j]]
+            if slots[j] then setIcon(b,worn) b.wishes={} end
+            b.check:SetShown(worn~=nil and F.owned.wears({worn},focus))
         end
         local reward=entry.reward
         row.reward:SetShown(reward~=nil)
@@ -1397,6 +1406,7 @@ local function buildLoot(page)
             setIcon(row.reward,reward)
             row.reward.wishes=pairList(focus,reward)
         end
+        row.reward.check:SetShown(reward~=nil and F.owned.wears(entry.equip,reward))
         row.rewardName:SetText(reward and F.flb.name(reward)
             or F.questHead[focus] and color(T("Reward not chosen"),muted) or "")
         local seen = stamp(entry.updatedAt)
