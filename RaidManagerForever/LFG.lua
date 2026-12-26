@@ -728,6 +728,7 @@ local function card(list,g,top,w,own)
     list:box(0,top,w,height,own and "cardSelected" or "card")
     local name=list:label(10,top+6,w-90,20,title(g),gold,M.fontMd,true)
     name:SetWordWrap(false)
+    list:full(name,10,top+6,w-90,20)
     local text,tint=clock(g.at)
     clocks[list:label(w-76,top+6,66,20,text,tint,M.fontLg,true,"RIGHT")]=g.at
     local leader={n=g.leader}
@@ -749,7 +750,9 @@ local function card(list,g,top,w,own)
         else list:badge(p[1],top+p[2],40,18,"?",muted) end
         person(list,p[1]+46,top+p[2],m,p[3]-46)
     end
-    if g.t then list:label(10,top+commentY,w-20,18,plain(g.t),muted,M.fontSm) end
+    if g.t then
+        list:full(list:label(10,top+commentY,w-20,18,plain(g.t),muted,M.fontSm),10,top+commentY,w-20,18)
+    end
     if own then
         list:button(10,top+buttonsY,110,M.btnH,T("Edit"),function() LFG.form() end,"soft")
         list:button(126,top+buttonsY,130,M.btnH,T("Close listing"),function() LFG.close() end,"bad")

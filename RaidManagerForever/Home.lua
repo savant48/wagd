@@ -277,6 +277,8 @@ local function ring(s,x,y,size,parts,total)
             local cr,cg,cb=U.rgb(shown[i].hex)
             c:SetSwipeColor(cr,cg,cb,1)
             c:Show()
+            -- A paused sweep could keep its old moment instead of taking the new one.
+            if c.Resume then c:Resume() end
             c:SetCooldown(GetTime()-shown[i].share*100,100)
             c:Pause()
         end

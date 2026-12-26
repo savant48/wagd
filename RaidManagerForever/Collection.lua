@@ -354,7 +354,7 @@ function G.bankView(s)
             if G.active() and H.section==5 and F.mainVisible() then H.filter() end
         end)
     end
-    local updated=db.by and T("Updated by").."  "..db.by.."  "..date("%d.%m %H:%M",db.at)
+    local updated=db.by and T("Updated by").."  "..H.nick(db.by).."  "..date("%d.%m %H:%M",db.at)
     if off then updated=T("Exchange off")..(updated and "  •  "..updated or "") end
     if updated then s:label(0,0,w-170,M.btnH,updated,off and H.gold or H.muted) end
     local panelW=w

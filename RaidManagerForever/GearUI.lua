@@ -99,14 +99,18 @@ function R.build(page)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
 
     local members=ui.list(page,0,32,240,456,12,function(row,w,h)
-        row.name=text(row,8,0,w-86,h)
-        row.age=text(row,w-78,0,72,h,"","GameFontHighlightSmall","RIGHT")
+        -- A narrow column shortens the name, not the age beside it.
+        row.name=text(row,8,0,w-82,h)
+        row.name.raidStretch=w
+        row.age=text(row,w-74,0,68,h,"","GameFontHighlightSmall","RIGHT")
+        row.age.raidShift=w
+        row:SetScript("OnEnter",function(self) ui.fullTip(self,self.name) end)
+        row:SetScript("OnLeave",function() GameTooltip:Hide() end)
         row:SetScript("OnClick",function(self) selected=self.entry page.render() end)
     end,function(row,name)
         local member=F.guild.members[name]
-        local c=member and RAID_CLASS_COLORS[member.class]
         row.name:SetText(name)
-        row.name:SetTextColor(c and c.r or 1,c and c.g or 1,c and c.b or 1)
+        ui.tint(row.name,F.hub.classHex(name,member and member.class))
         local record=R.record(name)
         row.age:SetText(color(record and record.at and R.age(record.at) or record and "" or "—",muted))
         ui.active(row,name==selected)

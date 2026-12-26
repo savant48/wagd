@@ -19,6 +19,20 @@ local gold, muted = "f5d77f", "94a3b8"
 local tier = {"fbbf24","38bdf8","4ade80"}
 local function color(value,hex) return "|cff"..F.ThemeManager.text(hex)..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
+-- The whole of a line the client had to cut with "...", as a tooltip. Asked on hover,
+-- since only a laid out line knows whether it was cut.
+local function isCut(line)
+    if line.IsTruncated then return line:IsTruncated() end
+    return line.GetUnboundedStringWidth and line:GetUnboundedStringWidth()>line:GetWidth()+1 or false
+end
+local function fullTip(owner,line)
+    if not isCut(line) then return end
+    GameTooltip:SetOwner(owner,"ANCHOR_TOPLEFT")
+    GameTooltip:SetText(line:GetText(),1,1,1,1,true)
+    GameTooltip:Show()
+end
+-- One date everywhere: day and month in numbers, the same in both languages.
+local function stamp(t) return date("%d.%m %H:%M",t) end
 
 local M={headerH=38,sidebarW=188,btnH=24,btnSmH=20,btnLgH=28,
     inputH=24,subTabH=24,roleW=36,roleH=15,iconMd=30,iconSm=22,
@@ -282,6 +296,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     local step = rowStep or math.floor((h-30)/count)
     local visible=count
     local rows, data, offset = {}, {}, 0
+    local pages
     local footer = text(area,35,h-26,w-70,24,"","GameFontHighlightSmall","CENTER")
     local function paint()
         offset = math.min(math.max(offset,0),math.max(0,#data-visible))
@@ -295,6 +310,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
             end
         end
         footer:SetText(#data == 0 and "" or color(("%d - %d  /  %d"):format(offset+1,math.min(offset+visible,#data),#data),muted))
+        if pages then pages() end
     end
     local function move(delta)
         GameTooltip:Hide()
@@ -311,6 +327,10 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     for i=1,count do addRow(i) end
     local prev=button(area,0,h-26,30,M.btnH,"<",function() move(-visible) end)
     local nextPage=button(area,w-30,h-26,30,M.btnH,">",function() move(visible) end)
+    pages=function()
+        prev:SetEnabled(offset>0)
+        nextPage:SetEnabled(offset+visible<#data)
+    end
     if raidLists then
         local geometry,entry=placements,{}
         raidLists[#raidLists+1]=entry
@@ -327,10 +347,13 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
             local height=fixedHeight and h or h+delta
             visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
             area:SetHeight(height)
-            prev:ClearAllPoints()
-            place(prev,0,height-24,30,M.btnH)
-            nextPage:ClearAllPoints()
-            place(nextPage,width-30,height-24,30,M.btnH)
+            for _,b in ipairs({prev,nextPage}) do
+                b:ClearAllPoints()
+                place(b,b==prev and 0 or width-30,height-24,30,M.btnH)
+                -- The page stretched the caption too, but the button keeps its size.
+                b.label:ClearAllPoints()
+                place(b.label,4,0,22,M.btnH)
+            end
             footer:ClearAllPoints()
             place(footer,35,height-24,width-70,M.btnH)
             paint()
@@ -349,7 +372,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
 end
 
 F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
-    faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList}
+    faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()
     dialog = panel(win,0,0,F.hub.w,F.hub.h)
@@ -631,16 +654,16 @@ local function buildBrowser(page)
     local frame=panel(page,270,panelY,714,raidPageHeight-panelY)
     frame:SetFrameLevel(page:GetFrameLevel())
     style(frame,"panel")
-    local bossY=44
+    local bossY=panelY
     local bossPanel=panel(page,0,bossY,258,raidPageHeight-bossY)
     style(bossPanel,"panel")
     function page.resize(_,height)
         frame:SetHeight(height-panelY)
         bossPanel:SetHeight(height-bossY)
     end
-    local heading = text(page,284,28,192,24,"","GameFontNormal")
+    local heading = text(page,284,31,192,24,"","GameFontNormal")
     font(heading,13,true)
-    local count = text(page,792,30,180,20,"","GameFontHighlightSmall","RIGHT")
+    local count = text(page,792,33,180,20,"","GameFontHighlightSmall","RIGHT")
     local picker
     local dropdown=button(page,0,0,258,M.inputH,"")
     active(dropdown,true)
@@ -687,7 +710,7 @@ local function buildBrowser(page)
     end
     local function filterButton(x)
         local menu
-        local b=button(page,x,28,150,M.inputH,"",function() toggle(menu) end)
+        local b=button(page,x,31,150,M.inputH,"",function() toggle(menu) end)
         b.label:ClearAllPoints()
         place(b.label,8,0,118,M.inputH)
         b.label:SetJustifyH("LEFT")
@@ -697,7 +720,7 @@ local function buildBrowser(page)
     end
     local function filterMenu(x,columns,width,options,choose)
         local rows=math.ceil(#options/columns)
-        local menu=panel(page,x,54,columns*width+8,rows*24+8)
+        local menu=panel(page,x,57,columns*width+8,rows*24+8)
         menu:SetFrameLevel(page:GetFrameLevel()+15)
         menu:EnableMouse(true)
         style(menu,"popup")
@@ -729,7 +752,7 @@ local function buildBrowser(page)
         render()
     end)
     resetFilters:Hide()
-    local nav = list(page,8,52,242,430,12,function(row,w,h)
+    local nav = list(page,8,34,242,448,12,function(row,w,h)
         row.title=text(row,10,0,w-20,h)
         row:SetScript("OnClick",function(self)
             selected=self.entry
@@ -744,6 +767,16 @@ local function buildBrowser(page)
         if not on then style(row,"rowAlt") end
         row.title:SetText(color("•   "..boss.name,on and gold or muted))
     end)
+    F.hub.closers[#F.hub.closers+1]=function()
+        if not page:IsVisible() then return end
+        local open=picker:IsShown()
+        picker:Hide()
+        for _,menu in ipairs(menus) do
+            open=open or menu:IsShown()
+            menu:Hide()
+        end
+        return open
+    end
     picker=panel(page,0,26,258,8+26*#F.raids)
     picker:SetFrameLevel(page:GetFrameLevel()+15)
     style(picker,"popup")
@@ -782,7 +815,7 @@ local function buildBrowser(page)
         end
         render()
     end
-    local items = list(page,282,56,690,426,9,function(row,w,h)
+    local items = list(page,282,60,690,422,9,function(row,w,h)
         -- At narrow widths the right-hand controls keep their size and follow the
         -- row's right edge ("shift"), and the texts before them shrink ("stretch").
         local function shift(frame) frame.raidShift=w return frame end
@@ -963,6 +996,14 @@ local function buildCharacter(page,options)
     }
     local weapons={"WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
     local cards,headers={},{}
+    -- The largest size at which the whole line shows, down to the smallest readable one.
+    local function fitText(line,width,size,bold)
+        for px=size,8,-1 do
+            font(line,px,bold)
+            local wide=line.GetUnboundedStringWidth or line.GetStringWidth
+            if wide(line)<=width then return end
+        end
+    end
     local geometry=placements
     placements=nil
     local center=panel(page,0,0,1,1)
@@ -1049,19 +1090,24 @@ local function buildCharacter(page,options)
         local armorHeight=top+6*step
         local centerW=math.floor(w*(options and options.center or 202/984))
         local sideW=math.floor((w-centerW-2*gap)/2)
-        local nameW=math.floor(sideW*.22)
-        local gearW=math.floor(sideW*.19)
+        -- A narrow half gives the slot name and two rings what they need first.
+        local nameW=math.max(math.min(62,math.floor(sideW*.28)),math.floor(sideW*.22))
+        local gearW=math.max(math.min(48,math.floor(sideW*.22)),math.floor(sideW*.19))
         local wishW=(sideW-nameW-gearW)/3
         for col,slots in ipairs(columns) do
             local x=col==1 and 0 or w-sideW
             local head=headers[col]
             position(head[1],x+7,0,nameW-7,top)
-            position(head[2],x+nameW,0,gearW,top)
+            -- Wider than its column: the caption is centred over the icons and P1 beside
+            -- it is only two letters.
+            position(head[2],x+nameW-8,0,gearW+16,top)
+            fitText(head[2],gearW+16,M.fontSm)
             for p=1,3 do position(head[p+2],x+nameW+gearW+(p-1)*wishW,0,wishW,top) end
             for i,slot in ipairs(slots) do
                 local card=cards[slot]
                 position(card,x,top+(i-1)*step,sideW,step-3)
                 position(card.name,7,0,nameW-7,step-3)
+                fitText(card.name,nameW-7,M.fontSm)
                 positionIcons(card.gear,#card.gear,nameW,0,gearW,step-3)
                 card.wishX,card.wishW,card.iconY,card.iconH=nameW+gearW,wishW,0,step-3
                 positionWishes(card)
@@ -1072,6 +1118,11 @@ local function buildCharacter(page,options)
         position(stats,3,31,centerW-6,26)
         position(model,0,58,centerW,armorHeight-120)
         position(totals,3,armorHeight-60,centerW-6,24)
+        page.fitTotals=function()
+            fitText(totals,centerW-8,M.fontMd)
+            fitText(title,centerW-8,M.fontMd,true)
+        end
+        page.fitTotals()
         position(back,5,armorHeight-33,centerW-10,M.btnH)
         back.label:SetSize(centerW-18,M.btnH)
 
@@ -1103,9 +1154,11 @@ local function buildCharacter(page,options)
         local record=state.db[shown] or F.me
         local count,sums=0,{0,0,0}
         for _,wish in pairs(record.wishlist) do count=count+1 sums[wish.p]=sums[wish.p]+1 end
-        totals:SetText(priority(1).."  "..sums[1].."    "..priority(2).."  "..sums[2].."    "..priority(3).."  "..sums[3])
+        totals:SetText(priority(1).." "..sums[1].."   "..priority(2).." "..sums[2].."   "..priority(3).." "..sums[3])
         title:SetText(shown)
-        stats:SetText(F.wishCount(count).."   /   "..date("%d %b %H:%M",record.updatedAt))
+        -- The date has a line of its own, so it never breaks in the middle.
+        stats:SetText(F.wishCount(count).."\n"..stamp(record.updatedAt))
+        if page.fitTotals then page.fitTotals() end
         back:SetShown(not options and (test~=nil or viewed~=F.name))
         back.label:SetText(test and T("Back to loot") or T("My character"))
         local member=state.roster[shown]
@@ -1219,6 +1272,13 @@ local function buildLoot(page)
     raidPicker=picker(0,function(entry) browse(entry~=allRaids and entry or nil,nil) end)
     bossPicker=picker(280,function(entry) browse(demandRaid,entry~=allBosses and entry or nil) end)
     raidPicker:update(raidOptions)
+    F.hub.closers[#F.hub.closers+1]=function()
+        if not page:IsVisible() then return end
+        local open=raidPicker:IsShown() or bossPicker:IsShown()
+        raidPicker:Hide()
+        bossPicker:Hide()
+        return open
+    end
     local previousRaid
     local searchField=panel(page,558,0,426,M.inputH)
     style(searchField,"input")
@@ -1304,9 +1364,8 @@ local function buildLoot(page)
         row.rewardName = pin(text(row,322,0,116,h,"","GameFontHighlightSmall"),296)
         row:SetScript("OnClick",function(self) F.showCharacter(self.entry.name) end)
     end,function(row,entry)
-        local c = entry.class and RAID_CLASS_COLORS[entry.class]
         row.name:SetText(entry.name)
-        row.name:SetTextColor(c and c.r or 1,c and c.g or 1,c and c.b or 1)
+        tint(row.name,F.hub.classHex(entry.name,entry.class))
         row.p:SetText(priority(entry.p))
         local slots = F.slots[entry.slot]
         if F.kind(focus) == "TWO" then slots = {16,17} end
@@ -1322,11 +1381,11 @@ local function buildLoot(page)
         end
         row.rewardName:SetText(reward and F.flb.name(reward)
             or F.questHead[focus] and color(T("Reward not chosen"),muted) or "")
-        local stamp = date("%d %b  %H:%M",entry.updatedAt)
-        if entry.live then stamp = stamp..color("   "..T("Live"),"77e2cf") end
-        if entry.pair then stamp = stamp..color("   "..T(pairText[entry.pair]),gold)
-        elseif entry.acquired then stamp = stamp..color("   "..T("Acquired"),gold) end
-        row.stamp:SetText(stamp)
+        local seen = stamp(entry.updatedAt)
+        if entry.live then seen = seen..color("   "..T("Live"),"77e2cf") end
+        if entry.pair then seen = seen..color("   "..T(pairText[entry.pair]),gold)
+        elseif entry.acquired then seen = seen..color("   "..T("Acquired"),gold) end
+        row.stamp:SetText(seen)
     end)
     page.render = function()
         raidButton:SetShown(not test)
@@ -1397,6 +1456,9 @@ local function buildSets(page)
         local x = 196+(i-1)*131
         local b = button(mine,x,34,124,26,"",function() if not test then F.toggleBank(key) end end)
         b.item=pin(linkIcon(mine,x,6,M.iconSm),x)
+        b.box=pin(place(CreateFrame("Frame",nil,b),7,5,16,16))
+        b.box:EnableMouse(false)
+        F.hub.symbol(b.box,15,1,1,14,"0b0e16")
         b.state = pin(text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER"),x)
         bank[i] = b
         headers[i] = button(page,358+(i-1)*84,119,81,27,F.labels[slot],function()
@@ -1442,13 +1504,12 @@ local function buildSets(page)
         end
     end,function(row,entry)
         active(row,entry.name == (test or F).name)
-        local c = entry.class and RAID_CLASS_COLORS[entry.class]
         row.player:SetText(entry.name)
-        row.player:SetTextColor(c and c.r or 1,c and c.g or 1,c and c.b or 1)
+        tint(row.player,F.hub.classHex(entry.name,entry.class))
         row.family:SetText(entry.family or "?")
         local total = entry.known and entry.count.."/6" or (entry.count > 0 and entry.count.."+/6" or "?")
         row.total:SetText(color(total,entry.count == 6 and "77e2cf" or gold))
-        row.last:SetText(color(entry.updatedAt and date("%d %b %H:%M",entry.updatedAt) or T("No sync"),muted))
+        row.last:SetText(color(entry.updatedAt and stamp(entry.updatedAt) or T("No sync"),muted))
         for i,cell in ipairs(entry.cells) do
             local b = row.cells[i]
             b.token = cell.token
@@ -1473,8 +1534,10 @@ local function buildSets(page)
             b:SetEnabled(not test)
             setIcon(b.item,own.cells[i].id or own.cells[i].token)
             b.state:SetText(F.labels[slot].."   "..tierLabel(own.cells[i],own.known))
-            b.label:SetText(marked and color(T("[x] Bank"),"d5aaff") or T("[ ] Bank"))
+            b.label:SetText(T("In bank"))
             active(b,marked)
+            style(b.box,marked and "checked" or "check")
+            b.box.glyph:SetShown(marked and true or false)
             active(headers[i],i == filterSlot)
         end
         for i,b in ipairs(families) do active(b,(i == 1 and not family) or b.label:GetText() == family) end
@@ -1580,7 +1643,17 @@ local function build(pause)
     win:SetScript("OnDragStart",function(self) if not test then self:StartMoving() end end)
     win:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
     win:Hide()
-    table.insert(UISpecialFrames,"RaidManagerForeverWindow")
+    -- Escape hides whatever UISpecialFrames lists. A stand-in frame takes that call, so
+    -- an open dialog or menu closes first and the window only with the next press.
+    local escape=CreateFrame("Frame","RaidManagerForeverEscape",UIParent)
+    escape:Hide()
+    table.insert(UISpecialFrames,"RaidManagerForeverEscape")
+    escape:SetScript("OnHide",function(self)
+        -- Hidden with the whole interface, or together with the window: nothing to do.
+        if self:IsShown() or not win:IsShown() then return end
+        if F.hub.dismiss() then self:Show() else win:Hide() end
+    end)
+    win:SetScript("OnShow",function() escape:Show() end)
     local area=F.hub.build(win)
     local geometry,lists={},{}
     placements,raidLists=geometry,lists
@@ -1698,10 +1771,14 @@ local function build(pause)
     step()
     choose(tab)
     buildEditor()
+    -- Dialogs lie above the menus of the page, so they go first.
+    table.insert(F.hub.closers,1,function()
+        if dialog:IsShown() then dialog:Hide() return true end
+    end)
     win:SetScript("OnHide",function()
         F.hub.close()
         -- Also fires when the whole interface is hidden; the window stays open then.
-        if not win:IsShown() then F.hub.cancel() end
+        if not win:IsShown() then F.hub.cancel() escape:Hide() end
         dialog:Hide()
         GameTooltip:Hide()
         F.Loot.showSurface(true)

@@ -9,6 +9,14 @@ local demoStarred=starred
 local R=F.recipes
 -- Recipe filters, shared by both views, and the open filter menu.
 local kind,slot,menu
+-- The recipe whose row was last brought into view.
+local revealed
+H.closers[#H.closers+1]=function()
+    if H.section~=4 or not menu then return end
+    menu=nil
+    H.filter()
+    return true
+end
 local purple={"whisper","ff91ff"}
 -- Draw the two refresh arrows once per pooled button using native UI lines.
 local function refreshMark(button,primary)
@@ -39,7 +47,7 @@ local function refreshMark(button,primary)
             stroke(x,y,x,side*5.5)
         end
     end
-    for _,line in ipairs(mark.lines) do line:SetColorTexture(F.ui.rgb(primary and "100f09" or gold)) end
+    for _,line in ipairs(mark.lines) do line:SetColorTexture(F.ui.rgb(F.ThemeManager.text(primary and F.ThemeManager.ink("primary") or gold))) end
     mark:Show()
 end
 local function matches(value,query)
@@ -421,6 +429,16 @@ local function byProfession(s)
     s:box(x,60,width,s.h-60)
     s:label(x+12,67,width-24,36,active and R.paint(active,rank[active]) or T("Select a recipe"),gold,12,true):SetWordWrap(true)
     s:box(x+12,108,width-24,1,"divider")
+    -- The recipe on the right may be far down the list: bring its row into view once.
+    if active and revealed~=active then
+        revealed=active
+        for i,r in ipairs(names) do
+            local top=(i-1)*rowHeight
+            if r==active and (top<list.offset or top+rowHeight>list.offset+list.h) then
+                list:scrollTo(top-math.floor((list.h-rowHeight)/2))
+            end
+        end
+    end
     local crafters=recipes[active] or {}
     table.sort(crafters,function(a,b)
         local p,q=S.people[a.id],S.people[b.id]
@@ -447,7 +465,7 @@ local function byProfession(s)
 end
 local checking
 H.onOpen[4]=function()
-    menu=nil
+    menu,revealed=nil,nil
     if G.active() then checking=nil return end
     local session={}
     checking=session
@@ -472,7 +490,7 @@ H.builders[4]=function(s)
     local tabW=math.min(140,math.floor((s.w-340)/2))
     s:box(0,0,2*tabW+12,32)
     for i,label in ipairs({"By player","By profession"}) do
-        s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 menu=nil H.redraw() end,byJob==(i==2) and "on" or "nav")
+        s:button(4+(i-1)*(tabW+4),4,tabW,M.subTabH,T(label),function() byJob=i==2 menu,revealed=nil,nil H.redraw() end,byJob==(i==2) and "on" or "nav")
     end
     s:box(0,48,s.w,1,"divider")
     local synced=#S.people[1].jobs>0

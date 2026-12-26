@@ -659,7 +659,7 @@ function events.PLAYER_LOGIN()
         local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
         if cmd=="loot" then F.Loot.open()
         elseif cmd=="settings" then F.openSettings()
-        elseif cmd=="lootsettings" then F.openSettings()
+        elseif cmd=="lootsettings" then F.hub.lootSettings()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
         else F.toggle() end

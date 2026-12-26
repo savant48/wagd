@@ -11,6 +11,22 @@ local classes={MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRU
 H.gold,H.muted,H.white,H.green,H.roles=gold,muted,white,green,roles
 H.classColors=classes
 function H.name(p) return U.color(p.name,classes[p.classID] or white) end
+-- Every written player name takes its class colour. The class is looked up when the
+-- caller does not have it: guild roster, raid, then the shared wishlist.
+function H.classHex(name,class)
+    if not classes[class] then
+        local known=F.guild.members and F.guild.members[name] or F.roster[name] or F.db and F.db[name]
+        class=known and known.class
+    end
+    return classes[class] or white
+end
+function H.nick(name,class) return U.color(name,H.classHex(name,class)) end
+-- What Escape closes before the window itself: each returns true if it closed something.
+H.closers={}
+function H.dismiss()
+    if H.overlay.frame:IsShown() then H.close() return true end
+    for _,close in ipairs(H.closers) do if close() then return true end end
+end
 local roleStyles={
     TANK={"role_TANK",roleColors.TANK}, HEAL={"role_HEAL",roleColors.HEAL},
     MDD={"role_MDD",roleColors.MDD}, RDD={"role_RDD",roleColors.RDD},
@@ -210,12 +226,19 @@ function Surface:playerHover(x,y,w,h,name,click)
     b.label:SetText("")
     b:SetScript("OnClick",function(_,key)
         touched(self)
-        if key=="RightButton" then GameTooltip:Hide() H.playerMenu(b,name)
+        if key=="RightButton" then
+            if name then GameTooltip:Hide() H.playerMenu(b,name) end
         elseif click then click() end
     end)
     b:EnableMouse(true)
     b.enter=function() H.playerTip(b,name) end
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    return b
+end
+-- Hover area over a written line that may be cut: the tooltip shows it whole.
+function Surface:full(label,x,y,w,h,click)
+    local b=self:playerHover(x,y,w,h,nil,click)
+    b.enter=function() U.fullTip(b,label) end
     return b
 end
 function Surface:box(x,y,w,h,variant)
@@ -543,8 +566,18 @@ function H.close()
     H.dialog:begin()
     H.overlay:begin()
 end
+-- The open font list of Settings. A dialog, another tab or Escape closes it.
+local fontList=false
+local function closeFonts()
+    if not fontList then return end
+    fontList=false
+    if H.section==7 then H.redraw() end
+    return true
+end
+H.closers[#H.closers+1]=closeFonts
 function H.modal(w,h,title,anchorX,anchorY)
     dialogClosed()
+    closeFonts()
     H.modalID=(H.modalID or 0)+1
     local s=H.overlay
     s:begin()
@@ -836,7 +869,6 @@ local function captureHotkey(pending)
         end
     end)
 end
-local fontList=false
 -- The scrollable part of Settings. Returns the height it needs.
 local function settingsPage(s,view)
     local G=F.guild
@@ -884,6 +916,10 @@ local function settingsPage(s,view)
     current.label:SetWidth(drop-28)
     symbol(current,11,drop-16,7,10,gold)
     if fontList then
+        -- A click anywhere else on the page closes the list.
+        local catcher=s:box(0,0,w,1000,"chromeless")
+        catcher:EnableMouse(true)
+        catcher:SetScript("OnMouseUp",closeFonts)
         local height=#faces*24+8
         local list=s:scroll("fontmenu",0,top+M.inputH+2,drop,height)
         -- Above the settings that follow it on the same page.
@@ -922,7 +958,7 @@ local function settingsPage(s,view)
             s:label(0,y+18,w,M.btnH,T("This character is your main."),white,12)
         else
             s:button(0,y+18,260,M.btnH,T("Make this character main"),function() G.makeMain() H.redraw() end)
-            s:label(272,y+18,w-272,M.btnH,T("Main: %s"):format(main),muted,12)
+            s:label(272,y+18,w-272,M.btnH,T("Main: %s"):format(H.nick(main)),muted,12)
         end
         y=y+48
         y=y+wrapped(s,0,y,w,T("Your other characters in this guild are listed on your main's card."))+8
@@ -970,9 +1006,11 @@ local function settingsPage(s,view)
     end
     rule()
     y=tabSettings(s,y,w,left)
+    H.responsesAt=nil
     if H.configShown then
         y=y+6
         rule()
+        H.responsesAt=y
         heading(s,0,y,left,"Response buttons")
         y=y+19
         for i=2,3 do
@@ -1017,7 +1055,15 @@ function H.fitted(s,key,top,view,draw,guess)
     return page,height
 end
 local managing,toTop=false,false
-H.onOpen[7]=function() managing,toTop=false,true end
+H.onOpen[7]=function() managing,toTop,fontList=false,true,false end
+-- /rmf lootsettings: straight to the response buttons, or why they are not there.
+function H.lootSettings()
+    F.openSettings()
+    if F.Loot.canConfigure() then
+        H.flush()
+        if H.responsesAt then H.body.scrolls.settings:scrollTo(H.responsesAt-8) end
+    else F.say("Response buttons are set by the raid leader while in a raid.") end
+end
 H.builders[7]=function(s)
     local G=F.guild
     H.configShown=F.Loot.canConfigure()
@@ -1229,6 +1275,7 @@ function H.width() return H.w or 1180 end
 function H.go(i)
     if not H.tabShown(i) then i=1 end
     H.close()
+    GameTooltip:Hide()
     H.section=i
     if H.onOpen[i] then H.onOpen[i]() end
     H.draw()
@@ -1309,9 +1356,21 @@ function H.navTitle(i,title)
     local n=i==6 and F.usury.badge() or i==8 and F.lfg.count() or 0
     return T(title)..(n>0 and " "..U.color("("..n..")",gold) or "")
 end
+-- The number of open groups ends this row, so a long title gets smaller, not cut.
+local function fitNav(b)
+    local label=b.label
+    for size=12,9,-1 do
+        U.font(label,size)
+        local wide=label.GetUnboundedStringWidth or label.GetStringWidth
+        if wide(label)<=M.sidebarW-12-38-6 then return end
+    end
+end
 function H.refreshNav()
     if H.usuryNav then H.usuryNav.label:SetText(H.navTitle(6,"Usury")) end
-    if H.lfgNav then H.lfgNav.label:SetText(H.navTitle(8,"Looking for Group")) end
+    if H.lfgNav then
+        H.lfgNav.label:SetText(H.navTitle(8,"Looking for Group"))
+        fitNav(H.lfgNav)
+    end
 end
 -- The current guild; the addon name when there is none.
 function H.title()
@@ -1378,9 +1437,7 @@ function H.draw()
         titleW=wide()
     end
     local px=47+titleW+16
-    local c=RAID_CLASS_COLORS[F.me.class]
-    local name=c and string.format("%02x%02x%02x",c.r*255,c.g*255,c.b*255) or "3fc7eb"
-    local player=s:button(px,y,plateW,M.btnH,U.color(F.name,name),rolePicker,"plain",nil,true,M.fontMd)
+    local player=s:button(px,y,plateW,M.btnH,H.nick(F.name,F.me.class),rolePicker,"plain",nil,true,M.fontMd)
     player.label:SetWidth(nameW)
     U.font(player.label,M.fontMd,true)
     symbol(player,11,plateW-23,4,15,muted)
@@ -1446,6 +1503,7 @@ function H.draw()
             lfg.beta=U.text(lfg,navW-35,1,32,11,"beta",nil,"RIGHT")
             U.font(lfg.beta,9)
         end
+        fitNav(lfg)
         U.tint(lfg.beta,gold)
         lfg.beta:Show()
         H.betaTag=lfg.beta

@@ -544,6 +544,7 @@ end
 local function roster(s,g)
     local w=s.w
     local title=s:label(0,0,w-270,25,T(names[group]),gold,16,true)
+    s:full(title,0,0,w-270,25)
     local heart=math.min(w-268,title:GetStringWidth()+10)
     s:button(heart,0,25,25,"",function() favorites[group]=not favorites[group] if live then G.db.favorites[g.id]=favorites[group] end H.redraw() end,
         favorites[group] and "bad" or "nav",12)
@@ -559,7 +560,7 @@ local function roster(s,g)
     s:playerHover(lx+12,28,width,20,leader.name)
     s:role(lx+width+20,30,leader.main)
     s:role(lx+width+60,30,leader.off,true)
-    s:label(0,49,w-155,21,scheduleText(times[group]),muted,12)
+    s:full(s:label(0,49,w-155,21,scheduleText(times[group]),muted,12),0,49,w-155,21)
     if live and canEdit() then s:button(w-146,36,146,26,T("Edit roster"),function() rosterModal(g.id) end) end
     if canEdit() then s:button(w-146,0,146,29,T("Create event"),eventModal,"primary",3,true) end
     local progress={}
@@ -590,8 +591,8 @@ local function roster(s,g)
         local e=S.events[i]
         local tw=w-(e.lock and 245 or 104)
         s:box(0,y,w,61,"card")
-        s:label(10,y+4,tw,22,eventTitle(e),white,12,true)
-        s:label(10,y+28,tw,24,F.ui.color(("%04d-%02d-%02d"):format(e.year or 2026,e.month or 12,e.day).."  •  "..e.time,gold).."    "..T("Confirmed").."  "..count(e),muted,10)
+        s:full(s:label(10,y+4,tw,22,eventTitle(e),white,12,true),10,y+4,tw,22)
+        s:label(10,y+28,tw,24,F.ui.color(("%02d.%02d.%04d"):format(e.day,e.month or 12,e.year or 2026).."  •  "..e.time,gold).."    "..T("Confirmed").."  "..count(e),muted,10)
         if e.lock then
             local rows=S.lockouts[e.lock]
             local label=e.lock..(rows and " ("..#rows..")" or "")
@@ -624,7 +625,9 @@ local function guildRow(list,id,g,y)
     -- Alts take their own row under the class line; what lies below moves down.
     local extra=0
     if p.alts then
-        local line=list:label(10,y+47,w-20,19,T("Alts")..": "..table.concat(p.alts,", "),muted,11)
+        local alts={}
+        for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
+        local line=list:label(10,y+47,w-20,19,T("Alts")..": "..table.concat(alts,", "),muted,11)
         line:SetWordWrap(true)
         line:SetHeight(0)
         extra=math.ceil(line:GetStringHeight())+2
@@ -648,7 +651,8 @@ local function guildRow(list,id,g,y)
     local roleY=narrow and y+49+extra or y+9
     list:role(rx,roleY,p.main)
     list:role(rx+40,roleY,p.off,true)
-    list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(p.note and "   •   "..p.note or ""),muted,11)
+    local about=list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(p.note and "   •   "..p.note or ""),muted,11)
+    list:full(about,10,y+28,w-20,19)
     local x,top=10,y+base+2
     for i,r in ipairs(S.groups) do
         if has(r.core,id) or has(r.bench,id) then
@@ -670,11 +674,13 @@ H.builders[2]=function(s)
     for i=firstCard,math.min(firstCard+4,#S.groups) do
         local g=S.groups[i]
         local x=(i-firstCard)*step
-        local card=s:card(x,0,step-7,52,group==i,function() group=i selectedId=g.id s.scrolls.roster.offset=0 H.redraw() end)
+        local function pick() group=i selectedId=g.id s.scrolls.roster.offset=0 H.redraw() end
+        local card=s:card(x,0,step-7,52,group==i,pick)
         if has(g.core,1) or has(g.bench,1) then F.ui.style(card,group==i and "myStaticSelected" or "myStatic") end
         local pad=10
         if favorites[i] then s:button(x+step-37,27,20,20,"",nil,"bad",12) end
-        s:label(x+pad,5,step-pad-43,21,T(names[i]),group==i and gold or white,11,true)
+        local title=s:label(x+pad,5,step-pad-43,21,T(names[i]),group==i and gold or white,11,true)
+        s:full(title,x+pad,5,step-pad-43,21,pick)
         s:badge(x+step-40,7,25,17,g.size,gold,"badgeGold")
         s:label(x+10,26,step-28,20,T("Members").."  "..(#g.core+#g.bench),muted,11)
     end
@@ -792,7 +798,7 @@ local function eventCard(list,index,y)
     -- A narrow day panel stacks everything that otherwise shares a line.
     local narrow=w<250
     list:label(11,y+39,96,18,e.time,white,11)
-    local leader=T("RL").."  "..S.people[S.groups[e.group].leader].name
+    local leader=T("RL").."  "..H.name(S.people[S.groups[e.group].leader])
     if narrow then list:label(11,y+57,w-22,18,leader,white,10,true)
     else list:label(107,y+39,w-118,18,leader,white,10,true,"RIGHT") end
     list:label(11,y+(narrow and 75 or 59),narrow and w-22 or w-125,20,T("Confirmed").."  "..count(e),muted,11)
@@ -931,6 +937,8 @@ H.builders[3]=function(s)
                 if H.measure(label,10,true)>available then label=e.raid end
                 local btn=s:button(x+4,top+(j-1)*step,cellW-8,step-2,label,function() choose(index) end,
                     t,nil,false,10,true)
+                btn.enter=function() F.ui.fullTip(btn,btn.label) end
+                btn:SetScript("OnLeave",function() GameTooltip:Hide() end)
                 if index==eventIndex then F.ui.style(btn,t[1],"found") end
                 F.ui.font(btn.label,H.measure(label,10,true)>available-6 and 9 or 10,true)
                 if favorites[e.group] then
@@ -947,7 +955,7 @@ H.builders[3]=function(s)
     end
     local entries=selected and byDay[day] or {}
     s:box(x0,66,right,h-66)
-    s:label(x0+13,66,right-56,40,T("Day events").."   •   "..string.format("%04d-%02d-%02d",selectedYear,selectedMonth,day),gold,13,true):SetWordWrap(true)
+    s:label(x0+13,66,right-56,40,T("Day events").."   •   "..string.format("%02d.%02d.%04d",day,selectedMonth,selectedYear),gold,13,true):SetWordWrap(true)
     s:label(w-43,66,30,40,#entries,muted,11,true,"RIGHT")
     s:box(x0,106,right,1,"divider")
     local list=s:scroll("day",x0+10,117,right-14,h-125)

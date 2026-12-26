@@ -309,14 +309,15 @@ local function row(list,e,y,width)
     local title=list:label(8,y+7,left,18,names,white,M.fontMd,true)
     title:SetAlpha(alpha)
     local note=date("%d.%m %H:%M",e.createdAt)..(e.comment and "  •  "..e.comment or "")
-    list:label(8,y+29,left,16,note,muted,M.fontSm):SetAlpha(alpha)
+    local detail=list:label(8,y+29,left,16,note,muted,M.fontSm)
+    detail:SetAlpha(alpha)
+    if e.comment then list:full(detail,8,y+29,left,16) end
     local sum=money(e.amount)
     local value=list:label(width-372,y+17,112,20,sum,settled and muted or gold,M.fontMd,true,"RIGHT")
     value:SetAlpha(alpha)
     if settled then
         -- Forever FontStrings have no strikethrough, so the lines are drawn on top.
-        local plain=e.borrower.."  ›  "..e.lender
-        list:rule(8,y+16,math.min(left,H.measure(plain,M.fontMd,true)),line)
+        list:rule(8,y+16,math.min(left,title:GetStringWidth()),line)
         local w=math.min(112,H.measure(sum,M.fontMd,true))
         list:rule(width-260-w,y+27,w,line)
     end

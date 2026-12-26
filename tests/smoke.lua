@@ -916,10 +916,10 @@ event("PLAYER_EQUIPMENT_CHANGED")
 local own=F.tierRow(F.name)
 assert(own.count==4 and own.cells[1].source=="Worn" and own.cells[2].source=="Worn")
 assert(own.cells[4].source=="Bag" and own.cells[5].source=="Token")
-click("[ ] Bank")
+click("In bank")
 assert(RaidManagerForeverDB.tierBank[F.name].HEAD and F.tierRow(F.name).count==4)
 advance(1)
-click("[x] Bank")
+click("In bank")
 assert(not F.bank.HEAD)
 locked=true
 sent={}
@@ -1304,6 +1304,16 @@ local function testRaidLoot()
     assert(chatBox:GetText()=="" and not d.started and not L.start(b,d))
     chatBox:Hide()
     leader=true
+    -- Outside a raid there is nothing to set up, and the command says why.
+    do
+        local told
+        local say,may=F.say,L.canConfigure
+        F.say=function(text) told=text end
+        L.canConfigure=function() return false end
+        SlashCmdList.RAIDMANAGERFOREVER("lootsettings")
+        F.say,L.canConfigure=say,may
+        assert(told=="Response buttons are set by the raid leader while in a raid.")
+    end
     SlashCmdList.RAIDMANAGERFOREVER("lootsettings")
     local H=F.hub
     assert(F.mainVisible() and H.section==7 and not RaidManagerForeverSettings)
@@ -2682,7 +2692,7 @@ local function testGuildHub()
     assert(H.overlay.frame:visible() and H.dialog.scrolls.attendance.used.box==12)
     H.close()
     click("Календар")
-    assert(visible("Грудень 2026") and visible("2026-12-24") and visible("+3 ще"))
+    assert(visible("Грудень 2026") and visible("24.12.2026") and visible("+3 ще"))
     assert(visible("Поза ростером  (1)") and visible("Склад ростера  (7)"))
     local day=panes.day
     local view=day.viewport
@@ -2698,18 +2708,19 @@ local function testGuildHub()
         assert(not visible("Таблиця луту"))
         click("Barrow Deeps")
         finishScroll()
-        assert(visible("2026-12-23") and visible("Таблиця луту") and visible("Босів 4   /   Предметів 8"))
+        assert(visible("23.12.2026") and visible("Таблиця луту") and visible("Босів 4   /   Предметів 8"))
         click("Raid ID #482910")
         local board=H.dialog.content
         assert(board:visible() and board.state.view==sample and board.state.boss==sample.bosses[1])
-        assert(visible("Отримав Persetron Ironward") and not visible("Видати лут"))
+        local function received(name) return "Отримав |r"..H.nick(name) end
+        assert(visible(received("Persetron Ironward")) and not visible("Видати лут"))
         click("   Chillhowl")
         click("Khalith the Dreadspinner")
-        assert(board.state.boss==sample.bosses[2] and visible("Отримав Lyra Dawnwhisper"))
+        assert(board.state.boss==sample.bosses[2] and visible(received("Lyra Dawnwhisper")))
         board.item.scripts.OnClick(board.item)
         assert(board.menu:visible())
         click("#2   ")
-        assert(board.state.drop.id==278659 and visible("Отримав Illuminat Beerserker"))
+        assert(board.state.drop.id==278659 and visible(received("Illuminat Beerserker")))
         board.icons[1].scripts.OnClick(board.icons[1])
         assert(board.state.drop==sample.bosses[2].drops[1])
         click("Учасники рейду")
@@ -2784,11 +2795,11 @@ local function testGuildHub()
     drag(H.handles.split,-16,0)
     assert(H.w==1180 and H.h==580 and H.chatW==236)
     click("›")
-    assert(visible("Січень 2027") and visible("2026-12-24"))
+    assert(visible("Січень 2027") and visible("24.12.2026"))
     for i,b in ipairs(H.body.pool.box) do
         if b:visible() and b.scripts.OnMouseUp then pressCard(H.body,i) break end
     end
-    assert(visible("2027-01-01") and day.limit==0 and not day.thumb:visible())
+    assert(visible("01.01.2027") and day.limit==0 and not day.thumb:visible())
     click("Професії")
     assert(visible("Опитування..."))
     advance(1)
@@ -3093,6 +3104,60 @@ local function testHotkey()
     print("Window shortcut: free default, capture, taken key confirmation, clear and combat OK")
 end
 testHotkey()
+-- Escape hides the stand-in frame; what lies on top of the window goes first.
+local function testEscape()
+    local H=F.hub
+    local win,escape=RaidManagerForeverWindow,RaidManagerForeverEscape
+    local listed={}
+    for _,name in ipairs(UISpecialFrames) do listed[name]=true end
+    assert(listed.RaidManagerForeverEscape and not listed.RaidManagerForeverWindow)
+    if not win:IsShown() then SlashCmdList.RAIDMANAGERFOREVER() end
+    H.go(7)
+    assert(win:IsShown() and escape:IsShown())
+    H.modal(300,200,"Something")
+    escape:Hide()
+    assert(win:IsShown() and escape:IsShown() and not H.overlay.frame:IsShown())
+    click("Noto Sans")
+    assert(visible("Philosopher"))
+    escape:Hide()
+    assert(win:IsShown() and not visible("Philosopher"))
+    -- A dialog closes the open font list too.
+    click("Noto Sans")
+    H.modal(300,200,"Something")
+    assert(not visible("Philosopher"))
+    H.close()
+    escape:Hide()
+    assert(not win:IsShown() and not escape:IsShown())
+    SlashCmdList.RAIDMANAGERFOREVER()
+    assert(win:IsShown() and escape:IsShown())
+    -- Closed by its own button, the window leaves nothing for Escape to take.
+    win:Hide()
+    assert(not escape:IsShown())
+    SlashCmdList.RAIDMANAGERFOREVER()
+    H.go(1)
+    print("Escape: dialog, then menu, then window OK")
+end
+testEscape()
+-- Names take the class colour, and only a cut line shows its whole text.
+local function testNamesAndTips()
+    local H,ui=F.hub,F.ui
+    F.guild.members["Color Probe"]={class="DRUID"}
+    assert(H.classHex("Color Probe")==H.classColors.DRUID and H.classHex("Color Probe","MAGE")==H.classColors.MAGE)
+    assert(H.nick("Nobody Known")==ui.color("Nobody Known",H.white))
+    F.guild.members["Color Probe"]=nil
+    local shown
+    local set=GameTooltip.SetText
+    GameTooltip.SetText=function(_,text) shown=text end
+    local line={GetText=function() return "The whole line" end,IsTruncated=function() return false end}
+    ui.fullTip({},line)
+    assert(not shown)
+    line.IsTruncated=function() return true end
+    ui.fullTip({},line)
+    assert(shown=="The whole line")
+    GameTooltip.SetText=set
+    print("Class colours and tooltips of cut lines OK")
+end
+testNamesAndTips()
 
 -- Head of Onyxia: the faction's head, its quest reward and the pair they form.
 local function testQuestHead()

@@ -1920,7 +1920,7 @@ local function testAlts()
     end
     active=b
     local rows=card("en")
-    assert(#rows==1 and rows[1]=="Alts: "..table.concat({early,first},", "),tostring(rows[1]))
+    assert(#rows==1 and rows[1]=="Alts: "..b.hub.nick(early)..", "..b.hub.nick(first),tostring(rows[1]))
     assert(#card("uk")==1)
     b.language="en"
 

@@ -131,7 +131,7 @@ function L.select(run,b,d)
 end
 local function runTitle(run)
     if not run then return T("No recorded raids") end
-    return date("%d %b %y",run.started).."   "..run.raid.."   "..(run.lockID or (run.simulated and "TEST" or T("pending")))
+    return date("%d.%m.%y",run.started).."   "..run.raid.."   "..(run.lockID or (run.simulated and "TEST" or T("pending")))
 end
 local function dropTitle(d)
     return d and ("#"..d.index.."   "..u.item(d.id)) or T("No drops recorded")
@@ -155,7 +155,7 @@ local function choose(which,x,state)
         end
     elseif which==2 and state.view then
         for _,b in ipairs(state.view.bosses) do
-            entry(date("%d %b  %H:%M",b.at).."    "..b.name.."  ("..#b.drops..")",function()
+            entry(u.stamp(b.at).."    "..b.name.."  ("..#b.drops..")",function()
                 state.select(state.view,b,b.drops[1])
             end)
         end
@@ -165,7 +165,7 @@ local function choose(which,x,state)
             if state==L then
                 status=d.winner and T("Given") or d.started and T("Voting") or L.leader(state.boss) and T("Ready") or ""
             else
-                status=d.winner and color(d.winner,gold) or ""
+                status=d.winner and F.hub.nick(d.winner) or ""
             end
             entry(dropTitle(d).."  "..status,function() state.select(state.view,state.boss,d) end,d.id)
         end
@@ -232,7 +232,8 @@ local function buildTableBody(win,state)
         end)
     end,function(row,r)
         local won=state.drop.winner==r.name
-        row.player:SetText(won and color(r.name,gold) or r.name)
+        row.player:SetText(r.name)
+        u.tint(row.player,F.hub.classHex(r.name,r.class))
         row.class:SetText(color(r.class or "?",muted))
         row.answer:SetText(r.answer and color(r.auto and T("Auto Pass") or T(L.labels[r.answer]),colors[r.answer]) or color(T("Waiting"),muted))
         row.wish:SetText(r.p and "P"..r.p or "-")
@@ -295,9 +296,9 @@ local function paintTable(win,state,live)
     local answers=0
     for _,r in ipairs(rows) do if r.answer then answers=answers+1 end end
     local phase=d and (d.winner and T("Assigned") or not history and d.started and T("Voting") or live and T("Not started") or T("History"))
-    win.status:SetText(d and (phase.."    "..answers.." / "..#rows.." "..T("answered").."     "..date("%d %b  %H:%M",d.at)
-        ..(d.roller and "     "..T("Rolled by").." "..d.roller or "")
-        ..(d.winner and color("      "..T("Received by").." "..d.winner,gold) or "")
+    win.status:SetText(d and (phase.."    "..answers.." / "..#rows.." "..T("answered").."     "..u.stamp(d.at)
+        ..(d.roller and "     "..T("Rolled by").." "..F.hub.nick(d.roller) or "")
+        ..(d.winner and color("      "..T("Received by").." ",gold)..F.hub.nick(d.winner) or "")
         ..(live and not F.preview and F.locked() and "     "..T("Raid chat   /   Confirm with Enter") or "")) or "")
     win.rows:update(rows,win.previous~=d)
     win.previous=d

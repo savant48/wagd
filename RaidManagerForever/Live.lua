@@ -169,7 +169,7 @@ function G.manage(s)
     for _,n in ipairs(sorted(G.members)) do
         local role=G.role(n)
         list:box(0,y,list.w,height)
-        list:label(10,y,300,35,n,H.white,12,true)
+        list:label(10,y,300,35,H.nick(n),H.white,12,true)
         list:label(319,y,140,35,T(role),H.gold)
         if role~="Guild Master" and (G.role(F.name)=="Guild Master" or role~="Officer") then
             for i,r in ipairs({"Raider","Raid Leader","Officer"}) do
@@ -210,7 +210,7 @@ function G.raidLeaders()
         local member=G.members[n]
         local rank=role=="Raider" and member.rankName or T(role)
         list:box(0,y,list.w,30)
-        list:label(8,y,214,30,n,member.online and H.white or H.muted,12,true)
+        list:label(8,y,214,30,H.nick(n),H.white,12,true):SetAlpha(member.online and 1 or .6)
         list:label(228,y,116,30,rank,role=="Raider" and H.muted or H.gold,11)
         if label then list:button(list.w-100,y+2,96,26,T(label),function() set(n,nextRole) end,variant) end
     end
