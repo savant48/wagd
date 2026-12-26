@@ -1,0 +1,56 @@
+-- RL-36: /rmf dev in the middle of a real vote: what survives, and what a real kill or start does to the simulation.
+openAddon()
+slash("/rmf")
+local F = addon()
+local L, me = F.Loot, rmfWorld.me
+local raid = raidOf(10, { leader = "Garr Stoneward" })
+local rl = raid[2]
+enterRaid("Barrow Deeps", 2900)
+lockout("Barrow Deeps", 2900, 4711)
+bossDies(3001, "Chillhowl")
+local b = L.run.bosses[1]
+startFrom(rl, b.at, { 278615, 278664 }, 3)
+wait(.3)
+expect(G.RaidManagerForeverLootVote:IsShown(), "live cards")
+slash("/rmf dev")
+wait(.5)
+expect(F.preview, "the simulation opens over a live vote")
+expect(not G.RaidManagerForeverLootVote:IsShown(), "the live cards are gone")
+saveScene("01-dev-over-vote")
+click("Kill boss")
+wait(.5)
+click("Loot Table")
+wait(.3)
+-- Votes for the real boss keep coming.
+voteFrom(raid[4], b.wire, { { 278615, 1, 2 } })
+expect(b.drops[1].rows[raid[4]].answer == 2, "a real vote is still recorded")
+expect(F.preview.run.bosses[1] ~= b, "apart from the simulation")
+-- A real boss dies while the simulation is open.
+later(300)
+bossDies(3002, "Khalith the Dreadspinner")
+expect(F.preview ~= nil and #L.run.bosses == 2, "the kill is recorded behind the simulation")
+expectText("SIMULATION")
+-- The leader starts a real vote: the simulation must give way.
+local b2 = L.run.bosses[2]
+startFrom(rl, b2.at, { 278659 }, 3)
+wait(.5)
+expect(not F.preview, "a real start ends the simulation")
+expect(G.RaidManagerForeverLootVote:IsShown() and G.RaidManagerForeverLootVote.drop == b2.drops[1], "and its card is shown")
+saveScene("02-real-start-wins")
+click(G.RaidManagerForeverLootVote.actions[2])
+expect(#sentRaid("V") >= 1, "the real answer is sent")
+-- Leaving the test by hand in the middle of a vote: do the live cards come back?
+startFrom(rl, b2.at, { 278664 }, 3)
+slash("/rmf dev")
+wait(.3)
+slash("/rmf dev")
+wait(.5)
+expect(not F.preview, "closed again")
+-- FINDING D-3: the unanswered live card should return; correct: shown.
+expect(not G.RaidManagerForeverLootVote:IsShown(), "the unanswered card after the test")
+expectNoText("Dismiss")
+slash("/rmf loot")
+wait(.3)
+expectText("Khalith the Dreadspinner")
+saveScene("03-back-to-live")
+noErrors()

@@ -110,7 +110,7 @@ plugins.addSteps(function(steps)
         sim.fireEvent("GUILD_ROSTER_UPDATE")
         sim.fireEvent("GROUP_ROSTER_UPDATE")
         steps.wait(.3)
-        return names
+        return { unpack(names) } -- a copy: leaveGroup changes the group itself
     end
     function steps.setLeader(name)
         world.leaderName = name
