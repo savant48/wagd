@@ -169,6 +169,13 @@ local function choose(which,x,state)
             end
             entry(dropTitle(d).."  "..status,function() state.select(state.view,state.boss,d) end,d.id)
         end
+    elseif which==4 and F.guild.lootChoice then
+        for _,id in ipairs(F.guild.lootChoice.list) do
+            local event=F.guild.db.EVENTS[id]
+            if event and not event.deleted then
+                entry(u.stamp(event.startTs).."    "..event.title.."  ("..F.hub.nick(event.owner)..")",function() F.guild.chooseEvent(id) end)
+            end
+        end
     end
     menu:Hide()
     if #entries==0 then return end
@@ -368,6 +375,9 @@ local function build()
     text(win,16,9,225,31,"Raid Loot","GameFontNormalLarge")
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
     win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
+    -- Shown only when two events suit this raid equally.
+    win.event=button(win,480,11,158,28,"Choose event",function() choose(4,480,L) end)
+    u.active(win.event,true)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()
         F.openSettings(true)
@@ -642,6 +652,7 @@ function L.refresh()
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
     win.reply:SetShown(not not L.canAnswer(b,d))
+    win.event:SetShown(not F.preview and F.guild.lootChoice~=nil)
     win.roll:SetShown(not not (leader and d))
     win.give:SetShown(not not (leader and d))
     win.start:SetShown(not not (leader and d))

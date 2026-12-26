@@ -28,7 +28,12 @@ end
 do local w = night()
     local a = S.eventBy(w.l, "A", { invites = raid }) local b = S.eventBy(w.l, "B", { invites = raid })
     go(w) E.boss(w.l, 3001, "Chillhowl", 4711, X)
-    S.check("RS11-4", E.seen(w, a) or E.seen(w, b), "два івенти того самого РЛа одночасно: лут на одному з них")
+    local choice = w.l.F.guild.lootChoice
+    S.check("RS11-4", choice and #choice.list == 2 and not E.seen(w, a) and not E.seen(w, b), "два однаково підхожі івенти: аддон просить вибрати")
+    S.as(w.l, w.l.F.guild.chooseEvent, b) S.tick(30)
+    E.boss(w.l, 3002, "Khalith the Dreadspinner", 4711, Y, { 279496 })
+    local run = E.seen(w, b)
+    S.check("RS11-4a", run and #run.bosses == 2 and not E.seen(w, a) and not w.l.F.guild.lootChoice, "…після вибору цей і наступні боси йдуть туди")
 end
 do local w = night()
     local a = S.eventBy(w.l, "A", { invites = raid }) local b = S.eventBy(w.l, "B", { invites = { L, "Hanna Elsewhere", "Ivan Elsewhere" } })

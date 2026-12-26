@@ -94,6 +94,15 @@ end
 local PAUSE,NIGHT=3600,43200
 -- Starts pressed in combat while chat is shut.
 local waiting={}
+-- The game can name a raid with an article: "The Barrow Deeps".
+function L.raidName(name)
+    if type(name)~="string" then return name end
+    local plain=name:lower():gsub("^the%s+","")
+    for _,raid in ipairs(F.raids) do
+        if raid.name:lower():gsub("^the%s+","")==plain then return raid.name end
+    end
+    return name
+end
 local function closeAll(run)
     for _,b in ipairs(run.bosses) do b.closed=b.closed or now() end
 end
@@ -221,7 +230,7 @@ function L.eventRun(event)
     local function matches(run)
         if not run or not run.lockID or not run.bosses or #run.bosses==0 then return false end
         if event.map and run.map~=event.map or event.difficulty and run.difficulty~=event.difficulty then return false end
-        if not event.map and run.raid~=event.raid then return false end
+        if not event.map and L.raidName(run.raid)~=L.raidName(event.raid) then return false end
         local lock=tostring(run.lockID)
         return lock==id or lock:match("^%d+%-(%d+)$")==id
     end

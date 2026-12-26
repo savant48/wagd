@@ -99,7 +99,11 @@ function G.view()
             s.events[#s.events+1]=e
         end
     end
-    table.sort(s.events,function(a,b) return db.EVENTS[a.id].startTs<db.EVENTS[b.id].startTs end)
+    table.sort(s.events,function(a,b)
+        local x,y=db.EVENTS[a.id].startTs,db.EVENTS[b.id].startTs
+        if x~=y then return x<y end
+        return a.id<b.id
+    end)
     return s
 end
 -- Bosses of the raid this kill list covers. Catalog names count; so does any other
@@ -270,40 +274,78 @@ local function digest(run)
     end
     return table.concat(t,";")
 end
-local function attach(n,run)
-    local event,id
-    local boss=run.bosses[#run.bosses]
-    if not boss then return end
-    -- Half of the raid is on the event's list: this is that raid and not another one.
-    local function ours(key,v)
-        local came,all=0,0
-        for name in pairs(boss.players) do
-            local a=G.db.EVENTS["r:"..key..":"..name]
-            all=all+1
-            if v.invites[name] or a and a.status=="Confirmed" then came=came+1 end
+-- One visit to a raid: a pause this long starts another one under the same Raid ID.
+local OUTING=6*3600
+local function outings(run)
+    local list={}
+    for _,boss in ipairs(run.bosses) do
+        local part=list[#list]
+        if not part or boss.at-part.bosses[#part.bosses].at>=OUTING then
+            part={started=run.started,raid=run.raid,lockID=run.lockID,bosses={}}
+            list[#list+1]=part
         end
-        return came>0 and came*2>=all
+        part.bosses[#part.bosses+1]=boss
     end
-    local own,other,mine={},{},{}
-    for key,v in pairs(G.db.EVENTS) do
-        if v.startTs and v.raid==run.raid and boss.at>=v.startTs-900 and boss.at<=v.endTs+1800 then
-            local roster=G.db.ROSTERS[v.roster]
-            local team=G.eventTeam(v)
-            local same=team and team==G.team(n)
-            if v.owner==n or roster and roster.owner==n then own[#own+1]=key
-            -- Someone else's event: its owner is in the raid, or a leader or an officer
-            -- of the team runs it for them.
-            elseif not G.edit(nil,n) and boss.players[v.owner]
-                or G.edit(nil,n) and team and (same or boss.players[v.owner]) and ours(key,v) then
-                other[#other+1]=key
-                if same then mine[#mine+1]=key end
+    return list
+end
+-- The event this Raid ID already belongs to: the link is made once and time no longer matters.
+local function linked(run)
+    local first,last,found=run.bosses[1].at,run.bosses[#run.bosses].at,nil
+    for _,v in pairs(G.db.EVENTS) do
+        local event=v.run and G.db.EVENTS[v.event]
+        if event and not event.deleted and v.run.lockID==run.lockID and F.Loot.raidName(v.run.raid)==run.raid then
+            for _,b in ipairs(v.run.bosses) do
+                if b.at>first-OUTING and b.at<last+OUTING then
+                    if not found or v.ts>G.db.EVENTS["l:"..found].ts then found=v.event end
+                    break
+                end
             end
         end
     end
-    local found=#own>0 and own or #mine>0 and mine or other
-    if #found~=1 then return end
-    id=found[1]
-    event=G.db.EVENTS[id]
+    return found
+end
+-- Events the raid can belong to, only the best ones: the leader's own, then the
+-- leader's team, then the one with more of these people on its list.
+local function candidates(n,run)
+    local boss=run.bosses[1]
+    local best,list=0,{}
+    for key,v in pairs(G.db.EVENTS) do
+        local taken=G.db.EVENTS["l:"..key]
+        if v.startTs and not v.deleted and F.Loot.raidName(v.raid)==run.raid
+            and boss.at>=v.startTs-1800 and boss.at<=v.endTs+5400
+            and not (taken and taken.run and taken.run.lockID~=run.lockID) then
+            local roster=G.db.ROSTERS[v.roster]
+            local team=G.eventTeam(v)
+            local own=v.owner==n or roster and roster.owner==n
+            local same=team and team==G.team(n)
+            local came,all=0,0
+            for name in pairs(boss.players) do
+                local a=G.db.EVENTS["r:"..key..":"..name]
+                all=all+1
+                if v.invites[name] or a and a.status=="Confirmed" then came=came+1 end
+            end
+            local ours=came>0 and came*2>=all
+            if own or ours and (not team or same or boss.players[v.owner]) then
+                local score=(own and 2000 or 0)+(same and 1000 or 0)+came
+                if score>best then best,list=score,{} end
+                if score==best then list[#list+1]=key end
+            end
+        end
+    end
+    table.sort(list)
+    return list
+end
+-- A pickup raid of a stranger is not the guild's: at least half of it must be.
+local function guildRaid(run)
+    local here,all=0,0
+    for name in pairs(run.bosses[#run.bosses].players) do
+        all=all+1
+        if G.members[name] then here=here+1 end
+    end
+    return here*2>=all
+end
+local function write(id,n,run)
+    local event=G.db.EVENTS[id]
     local old=G.db.EVENTS["l:"..id]
     if old and old.run.lockID~=run.lockID then return end
     -- An officer can take over midway through a lockout with a shorter local log.
@@ -324,6 +366,39 @@ local function attach(n,run)
     if saved then G.keepProgress(event.roster) end
     return saved
 end
+-- n: who led the raid. Returns the record of the latest visit, if there is an event for it.
+local function attach(n,run)
+    local saved
+    if #run.bosses==0 then return end
+    run.raid=F.Loot.raidName(run.raid)
+    if not G.members[n] and not guildRaid(run) then return end
+    for _,part in ipairs(outings(run)) do
+        saved=nil
+        local id=linked(part)
+        if not id then
+            local list=candidates(n,part)
+            if #list==1 then id=list[1]
+            elseif #list>1 then
+                local known=G.lootChoice and G.lootChoice.run.lockID==part.lockID
+                G.lootChoice={n=n,run=part,list=list}
+                if not known then F.say("Two events fit this raid. Choose one in Raid Loot.") end
+            end
+        end
+        if id then
+            if G.lootChoice and G.lootChoice.run.lockID==part.lockID then G.lootChoice=nil end
+            saved=write(id,n,part)
+        end
+    end
+    return saved
+end
+function G.chooseEvent(id)
+    local choice=G.lootChoice
+    if not choice then return end
+    G.lootChoice=nil
+    local event=G.db.EVENTS[id]
+    if event and not event.deleted then write(id,choice.n,choice.run) end
+    F.refresh()
+end
 function G.delegate(n,run)
     local unit=F.roster[n] and F.roster[n].unit
     if not unit or not UnitIsGroupLeader(unit) or G.edit(nil,n) then return end
@@ -336,7 +411,7 @@ function G.delegate(n,run)
                 if rank==1 then return attach(n,run) end
                 local db=G.db
                 local snapshot=G.copy(run)
-                C_Timer.After(2.5*(rank-1),function()
+                C_Timer.After(60*(rank-1),function()
                     local leader=F.roster[n] and F.roster[n].unit
                     if G.active() and G.db==db and leader and UnitIsGroupLeader(leader) and G.edit() then
                         attach(n,snapshot)
@@ -347,10 +422,15 @@ function G.delegate(n,run)
         end
     end
 end
+local function raidLeader()
+    for name,m in pairs(F.roster) do if m.unit and UnitIsGroupLeader(m.unit) then return name end end
+end
 -- The leader's client puts a boss on record from its kill on, and again with every item given.
+-- Raid leaders and officers in the raid keep the same log: the leader may have no addon.
 function G.finish(b,run)
     run=run or F.Loot.run
-    if not b or not run or not G.active() or not G.key or not F.raiding() or not UnitIsGroupLeader("player") then return end
+    if not b or not run or not G.active() or not G.key or not F.raiding() then return end
+    if not UnitIsGroupLeader("player") and not G.edit() then return end
     b.distributed,b.guildKey=true,G.key
     G.recordRun(run)
 end
@@ -377,17 +457,33 @@ function G.recordRun(run)
     run.awaitingID=nil
     local out=logOf(run)
     if #out.bosses==0 then run.unsent=nil return end
-    if G.edit() then
-        run.unsent=nil
-        return attach(F.name,out)
+    local leading=UnitIsGroupLeader("player") or not F.raiding()
+    if leading and G.edit() then
+        local saved=attach(F.name,out)
+        run.unsent=not saved or nil
+        if saved then return saved end
     end
-    -- Without rights the log goes to an officer in the raid, once for several items in a row.
     if waiting[run] then return end
     waiting[run]=true
-    C_Timer.After(SEND,function()
+    -- Without rights the log goes to an officer in the raid, once for several items in a row.
+    -- Without the leader's log the first officer writes, the next ones only what is missing.
+    local delay=SEND
+    if G.edit() then
+        delay=45
+        for _,name in ipairs(sorted(F.roster)) do
+            if name==F.name then break end
+            local unit=F.roster[name].unit
+            if unit and UnitIsConnected(unit) and G.usesAddon(name) and G.edit(nil,name) then delay=delay+60 end
+        end
+    end
+    C_Timer.After(delay,function()
         waiting[run]=nil
         if not G.key or F.preview or not run.unsent then return end
-        run.unsent=nil
-        G.forward(logOf(run))
+        if not G.edit() then
+            run.unsent=nil
+            if UnitIsGroupLeader("player") then G.forward(logOf(run)) end
+        elseif attach(raidLeader() or F.name,logOf(run)) then run.unsent=nil
+        -- No event yet: it may be created during the raid.
+        elseif F.Loot.run==run then G.recordRun(run) end
     end)
 end
