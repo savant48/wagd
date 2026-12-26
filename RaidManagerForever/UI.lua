@@ -1320,7 +1320,7 @@ local function buildLoot(page)
             render()
             return
         end
-        if UnitIsGroupLeader("player") then F.queueInspect() else F.say("Only the group leader can refresh nearby gear.") end
+        if F.Loot.canConfigure() then F.queueInspect() else F.say("Only the group leader can refresh nearby gear.") end
     end)
     local menu = list(page,0,54,292,434,11,function(row,w,h)
         row.pic = pin(place(row:CreateTexture(nil,"ARTWORK"),4,3,29,29))
@@ -1786,7 +1786,8 @@ local function build(pause)
         -- OnHide also fires when the whole interface is hidden.
         if backToLoot and not win:IsShown() then
             backToLoot=nil
-            F.Loot.open()
+            -- Escape hides every open window in one pass: the table comes back after it.
+            C_Timer.After(0,function() if not win:IsShown() then F.Loot.open() end end)
         end
     end)
 end

@@ -1,0 +1,28 @@
+-- RL-19: the lead is passed away and back in the middle of a vote.
+openAddon()
+slash("/rmf")
+local F, W = addon(), rmfWorld
+local L, me = F.Loot, W.me
+local raid = raidOf(10, { master = me })
+enterRaid("Barrow Deeps", 2900)
+lockout("Barrow Deeps", 2900, 4711)
+bossDies(3001, "Chillhowl")
+openLoot({ 278913, 278933 })
+click("Loot Table") wait(.3)
+click("Start item") wait(.5)
+local b = L.run.bosses[1]
+W.master = raid[2] setLeader(raid[2])
+expect(not L.leader(b), "no longer the leader") expectNoText("Give Loot")
+saveScene("01-lead-lost")
+voteFrom(raid[3], b.wire, { { 278913, 1, 2 } }) wait(.2)
+expect(b.drops[1].rows[raid[3]].answer == 2, "votes still arrive")
+startFrom(raid[2], b.wire, { 278933 }) wait(.5)
+print("the new leader starts the second item: started", b.drops[2].started, "drops", #b.drops)
+startFrom(raid[4], b.wire, { 279493 }) wait(.3)
+expect(#b.drops == 2, "a start from someone who is not the leader is ignored")
+W.master = me setLeader(me)
+expect(L.leader(b), "the leader again") click(raid[3]) wait(.2)
+saveScene("02-lead-back")
+receivesLoot(raid[3], 278913, 1) receivesLoot(raid[3], 278933, 2) wait(.5)
+print("winners", b.drops[1].winner, b.drops[2].winner)
+noErrors()

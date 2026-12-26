@@ -335,7 +335,7 @@ do
         active=lead
         lead.guild.recordRun({lockID="0-7",started=now,raid="Onyxia's Lair",bosses={{name="Onyxia",players=players,
             at=now,distributed=true,guildKey=lead.guild.key,drops={}}}})
-        tick(3)
+        tick(23)
         return gm.guild.db.EVENTS["l:"..ev]
     end
     assert(not run({[LEAD]="MAGE",["Some Stranger"]="MAGE",[EXP]="MAGE"}),"another raid of the same evening")

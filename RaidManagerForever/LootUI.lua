@@ -169,6 +169,13 @@ local function choose(which,x,state)
             end
             entry(dropTitle(d).."  "..status,function() state.select(state.view,state.boss,d) end,d.id)
         end
+    elseif which==4 and F.guild.lootChoice then
+        for _,id in ipairs(F.guild.lootChoice.list) do
+            local event=F.guild.db.EVENTS[id]
+            if event and not event.deleted then
+                entry(u.stamp(event.startTs).."    "..event.title.."  ("..F.hub.nick(event.owner)..")",function() F.guild.chooseEvent(id) end)
+            end
+        end
     end
     menu:Hide()
     if #entries==0 then return end
@@ -226,16 +233,19 @@ local function buildTableBody(win,state)
         row.letter=noteButton(row,755,1)
         row.roll=text(row,840,0,77,h)
         row:SetScript("OnClick",function(self)
+            if state.pick then return state.pick(self.entry.name) end
             if state~=L or not L.leader(L.boss) or L.drop.winner then return end
             selected,confirm=self.entry.name,nil
             L.refresh()
         end)
     end,function(row,r)
         local won=state.drop.winner==r.name
-        row.player:SetText(r.name)
-        u.tint(row.player,F.hub.classHex(r.name,r.class))
+        local member=state==L and not F.preview and L.live(state.boss) and F.roster[r.name]
+        local away=member and member.unit and not UnitIsConnected(member.unit)
+        row.player:SetText(away and r.name.."   "..T("Offline") or r.name)
+        u.tint(row.player,away and "687792" or F.hub.classHex(r.name,r.class))
         row.class:SetText(color(r.class or "?",muted))
-        row.answer:SetText(r.answer and color(r.auto and T("Auto Pass") or T(L.labels[r.answer]),colors[r.answer]) or color(T("Waiting"),muted))
+        row.answer:SetText(r.answer and color(r.auto and T("Auto Pass") or T(L.labels[r.answer]),colors[r.answer]) or color(state.drop.started and T("Waiting") or "-",muted))
         row.wish:SetText(r.p and "P"..r.p or "-")
         row.letter:update(r.name,r.note)
         for i,v in ipairs(row.gear) do
@@ -256,8 +266,8 @@ local function buildTableBody(win,state)
             row.reward.wishes=u.pairList(head,reward)
         end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
-        row:EnableMouse(not not (state==L and L.leader(L.boss) and not L.drop.winner))
-        u.active(row,(state==L and selected==r.name) or won)
+        row:EnableMouse(not not (state.pick or state==L and L.leader(L.boss) and not L.drop.winner))
+        u.active(row,(state==L and selected or state.selected)==r.name or won)
     end)
     win.empty=text(win,32,218,904,60,"","GameFontHighlight","CENTER")
 end
@@ -284,6 +294,18 @@ local function buildMenu(win)
     win.menu=menu
     return menu
 end
+-- How the item got to its owner, when it was not straight from the boss.
+local function origin(d)
+    for i=#(d.log or {}),1,-1 do
+        local v=d.log[i]
+        if v.winner then
+            if v.winner~=d.winner then return "" end
+            if v.by then return color("  ("..T("changed by").." "..v.by..", "..u.stamp(v.at)..")",muted) end
+            return v.from and color("  ("..T("traded by").." "..v.from..")",muted) or ""
+        end
+    end
+    return ""
+end
 local function paintTable(win,state,live)
     local b,d=state.boss,state.drop
     local history=state~=L
@@ -293,16 +315,26 @@ local function paintTable(win,state,live)
     win.item.id=d and d.id
     u.setIcon(win.dropIcon,win.item.id)
     local rows=d and d.rows and L.rows(d) or {}
+    if state.pick and d then
+        -- Everybody who was there can turn out to be the recipient.
+        local names={}
+        for name in pairs(b.players or {}) do if not d.rows[name] then names[#names+1]=name end end
+        table.sort(names)
+        for _,name in ipairs(names) do
+            local class=b.players[name]
+            rows[#rows+1]={name=name,class=type(class)=="string" and class or nil}
+        end
+    end
     local answers=0
     for _,r in ipairs(rows) do if r.answer then answers=answers+1 end end
     local phase=d and (d.winner and T("Assigned") or not history and d.started and T("Voting") or live and T("Not started") or T("History"))
     win.status:SetText(d and (phase.."    "..answers.." / "..#rows.." "..T("answered").."     "..u.stamp(d.at)
         ..(d.roller and "     "..T("Rolled by").." "..F.hub.nick(d.roller) or "")
-        ..(d.winner and color("      "..T("Received by").." ",gold)..F.hub.nick(d.winner) or "")
+        ..(d.winner and color("      "..T("Received by").." ",gold)..F.hub.nick(d.winner)..origin(d) or "")
         ..(live and not F.preview and F.locked() and "     "..T("Raid chat   /   Confirm with Enter") or "")) or "")
     win.rows:update(rows,win.previous~=d)
     win.previous=d
-    win.empty:SetText(#rows>0 and "" or history and T(d and "No player responses recorded" or "No drops recorded") or (b and T("No drops yet. Open the boss loot.") or
+    win.empty:SetText(#rows>0 and "" or history and T(d and "No player responses recorded" or "No drops recorded") or (b and T(live and not L.masterLoot() and "Not Master Loot: only received items are recorded." or "No drops yet. Open the boss loot.") or
         (F.preview and T("Select drops and click Kill boss.")
             or T(F.hasDevModule() and "No kills recorded yet. Use /rmf dev to simulate a boss." or "No kills recorded yet."))))
 end
@@ -320,9 +352,13 @@ local function paintEvent()
             u.active(icon,d==state.drop)
         end
     end
+    local name,d=state.selected,state.drop
+    archive.change:SetShown(state.pick~=nil and d~=nil)
+    archive.change.label:SetText(name and T(state.sure and "Confirm: %s" or "New recipient: %s"):format(name) or T("Select the new recipient"))
+    enable(archive.change,name~=nil and d and d.winner~=name)
 end
-function L.openEvent(run,attendance)
-    local dialog=F.hub.modal(tableW,tableH,T("Raid Loot").."    •    "..T("History   /   Read only"))
+function L.openEvent(run,attendance,event)
+    local dialog=F.hub.modal(tableW,tableH,T("Raid Loot").."    •    "..T(event and not F.preview and F.guild.active() and F.guild.edit() and "History" or "History   /   Read only"))
     if not archive then
         archive=u.panel(dialog.frame,0,0,tableW,tableH)
         archive.state={panel=archive}
@@ -338,19 +374,40 @@ function L.openEvent(run,attendance)
         end
         function archive.state.select(view,b,d)
             local state=archive.state
+            if d~=state.drop then state.selected,state.sure=nil,nil end
             state.view,state.boss,state.drop=view,b,d
             archive.menu:Hide()
             paintEvent()
         end
+        archive.change=button(archive,tableW-275,557,259,32,"",function()
+            local state=archive.state
+            if not state.sure then state.sure=true return paintEvent() end
+            local saved=F.guild.correctLoot(state.event,state.boss,state.drop,state.selected)
+            state.selected,state.sure=nil,nil
+            for _,b in ipairs(saved and saved.bosses or {}) do
+                if b.at==state.boss.at and b.name==state.boss.name then
+                    return state.select(saved,b,b.drops[state.drop.index])
+                end
+            end
+            paintEvent()
+        end)
         archive:SetScript("OnHide",function()
             archive.menu:Hide()
             GameTooltip:Hide()
         end)
     end
+    local state=archive.state
+    state.event,state.selected,state.sure,state.pick=event,nil,nil,nil
+    if event and not F.preview and F.guild.active() and F.guild.edit() then
+        state.pick=function(name)
+            state.selected,state.sure=name~=state.selected and name or nil,nil
+            paintEvent()
+        end
+    end
     dialog.content=archive
     archive:Show()
     if attendance then dialog:button(tableW-215,9,160,28,T("Attendance"),attendance,"soft") end
-    dialog:label(tableW-275,552,257,38,T("Hover equipped items for details."),muted,11,false,"RIGHT")
+    if not state.pick then dialog:label(tableW-275,552,257,38,T("Hover equipped items for details."),muted,11,false,"RIGHT") end
     local first=run.bosses[1]
     for _,b in ipairs(run.bosses) do
         if #b.drops>0 then first=b break end
@@ -367,10 +424,10 @@ local function build()
     win.close.label:SetSize(24,28)
     text(win,16,9,225,31,"Raid Loot","GameFontNormalLarge")
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
-    win.finish=button(win,457,11,181,28,"Finish Distribution",function()
-        if L.boss then F.guild.finish(L.boss,true) F.refresh() end
-    end)
     win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
+    -- Shown only when two events suit this raid equally.
+    win.event=button(win,480,11,158,28,"Choose event",function() choose(4,480,L) end)
+    u.active(win.event,true)
     button(win,784,11,128,28,"Settings",function()
         menu:Hide()
         F.openSettings(true)
@@ -553,8 +610,28 @@ function L.offer(b)
     end
     L.refresh()
 end
+-- Cards never cover a fight: until it ends there is only the icon by the minimap.
+local held={}
+function L.showHeld()
+    local list=held
+    held={}
+    for _,v in ipairs(list) do L.present(v.boss,v.drops) end
+end
 function L.present(b,fresh)
     if not L.live(b) then return end
+    if not F.preview and InCombatLockdown() then
+        local open={}
+        for _,d in ipairs(fresh) do if L.canAnswer(b,d) then open[#open+1]=d end end
+        if #open>0 then
+            local entry
+            for _,v in ipairs(held) do if v.boss==b then entry=v end end
+            if not entry then entry={boss=b,drops={}} held[#held+1]=entry end
+            for _,d in ipairs(open) do entry.drops[#entry.drops+1]=d end
+            announce(b,entry.drops)
+        end
+        L.refresh()
+        return
+    end
     if ballot~=b then L.closeVote() ballot=b end
     local eligible=false
     for _,d in ipairs(fresh) do
@@ -569,6 +646,19 @@ function L.present(b,fresh)
         showSync()
     end
     L.refresh()
+end
+
+-- After /reload or a way back into the raid: the cards still without an answer.
+function L.resume()
+    local bosses=L.run and L.run.bosses or {}
+    for i=#bosses,1,-1 do
+        local b,open=bosses[i],{}
+        for _,d in ipairs(b.drops) do
+            local r=d.rows[F.name]
+            if r and not r.answer and L.canAnswer(b,d) then open[#open+1]=d end
+        end
+        if #open>0 then return L.present(b,open) end
+    end
 end
 
 function L.prompt(b,d)
@@ -611,8 +701,8 @@ function L.refresh()
     if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
-    win.finish:SetShown(not not (leader and F.guild.active() and F.guild.key and not b.distributed))
     win.reply:SetShown(not not L.canAnswer(b,d))
+    win.event:SetShown(not F.preview and F.guild.lootChoice~=nil)
     win.roll:SetShown(not not (leader and d))
     win.give:SetShown(not not (leader and d))
     win.start:SetShown(not not (leader and d))

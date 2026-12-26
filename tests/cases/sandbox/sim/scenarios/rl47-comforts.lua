@@ -1,0 +1,27 @@
+-- RL-47: offline players, the next item after an award, Escape from the loot settings.
+openAddon()
+slash("/rmf")
+local F, W = addon(), rmfWorld
+local L, me = F.Loot, W.me
+local raid = raidOf(10, { master = me })
+enterRaid("The Barrow Deeps", 3052)
+lockout("The Barrow Deeps", 3052, 4711)
+bossDies(3491, "Chillhowl")
+openLoot({ 279493, 278555, 278666 })
+click("Loot Table") wait(.3)
+W.offline = { [raid[3]] = true } fire("GROUP_ROSTER_UPDATE") L.refresh() wait(.5)
+expectText("Offline")
+saveScene("01-offline")
+local b = L.run.bosses[1]
+receivesLoot(raid[2], 279493, 1) wait(.3)
+expect(L.drop == b.drops[2], "after an award the table shows the next item")
+L.select(L.run, b, b.drops[3]) receivesLoot(raid[2], 278666, 3) wait(.3)
+expect(L.drop == b.drops[2], "and wraps to the one that is left")
+receivesLoot(raid[4], 278555, 2) wait(.3)
+expect(L.drop == b.drops[2], "nothing left: it stays")
+click(G.RaidManagerForeverLootWindow and "Settings") wait(.5)
+expect(F.mainVisible() and not L.visible(), "settings from the table")
+key("ESCAPE") wait(.5)
+expect(L.visible() and not F.mainVisible(), "Escape goes back to the loot table")
+saveScene("02-back")
+noErrors()

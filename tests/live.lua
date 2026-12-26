@@ -117,19 +117,27 @@ g.rsvp({id=e},"Confirmed")
 tick(2)
 assert(h.db.EVENTS["r:"..e..":"..a.name].status=="Confirmed")
 h.recordRun({lockID="0-123",started=start,raid="Barrow Deeps",bosses={{name="Boss",players={[b.name]="MAGE"},at=start,distributed=true,guildKey=h.key,drops={}}}})
-tick(1)
+tick(22)
 assert(g.view().events[1].lockID=="0-123")
 local boss={name="Boss Two",players={[b.name]="MAGE"},at=start+15,drops={{id=279493,rows={},at=start+15}}}
 b.Loot.run={lockID="0-123",started=start,raid="Barrow Deeps",bosses={boss}}
-h.finish(boss,false)
-assert(not boss.distributed)
-h.finish(boss,true)
-tick(1)
-assert(boss.closed and g.view().events[1].loot.bosses[2].drops[1].id==279493)
+h.finish(boss)
+tick(22)
+assert(not boss.closed and g.view().events[1].loot.bosses[2].drops[1].id==279493,"a boss with an item left is on the event and stays open")
+-- Several items in a row leave as one record.
+do
+    local before=#sent
+    boss.drops[1].winner,boss.drops[1].awarded=b.name,start+20
+    h.finish(boss) h.finish(boss)
+    tick(10)
+    assert(#sent==before,"the log waits for the next item")
+    tick(12)
+    assert(g.view().events[1].loot.bosses[2].drops[1].winner==b.name)
+end
 local final={name="Boss Three",players={[b.name]="MAGE"},at=start+30,drops={{id=279493,rows={},at=start+30,winner=b.name}}}
 table.insert(b.Loot.run.bosses,final)
-h.finish(final,false)
-tick(2)
+h.finish(final)
+tick(22)
 assert(g.view().events[1].loot.bosses[3].drops[1].winner==b.name)
 
 -- The note travels with the profile and shows as plain one-line text.
@@ -150,9 +158,9 @@ assert(not g.db.ROSTERS[id].progress,"loot without a real encounter is not a kil
 for i,title in ipairs({"Chillhowl","Khalith the Dreadspinner"}) do
     local kill={name=title,players={[b.name]="MAGE"},at=start+30+i,drops={}}
     table.insert(b.Loot.run.bosses,kill)
-    h.finish(kill,true)
+    h.finish(kill)
 end
-tick(6)
+tick(25)
 assert(g.db.ROSTERS[id].progress["Barrow Deeps"]==2 and h.db.ROSTERS[id].progress["Barrow Deeps"]==2)
 assert(g.view().groups[1].progress["Barrow Deeps"]==2)
 do

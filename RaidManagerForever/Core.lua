@@ -474,44 +474,87 @@ function F.candidates(id, all, state)
     return rows
 end
 
-function F.recordLoot(state,name,id)
-    if not F.readable(name) or not F.readable(id) or not name or not id then return end
-    if state==F then F.Loot.received(name,id) end
-    if not F.index[id] and not tierByID[id] and not F.questReward[id] then return end
+-- The class set slot a token stands for.
+local function tierSlot(state,name,id)
     local class = F.tierClasses[(state.roster[name] or state.db[name] or {}).class]
     local info = class and class.lookup[id]
-    if info and (state ~= F or name ~= F.name) then
+    return info and (state ~= F or name ~= F.name) and info.slot
+end
+local function noteLoot(state,name,id)
+    if not F.index[id] and not tierByID[id] and not F.questReward[id] then return end
+    local slot = tierSlot(state,name,id)
+    if slot then
         state.tierLoot[name] = state.tierLoot[name] or {}
-        state.tierLoot[name][info.slot] = id
+        state.tierLoot[name][slot] = id
     end
     state.acquired[name] = state.acquired[name] or {}
     state.acquired[name][id] = GetServerTime()
+end
+function F.recordLoot(state,name,id,link,source)
+    if not F.readable(name) or not F.readable(id) or not name or not id then return end
+    if state==F then F.Loot.received(name,id,link,source) end
+    noteLoot(state,name,id)
+    F.refresh()
+end
+-- An item traded after the boss.
+function F.moveLoot(from,to,id)
+    if from and F.acquired[from] then F.acquired[from][id] = nil end
+    local slot = from and tierSlot(F,from,id)
+    if slot and F.tierLoot[from] and F.tierLoot[from][slot]==id then F.tierLoot[from][slot] = nil end
+    noteLoot(F,to,id)
     F.refresh()
 end
 
+-- Only the client's own "receives loot" lines count: choices, passes, rolls and items
+-- handed over by trade or a quest name the item too.
+local lootLines
+local function lootLine(format,own)
+    if type(format)~="string" then return end
+    local order,n = {},0
+    local pattern = format:gsub("([%^%$%(%)%.%[%]%*%+%-%?])","%%%1")
+    pattern = pattern:gsub("%%(%d?)%%?%$?([sd])",function(index,kind)
+        n = n+1
+        order[n] = tonumber(index) or n
+        return kind=="d" and "(%d+)" or "(.-)"
+    end)
+    lootLines[#lootLines+1] = {pattern="^"..pattern.."$",order=order,own=own}
+end
 local function lootChat(msg, sender)
     if not F.readable(msg) or not F.readable(sender) then return end
-    local id = tonumber(msg:match("item:(%d+)"))
-    if not id then return end
-    local name = msg:match("|Hplayer:([^:|]+)")
-    if not name and sender and sender ~= "" then name = sender end
-    if not name then
-        for player in pairs(F.roster) do
-            if msg:find(player, 1, true) then name = player break end
+    if not lootLines then
+        lootLines = {}
+        -- With a count first: the shorter line would take "x2" for the link's end.
+        for _,key in ipairs({"LOOT_ITEM_SELF_MULTIPLE","LOOT_ITEM_SELF","LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE","LOOT_ITEM_BONUS_ROLL_SELF"}) do
+            lootLine(_G[key],true)
+        end
+        for _,key in ipairs({"LOOT_ITEM_MULTIPLE","LOOT_ITEM_WHILE_PLAYER_INELIGIBLE","LOOT_ITEM","LOOT_ITEM_BONUS_ROLL_MULTIPLE","LOOT_ITEM_BONUS_ROLL"}) do
+            lootLine(_G[key],false)
         end
     end
-    if not name and LOOT_ITEM_SELF then
-        local prefix = LOOT_ITEM_SELF:match("^([^%%]+)")
-        if prefix and msg:sub(1,#prefix) == prefix then name = F.name end
+    for _,line in ipairs(lootLines) do
+        local found = {msg:match(line.pattern)}
+        if found[1] then
+            local part = {}
+            for i,index in ipairs(line.order) do part[index] = found[i] end
+            local link = part[line.own and 1 or 2]
+            local id = tonumber(link:match("item:(%d+)"))
+            if not id then return end
+            local name = F.name
+            if not line.own then
+                name = F.guild.name(part[1]:match("|Hplayer:([^:|]+)") or part[1])
+                -- A line can carry the first name only; its sender is the whole one.
+                if not F.roster[name] and sender and sender~="" then name = F.guild.name(sender) end
+            end
+            return F.recordLoot(F,name,id,link,"chat")
+        end
     end
-    F.recordLoot(F,F.guild.name(name),id)
 end
 
 -- Inspections are session-only. Never advance another player's sync clock.
 local queue, pending, lastInspect = {}, nil, 0
 function F.queueInspect()
     queue = {}
-    if F.preview or not UnitIsGroupLeader("player") then return end
+    if F.preview or not F.Loot.canConfigure() then return end
     for name, member in pairs(F.roster) do
         if name ~= F.name then queue[#queue+1] = member.unit end
     end
@@ -527,7 +570,7 @@ end
 
 local function inspectTick()
     if not pending and #queue == 0 then return end
-    if F.preview or not (F.lootVisible() or F.Loot.inspectActive()) or not UnitIsGroupLeader("player") then
+    if F.preview or not (F.lootVisible() or F.Loot.inspectActive()) or not F.Loot.canConfigure() then
         queue, pending = {}, nil
         return
     end
@@ -704,7 +747,7 @@ function events.PLAYER_REGEN_ENABLED() equipmentChanged() F.scanTier() F.applyHo
 function events.UPDATE_BINDINGS() F.applyHotkey() end
 events.BAG_UPDATE_DELAYED = F.scanTier
 function events.CHAT_MSG_ADDON(...) F.receive(...) end
-function events.ENCOUNTER_LOOT_RECEIVED(_, id, _, _, name) F.recordLoot(F,F.guild.name(name),id) end
+function events.ENCOUNTER_LOOT_RECEIVED(_, id, link, _, name) F.recordLoot(F,F.guild.name(name),id,link,"event") end
 events.CHAT_MSG_LOOT = lootChat
 events.INSPECT_READY = inspectReady
 local frame = CreateFrame("Frame")

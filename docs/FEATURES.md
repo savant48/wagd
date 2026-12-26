@@ -137,6 +137,12 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Історія події | `L.openEvent`, `buildTableBody`, `paintTable`, `paintEvent` | `L.eventRun` звіряє рейд і КД. Вибір боса та дропа у вікні календаря зберігається окремо від `L.view` |
 | Loot Table, Dismiss, розкладка | `L.offer`, `offerTable`, `arrange`, `L.showSurface` | Спочатку лише РЛ отримує запрошення. Dismiss закриває його. `L.open` створює таблицю на вимогу, `L.inspectActive` підтримує огляд у фоні. Вікна луту стоять по центру екрана й зсуваються вправо лише тоді, коли інакше накрили б панель Developer |
 | Вікна предметів, My answer, іконка Drop | `win.dropIcon`, `showCard`, `paintCard`, `L.prompt` | `L.canAnswer`, `L.vote`, `L.unusable`. Для Auto Pass вікно не створюється |
+| Choose event (шапка Raid Loot, лише коли рейду однаково підходять кілька івентів) | `choose(4)` → `G.chooseEvent` | [LootUI.lua](../RaidManagerForever/LootUI.lua), [Live.lua](../RaidManagerForever/Live.lua) |
+| Виправити отримувача: рядок гравця в історії луту івенту → New recipient → Confirm (РЛ, офіцери, ГМ) | `L.openEvent` → `G.correctLoot` | [LootUI.lua](../RaidManagerForever/LootUI.lua), [Live.lua](../RaidManagerForever/Live.lua) |
+| Accepted but did not come (віконце після рейду), Did not come (картка календаря) | `G.absent.check`, `G.absent.show`, `G.absent.mark` | [Absent.lua](../RaidManagerForever/Absent.lua) |
+| Attendance: «1 / 2» і перелік босів у підказці | `participants` | [Guild.lua](../RaidManagerForever/Guild.lua) |
+| Після видачі таблиця переходить до наступної нерозданої речі; офлайн-гравці сірі | `L.next`, `buildTableBody` | [Loot.lua](../RaidManagerForever/Loot.lua), [LootUI.lua](../RaidManagerForever/LootUI.lua) |
+| Auto-created, Confirm loot record (картка календаря) | `eventCard` → `G.confirmLoot`; `G.settleRaids` → `createAuto`, `offer` | [Live.lua](../RaidManagerForever/Live.lua), [Guild.lua](../RaidManagerForever/Guild.lua) |
 | Response buttons у Settings, `/rmf lootsettings`, Settings у вікні Raid Loot | `H.builders[7]` → `F.openSettings`; команда — `H.lootSettings` (прокручує до секції або пояснює в чаті) | Секцію бачить лише РЛ (`L.canConfigure`): `L.toggleResponse`, `L.enabled` задають кнопки для наступних голосувань. Вікна луту масштабуються за `uiScale` і зменшуються, якщо не вміщаються (`arrange`). Якщо Settings відкрито з вікна луту, закриття головного вікна повертає таблицю |
 | Кнопка нотатки (значок повідомлення), поле нотатки, NOTE і підказка | `noteButton`, `showEditor`, `card.edit`, `row.letter` | `L.cleanNote`, `L.vote`, `record`, `votePackets`, `L.answerBatch`, `L.receive`. Нотатка належить рядку конкретної копії дропа |
 | Roll, Give Loot, Confirm give | `win.roll`, `win.give`, `win.rows` | `L.live`, `L.leader`, `L.roll`, `L.candidate`, `L.give`, `L.received` |
@@ -163,8 +169,10 @@ My Character → Export Wish List відкриває CSV поточного пе
 | `NEW_RECIPE_LEARNED`, `LEARNED_SPELL_IN_SKILL_LINE` | `Collection.lua` → `learned` | Вивчений рецепт потрапляє в кеш і опубліковану професію без відкриття вікна ([деталі](DATA-AND-SYNC.md#рецепти-автододавання-та-відправка)) |
 | `GUILDBANKFRAME_OPENED`, `GUILDBANKBAGSLOTS_CHANGED`, `GUILDBANKFRAME_CLOSED` | `Collection.lua` → `begin`, `capture`, `finish` | Доступність вкладки, збереження відкритих вкладок і золота |
 | `BOSS_KILL`, успішний `ENCOUNTER_END` | `L.events` → `kill` → `newBoss` | Повторні події одного вбивства зливаються. `UPDATE_INSTANCE_INFO` оновлює ID КД |
-| `LOOT_OPENED`, `START_LOOT_ROLL` | `opened` або `startRoll` → `collect` → `L.offer` | Локальний збір для РЛ. Інші клієнти отримують лише оголошені копії через пакет P. `LOOT_SLOT_CLEARED` і `LOOT_CLOSED` скидають зв’язки зі слотами |
+| `PLAYER_REGEN_ENABLED`, `ADDON_RESTRICTION_STATE_CHANGED` | [Loot.lua](../RaidManagerForever/Loot.lua) → `L.afterCombat` → `L.showHeld`, `L.start` | Бос мертвий, але бій триває: картки й Start під закритим чатом чекають кінця бою |
+| `LOOT_OPENED` | `opened` → `collect` → `L.offer` | Локальний збір для того, хто роздає (`L.distributes`), лише за Master Loot. Інші клієнти отримують лише оголошені копії через пакет P. `LOOT_SLOT_CLEARED` і `LOOT_CLOSED` скидають зв’язки зі слотами |
 | `CHAT_MSG_LOOT`, `ENCOUNTER_LOOT_RECEIVED` | `lootChat` або обробник події → `F.recordLoot` | Позначки Acquired і Loot. Ці події фіксують отримувача |
+| `TRADE_SHOW`, `TRADE_CLOSED` | `handOver` в [Owned.lua](../RaidManagerForever/Owned.lua) → `L.gave` | Новий власник речі з боса після трейду |
 | `BAG_UPDATE_DELAYED`, `PLAYER_EQUIPMENT_CHANGED`, `PLAYER_ENTERING_WORLD`, `TRADE_*` | `F.owned.events` | Отримані речі; після виходу з інста — повторний скан і `G.sync` (якщо Auto Sync увімкнено) |
 | `INSPECT_READY` | `F.queueInspect` → `inspectTick` → `inspectReady` | GUID, відстань, бій, відкрите вікно Inspect. Результат зберігається в `F.inspected` |
 

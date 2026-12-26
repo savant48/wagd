@@ -220,6 +220,7 @@ C_ChatInfo={RegisterAddonMessagePrefix=noop,InChatMessagingLockdown=function() r
     end}
 C_Item={GetItemInfoInstant=function(id) return id,nil,nil,"" end,
     GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end}
+UnitIsConnected=UnitIsConnected or function() return true end
 local F={}
 local addon="RaidManagerForever"
 RaidManagerForeverDB={language="en"}
@@ -609,7 +610,9 @@ advance(1)
 assert(inspection=="raid2")
 event("INSPECT_READY",UnitGUID("raid2"))
 advance(1)
-event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(),"")
+LOOT_ITEM,LOOT_ITEM_MULTIPLE="%s receives loot: %s.","%s receives loot: %sx%d."
+LOOT_ITEM_SELF="You receive loot: %s"
+event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives loot: "..GetLootSlotLink()..".","")
 event("ENCOUNTER_LOOT_RECEIVED",123,ring,GetLootSlotLink(),1,names.raid3)
 local rows=F.candidates(ring)
 assert(#rows==3 and rows[1].name==names.raid2 and rows[2].name==names.raid3 and rows[3].p==3)
@@ -807,6 +810,7 @@ local function testDemand()
     settings.scripts.OnClick(settings,"LeftButton")
     assert(main:IsShown() and not loot:IsShown())
     F.toggle()
+    advance(.25) -- a frame later: Escape would hide it with the main window
     assert(loot:IsShown() and not main:IsShown())
     loot:Hide()
     F.toggle()
@@ -1107,7 +1111,7 @@ local function testDeveloper()
     click("Random 3")
     click("Kill boss")
     assert(#F.preview.items==3)
-    assert(#F.preview.run.bosses==2 and F.preview.run.bosses[1].closed)
+    assert(#F.preview.run.bosses==2 and not F.preview.run.bosses[1].closed,"a boss with items left stays open next to the new one")
     assert(not F.Loot.visible() and F.Loot.leader(F.Loot.boss))
     notice.open.scripts.OnClick()
     assert(dev:visible() and not F.mainVisible() and tableWin:visible() and not notice:visible())
@@ -1257,8 +1261,9 @@ local function testRaidLoot()
     local loot={same,same,other}
     function GetNumLootItems() return #loot end
     function GetLootSlotLink(slot) return loot[slot] and "|Hitem:"..loot[slot]..":0|h[Item]|h" end
-    function GetLootSourceInfo() return "bossGUID" end
-    function IsMasterLooter() return open end
+    local corpse="first"
+    function GetLootSourceInfo() return corpse end
+    function IsMasterLooter() return open and leader end
     local given
     function GetMasterLootCandidate(slot,index) assert(slot==1 or slot==2) return names["raid"..index] end
     function GiveMasterLoot(slot,index) given={slot,index} end
@@ -1489,7 +1494,7 @@ local function testRaidLoot()
     assert(given[1]==2 and given[2]==2 and not d2.winner and L.pending)
     event("LOOT_SLOT_CLEARED",2)
     event("ENCOUNTER_LOOT_RECEIVED",101,same,"",1,remote)
-    event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives "..GetLootSlotLink(1),"")
+    event("CHAT_MSG_LOOT","|Hplayer:Summer Rain:1|h[Summer Rain]|h receives loot: "..GetLootSlotLink(1)..".","")
     assert(d2.winner==remote and not d.winner and not L.pending)
     event("LOOT_OPENED")
     assert(#b.drops==3 and not L.canStart(b,d2) and not L.bindings[d2])
@@ -1499,12 +1504,12 @@ local function testRaidLoot()
     event("LOOT_CLOSED")
     assert(not L.candidate(b,d,remote))
     event("BOSS_KILL",102,"Second")
-    assert(#run.bosses==2 and not L.live(b))
+    assert(#run.bosses==2 and L.live(b),"items left: the first boss stays open after the second kill")
     L.refresh()
     council.boss.scripts.OnClick()
     click("First  (3)")
     L.refresh()
-    assert(L.boss==b and not council.give:IsShown() and not council.roll:IsShown())
+    assert(L.boss==b and council.give:IsShown() and council.roll:IsShown())
     checkTooltip(me)
     local savedGear=me.gear[1]
     F.me.equip[11]=991
@@ -1544,9 +1549,10 @@ local function testRaidLoot()
     assert(L.history[run.key].bosses[1].drops[2].winner==remote)
     assert(L.history[run.key].bosses[1].drops[1].rows[F.name].note==note)
     leader,locked=true,false
-    advance(3)
+    advance(25) -- the question after a loading screen has been asked by now
     sent={}
     event("BOSS_KILL",103,"Third")
+    corpse="third"
     loot={other,same}
     event("LOOT_OPENED")
     advance(1)
@@ -1568,6 +1574,7 @@ local function testRaidLoot()
     F.me.wishlist[key]={slot="OTHER",p=1}
     RaidManagerForeverLootWindow:Hide()
     event("BOSS_KILL",104,"Fourth")
+    corpse="fourth"
     loot={key}
     event("LOOT_OPENED")
     local fourth=L.run.bosses[#L.run.bosses]

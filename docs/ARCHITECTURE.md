@@ -25,6 +25,7 @@
 | [Alts.lua](../RaidManagerForever/Alts.lua) | Перед `Live.lua`. Персонажі акаунта, мейн, поле `account` власного запису WISHLIST та групування альтів (`G.alts`) |
 | [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP і передача історії роздачі в календар |
 | [Teams.lua](../RaidManagerForever/Teams.lua) | Одразу після `Live.lua`. Склади всередині гільдії: склад — це ранг. Список складів і рангів рейд-лідерів, склад гравця (`G.team`), фільтр показу (`G.shownTeam`, `G.teamShown`), права в інтерфейсі (`G.manages`), вибуття й гості, вікна складів. Правила — [Дані та протокол](DATA-AND-SYNC.md#склади-гільдії) |
+| [Absent.lua](../RaidManagerForever/Absent.lua) | Після `Guild.lua`. `G.absent`: хто підтвердив івент і не був на жодному босі, рішення РЛа (Agreed / No-show) і віконце після рейду |
 | [Chat.lua](../RaidManagerForever/Chat.lua) | Одразу після `Live.lua`. `F.chat`: права панель гільдії та ігрової спільноти, збереження історії в SavedVariables, злиття з історією клієнта (`C_Club`), перемикачі режиму, каналу й адресата, надсилання. Має власний фрейм подій `CLUB_*` |
 | [Invites.lua](../RaidManagerForever/Invites.lua) | `F.guild.invites`: автозбір рейду за подією. Маяк і його повтор, черга інвайтів РЛа, миготливе віконце зі значком, whitelist-прийом, кнопки шапки й календаря |
 | [Usury.lua](../RaidManagerForever/Usury.lua) | `F.usury`: права домену `DEBTS`, стан боргу, підсумки, бейдж вкладки та весь UI «Лихварства» (`H.builders[6]`). Налаштування тепер `H.builders[7]` |
