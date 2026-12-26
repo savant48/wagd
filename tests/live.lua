@@ -1446,7 +1446,8 @@ local function testGear()
     local seen=names.raid2 names.raid2=nil
     box:SetText("rai") advance(1)
     assert(not model:visible() and shown("The model appears"),"race still unknown")
-    -- With the race and sex from the roster GUID a bare body stands in.
+    -- With the race and sex from the roster GUID: the bare body while nobody of
+    -- that sex is around, then the dressed stand-in.
     local roster=GetGuildRosterInfo
     GetGuildRosterInfo=function(i)
         local row={({names.raid1,seen,names.raid3})[i],"Rank",2,60}
@@ -1456,8 +1457,43 @@ local function testGear()
     GetPlayerInfoByGUID=function(guid)
         if guid=="Player-2" then return "Mage","MAGE","Night Elf","NightElf",3 end
     end
+    local savedSex,savedPlayer=UnitSex,UnitIsPlayer
+    local sexes={}
+    UnitSex=function(unit) return sexes[unit] end
+    UnitIsPlayer=function(unit) return sexes[unit]~=nil end
+    local function actors()
+        local out={}
+        for i=before+1,#frames do
+            if frames[i].loads then out[#out+1]=frames[i] end
+        end
+        return out
+    end
+    sexes.player=2
     box:SetText("summ") advance(1)
-    assert(model:visible() and model.display==56 and shown("The model appears"))
+    assert(model:visible() and model.display==56 and shown("The model appears"),"no stand-in of that sex")
+    assert(#actors()==0,"no scene without a stand-in")
+    -- One's own character stands in when the sex matches: their race and items.
+    sexes.player=3
+    box:SetText("sum") advance(4)
+    local actor=actors()[1]
+    assert(#actors()==1 and actor.standIn=="player" and actor.race==4 and actor.parent:visible())
+    assert(table.concat(actor.tried,",")=="item:102,item:500 MAINHANDSLOT",table.concat(actor.tried,","))
+    assert(not model:visible() and shown("face and hair") and not shown("The model appears"))
+    local loads=actor.loads
+    a.refresh() advance(1)
+    assert(actor.loads==loads,"nothing is loaded again for the same look")
+    -- Somebody else of that sex stands in when one's own character can't.
+    box:SetText("zzz") advance(1)
+    assert(not actor.parent:visible(),"the scene goes away with the selection")
+    sexes.player,sexes.target=2,3
+    box:SetText("summ") advance(4)
+    assert(#actors()==1 and actor.standIn=="target" and actor.parent:visible(),"one scene, reused")
+    -- A live unit still wins over the stand-in.
+    names.raid2=seen
+    box:SetText("rain") advance(1)
+    assert(model.unit=="raid2" and model:visible() and not actor.parent:visible())
+    UnitSex,UnitIsPlayer=savedSex,savedPlayer
+    names.raid2=nil
     GetGuildRosterInfo,GetPlayerInfoByGUID=roster,nil
     names.raid2=seen
     box:SetText("rain") advance(1)
