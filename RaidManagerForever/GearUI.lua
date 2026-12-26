@@ -107,7 +107,7 @@ local PENDING=3
 -- One scene for the tab, made the first time it is needed. It holds the selected
 -- player only: their race, sex and worn items, with a face that is not theirs.
 local function dresser()
-    local scene,actor,drawn,items
+    local scene,actor,drawn,items,broken
     local token,loaded=0,0
     local function dress(mine)
         if mine~=token or not scene:IsVisible() then return end
@@ -119,7 +119,10 @@ local function dresser()
             end
         end
     end
+    -- A client that can't give a scene is asked once, not on every draw.
     local function create(model)
+        if broken then return false end
+        broken=true
         local ok,frame=pcall(CreateFrame,"ModelScene",nil,model:GetParent(),"ModelSceneMixinTemplate")
         if not (ok and frame and frame.TransitionToModelSceneID) then return false end
         frame:Hide()
@@ -131,7 +134,7 @@ local function dresser()
         if not pcall(frame.TransitionToModelSceneID,frame,596,1,1,true) then return false end
         local found,player=pcall(frame.GetPlayerActor,frame)
         if not (found and player and player.SetModelByUnit) then return false end
-        scene,actor=frame,player
+        scene,actor,broken=frame,player,nil
         return true
     end
     local D={}
