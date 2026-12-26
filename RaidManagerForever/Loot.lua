@@ -765,8 +765,89 @@ function L.gave(to,id)
 end
 
 -- Raid wire protocol. Only the leader or the Master Looter can publish a batch or roll results.
+-- Whoever loads or has chat shut misses packets. So the vote is said twice, and a client
+-- that can hear again asks for it: "Q".
+local REPEAT=12
+local again={}
+local shut,asking,sharing,heardAt
+local function liveBosses()
+    local list={}
+    for _,b in ipairs(not F.preview and L.run and L.run.bosses or {}) do
+        if b.wire and L.live(b) then list[#list+1]=b end
+    end
+    return list
+end
+local function listen()
+    if shut or F.preview or not F.raiding() then return end
+    shut=true
+    local function look()
+        if not F.raiding() then shut=nil return end
+        if F.locked() then C_Timer.After(3,look) return end
+        shut=nil
+        L.catchUp(.5+math.random()*3)
+    end
+    C_Timer.After(3,look)
+end
+-- One more time what kind says, unless it was said again meanwhile.
+local function later(b,kind,fn)
+    local key=again[b] or {}
+    again[b]=key
+    local mark={}
+    key[kind]=mark
+    C_Timer.After(REPEAT+math.random()*4,function()
+        if key[kind]~=mark then return end
+        key[kind]=nil
+        if L.live(b) and not F.locked() then fn(b) end
+    end)
+end
+-- The running vote of a boss as the Master Looter's client has it.
+local function share(b)
+    if not L.leader(b) then return end
+    local parts={}
+    for _,d in ipairs(b.drops) do
+        if d.started and not d.winner then
+            local list=parts[d.rules] or {}
+            parts[d.rules]=list
+            list[#list+1]=F.encode(d.id,4)..F.encode(numberOf(b,d),1)
+        end
+    end
+    for mask,list in pairs(parts) do
+        for i=1,#list,40 do
+            L.say("P:"..b.wire..":"..mask..table.concat(list,"",i,math.min(#list,i+39)))
+        end
+    end
+    for _,d in ipairs(b.drops) do
+        if d.rolled and not d.winner then L.sendRoll(b,d,false,true) end
+    end
+end
+local function shareAll()
+    if sharing then return end
+    sharing=true
+    C_Timer.After(1,function()
+        sharing=nil
+        if F.locked() then return listen() end
+        for _,b in ipairs(liveBosses()) do share(b) end
+    end)
+end
+-- After a loading screen, /reload or an end of the chat lockdown.
+function L.catchUp(delay)
+    if asking or F.preview or not F.raiding() or not L.masterLoot() then return end
+    asking=true
+    local since=GetTime()
+    C_Timer.After(delay,function()
+        asking=nil
+        if F.preview or not F.raiding() or not L.run then return end
+        if F.locked() then return listen() end
+        for _,b in ipairs(liveBosses()) do L.sendVotes(b,false) end
+        local mine=L.distributes()
+        if mine then shareAll() end
+        -- One question serves everybody whose chat opened at the same moment.
+        if mine or not heardAt or heardAt<since then L.say("Q:"..now()..":1") end
+    end)
+end
 local function send(packet,label,manual,onCommit)
     if F.preview or not F.raiding() then return end
+    if F.locked() then listen() end
     if #packet>245 then F.say("Loot packet too large.") return end
     if manual then F.lootDraft(packet,label,onCommit)
     elseif not F.locked() then F.raidPacket(packet) end
@@ -818,13 +899,15 @@ function L.start(b,selected)
         return true
     end
     if F.preview then return commit() end
-    local packet="P:"..b.wire..":"..mask..table.concat(parts)
-    if #packet>245 then F.say("Too many drops. Start individual items.") return end
     if F.locked() then
+        local packet="P:"..b.wire..":"..mask..table.concat(parts)
+        if #packet>245 then F.say("Too many drops. Start individual items.") return end
         send(packet,"start vote",true,commit)
     else
-        send(packet,"start vote",false)
-        commit()
+        for i=1,#parts,40 do
+            send("P:"..b.wire..":"..mask..table.concat(parts,"",i,math.min(#parts,i+39)),"start vote",false)
+        end
+        if commit() then later(b,"P",share) end
     end
 end
 local function rosterKey(d)
@@ -835,12 +918,13 @@ local function rosterKey(d)
     for i=1,#str do code=(code*31+str:byte(i))%1000000007 end
     return names,code
 end
-function L.sendRoll(b,d,manual)
+function L.sendRoll(b,d,manual,repeated)
     if not L.leader(b) or F.preview or not d.rolled then return end
     local names,code=rosterKey(d)
     local rolls={}
     for i,name in ipairs(names) do rolls[i]=("%02d"):format(d.rows[name].roll%100) end
     send(table.concat({"R",b.wire or b.at,d.id,numberOf(b,d),code,table.concat(rolls)},":"),"rolls",manual)
+    if not repeated then later(b,"P",share) end
 end
 -- Encode UTF-8 bytes with the wishlist alphabet so chat cannot expand markup,
 -- replace player macros or change the length of a note.
@@ -897,7 +981,7 @@ function L.answerBatch(b)
     if not batch or batch.key~=key then batch={key=key,packets=packets,page=1} end
     return batch
 end
-function L.sendVotes(b,manual)
+function L.sendVotes(b,manual,repeated)
     if not L.live(b) or F.preview then return end
     if not b.wire then
         if manual then F.say("Waiting for the raid leader to share drops.") end
@@ -905,8 +989,10 @@ function L.sendVotes(b,manual)
     end
     if not manual then
         if not F.locked() then
-            for _,packet in ipairs(votePackets(b)) do send(packet,"answers",false) end
-        end
+            local packets=votePackets(b)
+            for _,packet in ipairs(packets) do send(packet,"answers",false) end
+            if packets[1] and not repeated then later(b,"V",function() L.sendVotes(b,false,true) end) end
+        else listen() end
         return
     end
     local current=L.answerBatch(b)
@@ -922,10 +1008,20 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWT]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQ]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
+    if kind=="Q" then
+        if L.distributes() then shareAll()
+        elseif not leader then heardAt=GetTime() end
+        if leader and not F.locked() then
+            for _,open in ipairs(liveBosses()) do
+                C_Timer.After(math.random()*3,function() if not F.locked() then L.sendVotes(open,false,true) end end)
+            end
+        end
+        return
+    end
     if kind=="T" then
         local id,to=body:match("^(%d+):(.+)$")
         if id then traded(sender,to,tonumber(id)) end
@@ -1011,7 +1107,10 @@ end
 L.events={
     PLAYER_ENTERING_WORLD=function()
         update()
-        if instance() and RequestRaidInfo then RequestRaidInfo() end
+        if instance() then
+            if RequestRaidInfo then RequestRaidInfo() end
+            if F.locked() then listen() else L.catchUp(4) end
+        end
     end,
     PLAYER_LOGOUT=function() if L.run then L.run.left=now() end end,
     GROUP_ROSTER_UPDATE=function()
@@ -1023,7 +1122,10 @@ L.events={
         if F.readable(success) and success==1 then kill(id,name) end
     end,
     PLAYER_REGEN_ENABLED=function() L.afterCombat() C_Timer.After(1,L.afterCombat) end,
-    ADDON_RESTRICTION_STATE_CHANGED=function() L.afterCombat() end,
+    ADDON_RESTRICTION_STATE_CHANGED=function()
+        if F.locked() then listen() end
+        L.afterCombat()
+    end,
     LOOT_OPENED=opened, PARTY_LOOT_METHOD_CHANGED=function() F.refresh() end,
     LOOT_CLOSED=function() L.bindings={} F.refresh() end,
     LOOT_SLOT_CLEARED=function(slot)

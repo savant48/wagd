@@ -33,7 +33,7 @@ expect(#L.run.bosses[2].drops == 2 and G.RaidManagerForeverLootNotice:IsVisible(
 slash("/rmf loot") wait(.3)
 saveScene("03-ml-not-leader")
 click("Start all") wait(.5)
-expect(#sentRaid("P") == 2, "his start reaches the raid")
+expect(#sentRaid("P") >= 2, "his start reaches the raid")
 click(raid[3]) click("Give Loot") wait(.2) click("Confirm give") wait(.3)
 expect(W.given and W.given[1].to == raid[3], "and he gives")
 L.open() wait(.3) saveScene("04-ml-after-start")

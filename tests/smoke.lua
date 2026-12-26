@@ -1547,7 +1547,7 @@ local function testRaidLoot()
     assert(L.history[run.key].bosses[1].drops[2].winner==remote)
     assert(L.history[run.key].bosses[1].drops[1].rows[F.name].note==note)
     leader,locked=true,false
-    advance(3)
+    advance(25) -- the question after a loading screen has been asked by now
     sent={}
     event("BOSS_KILL",103,"Third")
     corpse="third"
