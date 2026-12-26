@@ -160,7 +160,44 @@ local function action(b)
     touched(b.surface)
     if b.action then b.action() end
 end
-local function enter(b) if b.enter then b.enter() end end
+-- A card is lit as long as the mouse is anywhere on it. The engine's own hover layer
+-- goes out over every name and button inside, so the light is kept by hand: whatever the
+-- mouse enters lights the card under it, and a watcher puts it out or, after a redraw,
+-- moves it to the card that is under the mouse now. A "host" is a clickable card that
+-- stays dark itself and lights the rows in it: they take no mouse, so it is watched.
+local lamp,host,watcher
+local function under(surface)
+    if surface.viewport and not surface.viewport:IsMouseOver() then return end
+    if H.overlay and H.overlay.frame:IsShown()
+        and surface.frame:GetFrameLevel()<H.overlay.frame:GetFrameLevel() then return end
+    for i=surface.used.box or 0,1,-1 do
+        local card=surface.pool.box[i]
+        if card.glows and card:IsVisible() and card:IsMouseOver() then return card end
+    end
+end
+local function light(card)
+    if lamp==card and (not card or card.lit:IsShown()) then return end
+    if lamp then lamp.lit:Hide() end
+    lamp=card
+    if card then card.lit:Show() end
+end
+local function watch()
+    if host and not (host.hosts and host:IsVisible() and host:IsMouseOver()) then host=nil end
+    local at=host or lamp
+    if at then light(under(at.surface)) else watcher:Hide() end
+end
+local function enter(b)
+    host=b.hosts and b or nil
+    light(under(b.surface))
+    if host or lamp then
+        if not watcher then
+            watcher=CreateFrame("Frame")
+            watcher:SetScript("OnUpdate",watch)
+        end
+        watcher:Show()
+    end
+    if b.enter then b.enter() end
+end
 -- The client may report a text the addon wrote itself; only a new one counts.
 local function input(box)
     local value=box:GetText()
@@ -253,7 +290,8 @@ function Surface:box(x,y,w,h,variant)
     local b=self:get("box",x,y,w,h)
     b:SetAlpha(1)
     if b.glyph then b.glyph:Hide() end
-    if b.highlight then b.highlight:Hide() end
+    if b.lit then b.lit:Hide() end
+    b.glows,b.hosts=nil,nil
     b:EnableMouse(false)
     b:SetScript("OnMouseUp",nil)
     U.style(b,variant or "panel")
@@ -476,14 +514,21 @@ function Surface:rows(items,step,draw)
     end
     self:finish(#items*step)
 end
-function Surface:card(x,y,w,h,on,fn)
-    local b=self:box(x,y,w,h,on and "cardSelected" or "card")
-    if not b.highlight then
-        b.highlight=F.ThemeManager.shape(b,"HIGHLIGHT",1)
-        b.highlight:SetColorTexture(.6,.7,.95,.055)
+-- Makes a box light up softly while the mouse is on it or on anything inside it.
+-- "host" is the card around it, when that one takes the clicks and must stay dark.
+function Surface:glow(b,host)
+    if not b.lit then
+        b.lit=F.ThemeManager.shape(b,"OVERLAY",1)
+        b.lit:SetColorTexture(.6,.7,.95,.055)
+        b.lit:Hide()
+        b:SetScript("OnEnter",enter)
     end
-    b.highlight:Show()
-    b:EnableMouse(true)
+    b.glows=true
+    if host then host.glows,host.hosts=nil,true else b:EnableMouse(true) end
+    return b
+end
+function Surface:card(x,y,w,h,on,fn)
+    local b=self:glow(self:box(x,y,w,h,on and "cardSelected" or "card"))
     b:SetScript("OnMouseUp",function(self,key)
         if key=="LeftButton" and self:IsMouseOver() then touched(self.surface) fn() end
     end)

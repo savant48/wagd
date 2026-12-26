@@ -302,7 +302,7 @@ end
 local function row(list,e,y,width)
     local settled=e.state=="SETTLED"
     local alpha=settled and .62 or 1
-    local card=list:box(0,y,width,54,needsMe(e) and "cardAttention" or "card")
+    local card=list:glow(list:box(0,y,width,54,needsMe(e) and "cardAttention" or "card"))
     card:SetAlpha(alpha)
     local left=width-386
     local names=person(e.borrower).."  "..U.color("›",muted).."  "..person(e.lender)

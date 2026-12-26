@@ -586,7 +586,7 @@ local function canEdit()
     return H.officer or S.groups[group].leader==1
 end
 local function memberCard(s,p,x,y,w,bench)
-    s:box(x,y,w,29,H.classTint(p))
+    s:glow(s:box(x,y,w,29,H.classTint(p)))
     local buttons=canEdit() and 49 or 0
     local badges=(p.off and 80 or 40)+buttons
     local label=s:label(x+6,y,w-badges-10,29,H.name(p),white,H.measure(p.name,11)>w-badges-19 and 9 or 11)
@@ -677,7 +677,7 @@ local function roster(s,g)
     for _,i in ipairs(events) do
         local e=S.events[i]
         local tw=w-(e.lock and 245 or 104)
-        s:box(0,y,w,61,"card")
+        s:glow(s:box(0,y,w,61,"card"))
         s:full(s:label(10,y+4,tw,22,eventTitle(e),white,12,true),10,y+4,tw,22)
         s:label(10,y+28,tw,24,F.ui.color(("%02d.%02d.%04d"):format(e.day,e.month or 12,e.year or 2026).."  •  "..e.time,gold).."    "..T("Confirmed").."  "..count(e),muted,10)
         if e.lock then
@@ -695,7 +695,7 @@ end
 local function guildRow(list,id,g,y)
     local p,w=S.people[id],list.w
     local offset=filter~="All" and p.main~=filter
-    local card=list:box(0,y,w,50,offset and "rowAlt" or "card")
+    local card=list:glow(list:box(0,y,w,50,offset and "rowAlt" or "card"))
     local bench=g and canEdit() and not has(g.bench,id)
     local core=g and canEdit() and not has(g.core,id)
     local reserve=(bench and 54 or 0)+(core and 59 or 0)
@@ -887,6 +887,7 @@ local function eventCard(list,index,y)
     local w=list.w
     local function pick() eventIndex=index reveal=true H.redraw() end
     local card=list:card(0,y,w,1,index==eventIndex,pick)
+    card.glows=nil
     if index==eventIndex then F.ui.style(card,"cardSelected") end
     local fav=favorites[e.group]
     local x=fav and 35 or 11
@@ -947,7 +948,7 @@ local function eventCard(list,index,y)
         list:label(11,top,w-22,20,T(label).."  ("..#rows..")",guests and gold or muted,11,true)
         top=top+24
         for _,a in ipairs(rows) do
-            list:box(11,top,w-22,narrow and 46 or 25,guests and "rowGuest" or "inset")
+            list:glow(list:box(11,top,w-22,narrow and 46 or 25,guests and "rowGuest" or "inset"),card)
             local name=list:label(18,top,narrow and w-32 or w-156,25,H.name(a),white,11,true)
             list:playerHover(18,top,math.min(narrow and w-32 or w-156,name:GetStringWidth()),25,
                 a.name,pick)

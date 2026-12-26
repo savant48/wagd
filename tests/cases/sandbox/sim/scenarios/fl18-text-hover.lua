@@ -1,4 +1,4 @@
--- FL-18: text with a tooltip does not light up under the mouse on any page; the tooltip stays. ROS-11, CAL-09, SET-12.
+-- FL-18: text with a tooltip does not light up under the mouse, the card under it does and stays lit; tooltips stay. ROS-11, CAL-09, SET-12.
 wait(3)
 local F = addon()
 local GF, H = F.guild, F.hub
@@ -34,9 +34,75 @@ hover("Lyra Dawnwhisper")
 wait(.3)
 expect(G.GameTooltip:IsShown(), "the player's tooltip still opens")
 saveScene("rosters")
+-- A card stays lit while the mouse is anywhere on it, its names and buttons included.
+local function lit(s)
+    local out
+    for _, b in ipairs(s.pool.box) do
+        if b.lit and b.lit:IsShown() and b:IsVisible() then expect(not out, "two cards are lit") out = b end
+    end
+    return out
+end
+local function over(s, area, what)
+    hover(area)
+    wait(.2)
+    local card = lit(s)
+    expect(card, what .. ": the card is dark")
+    expect(not card or card:GetLeft() <= area:GetLeft() and card:GetBottom() <= area:GetBottom(), what .. ": another card is lit")
+    return card
+end
+local function dark(s, what)
+    hover("Settings")
+    wait(.2)
+    expect(not lit(s), what .. ": lit after the mouse left")
+end
+local function named(s, text)
+    for _, b in ipairs(s.pool.button or {}) do if b:IsVisible() and b.label:GetText() == text then return b end end
+end
+nav("Rosters & Members")
+dark(H.body, "tile")
+local tile = over(H.body, H.body.pool.name[1], "tile name")
+expect(over(H.body, tile, "tile") == tile, "the same tile")
+dark(H.body, "tile")
+local people = H.body.scrolls.guild
+local row = over(people, people.pool.name[1], "member name")
+expect(over(people, people.pool.name[2], "member line") == row, "the same member")
+expect(over(people, named(people, "+ Bench"), "+ Bench") == row, "the button lies on the same member")
+saveScene("member-button")
+dark(people, "member")
+local pane = H.body.scrolls.roster
+local core = over(pane, named(pane, "–"), "core row")
+expect(core and core:GetHeight() < 40, "the row, not the whole group")
+for _ = 1, 20 do wheel(pane.frame, -1) end
+wait(.5)
+over(pane, named(pane, "+"), "bench row")
+over(pane, named(pane, "Open"), "roster event")
+dark(pane, "roster event")
 nav("Calendar")
 quiet("Calendar", 2)
 saveScene("calendar")
+local day
+for _, l in pairs(H.body.scrolls) do if named(l, "Confirm") then day = l end end
+-- The event itself stays dark: only the row under the mouse lights up, and the buttons.
+local first = over(day, day.pool.name[1], "first participant")
+expect(first and first:GetHeight() < 50, "the row, not the whole event")
+local second = over(day, day.pool.name[2], "second participant")
+expect(first ~= second, "each participant has a row of its own")
+hover("Accepted")
+wait(.2)
+expect(lit(day), "the right end of a row is dark")
+saveScene("event-row")
+hover("Barrow night")
+wait(.2)
+expect(not lit(day), "the event lights up over its title")
+hover(named(day, "Confirm"))
+wait(.2)
+expect(not lit(day), "the event lights up over a button")
+saveScene("event-button")
+click("Decline")
+wait(1)
+expect(not lit(day), "the event lights up after a click")
+over(day, day.pool.name[1], "participant after a redraw")
+dark(day, "event")
 -- Looking for Group: the title, the names and the comment of a listing.
 nav("Looking for Group")
 receive("Lyra Dawnwhisper", { c = "LFG_SET", id = 7, a = { { id = 1, n = "Ragefire Chasm" } }, wq = true,
@@ -48,6 +114,10 @@ wait(.3)
 saveScene("lfg-title")
 hover("be nice")
 wait(.3)
+local function anyLit()
+    for _, l in pairs(H.body.scrolls) do if lit(l) then return true end end
+end
+expect(anyLit(), "the listing is dark")
 saveScene("lfg-comment")
 -- Usury: the comment of a debt.
 nav("Usury")
@@ -62,7 +132,22 @@ wait(1)
 quiet("Usury", 1)
 hover("Mount loan")
 wait(.3)
+expect(anyLit(), "the debt is dark")
 saveScene("usury-comment")
+-- Professions: a crafter.
+nav("Professions")
+record("Drunk Wolf", "PROFS", "Drunk Wolf", { jobs = { [171] = { skill = 300, recipes = { [2329] = true } } }, updatedAt = now }, "PROFS_UPD")
+click("By profession")
+wait(1)
+click("Alchemy")
+wait(1)
+for key, l in pairs(H.body.scrolls) do
+    local b = l.pool.button and l.pool.button[1]
+    if key ~= "makers" and b and b:IsVisible() and b:GetLeft() > H.body.frame:GetLeft() + 200 then click(b) break end
+end
+wait(1)
+local makers = H.body.scrolls.makers
+over(makers, makers.pool.button[1], "crafter")
 -- Settings: captions that only explain themselves.
 nav("Settings")
 wait(.5)

@@ -725,7 +725,7 @@ local function card(list,g,top,w,own)
     local requestsY=y
     if own then y=y+#asked*26 end
     local height=y
-    list:box(0,top,w,height,own and "cardSelected" or "card")
+    list:glow(list:box(0,top,w,height,own and "cardSelected" or "card"))
     local name=list:label(10,top+6,w-90,20,title(g),gold,M.fontMd,true)
     name:SetWordWrap(false)
     list:full(name,10,top+6,w-90,20)

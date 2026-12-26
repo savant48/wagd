@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+- Guild teams: a guild rank as a team with its own rosters and events.
+- Gear Check shows an approximate model of a player out of reach, in their gear.
+- Fixed interface defects: Esc, cut-off texts, class-coloured names, empty Usury.
+- Hover highlight only where there is something to click.
+
 ## 1.3.1
 - While the game blocks addon messages, the header shows Queue or Paused and what is waiting to be sent.
 

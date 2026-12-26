@@ -454,7 +454,7 @@ local function byProfession(s)
         crew:finish(0)
     else crew:rows(crafters,narrow and 90 or 63,function(c,y)
         local p=S.people[c.id]
-        crew:box(0,y,crew.w,narrow and 84 or 57,"card")
+        crew:glow(crew:box(0,y,crew.w,narrow and 84 or 57,"card"))
         person(crew,9,y+6,narrow and crew.w-15 or crew.w-87,p)
         crew:label(23,y+28,narrow and crew.w-29 or crew.w-106,22,F.ui.color(status(p),p.online and green or muted).."  •  "..T("Skill").." "..c.skill,muted,11)
         local buttonY=y+(narrow and 52 or 14)
