@@ -392,6 +392,7 @@ H.builders[6]=function(s)
         top=102
     end
     local list=s:scroll("debts",0,top,s.w,s.h-top)
-    if #entries==0 then list:label(0,28,list.w,30,T("No debt records found."),muted,M.fontMd,false,"CENTER") end
     list:rows(entries,58,function(e,y) row(list,e,y,list.w) end)
+    -- After rows(): it clears whatever the list held before.
+    if #entries==0 then list:label(0,28,list.w,30,T("No debt records found."),muted,M.fontMd,false,"CENTER") end
 end

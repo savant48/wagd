@@ -1878,6 +1878,16 @@ local function testUsuryDemo()
         if w:visible() and w.label:GetText()=="All" then w.scripts.OnClick(w,"LeftButton") break end
     end
     assert(rows()==4)
+    -- A search without a match says so, and the caption goes away with the first row.
+    local search
+    for _,w in ipairs(H.body.pool.field) do if w:visible() then search=w end end
+    assert(not visible("No debt records found."))
+    search:SetText("nobody at all")
+    advance(1)
+    assert(rows()==0 and visible("No debt records found."))
+    search:SetText("")
+    advance(1)
+    assert(rows()==4 and not visible("No debt records found."))
     click("Money received")
     assert(visible("UI preview"))
     click("Done")

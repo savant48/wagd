@@ -1,0 +1,35 @@
+-- FL-03: a player outside a guild sees empty pages, sends nothing. Cases HUB-05, LFG-08, GEAR-05, HOME-02, WL-05, USU-09.
+rmfWorld.guild = nil
+guildChanged()
+wait(2)
+rmfWorld.sent = {}
+openAddon("Home")
+expectText("it needs a guild")
+draw()
+saveScene("home")
+for _, page in ipairs({ "Rosters & Members", "Calendar", "Professions", "Bank", "Usury" }) do
+    nav(page)
+    expectNoText("Demo data") -- live client: empty pages, samples are for /rmf dev only
+    draw()
+end
+nav("Rosters & Members")
+saveScene("rosters-empty")
+nav("Usury")
+click("+ Record debt")
+wait(.5)
+saveScene("debt-form")
+click("Cancel")
+wait(.5)
+nav("Looking for Group")
+expectText("Join a guild")
+nav("Raids & Wishlist")
+click("Gear Check")
+wait(.5)
+expectText("not in a guild")
+click("Raid Browser")
+wait(.5)
+click("P2")
+wait(12)
+expect(next(addon().me.wishlist) ~= nil, "a wishlist works without a guild")
+expect(#rmfWorld.sent == 0, "nothing is sent outside a guild: " .. #rmfWorld.sent)
+noErrors()
