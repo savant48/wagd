@@ -8,7 +8,7 @@ local L = F.Loot
 F.assign(278615, F.slot(278615), 1)
 F.assign(278664, F.slot(278664), 2)
 F.assign(278659, F.slot(278659), 3)
-local raid = raidOf(10, { leader = "Garr Stoneward" })
+local raid = raidOf(10, { leader = "Garr Stoneward", master = "Garr Stoneward" })
 local rl = raid[2]
 enterRaid("Barrow Deeps", 2900)
 lockout("Barrow Deeps", 2900, 4711)

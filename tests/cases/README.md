@@ -12,6 +12,7 @@
 | [06-lfg-notifications.md](06-lfg-notifications.md) | Looking for Group, значки сповіщень |
 | [flows.md](flows.md) | 10 наскрізних флоів |
 | [sandbox/](sandbox/) | Проєкт і сценарії для wow-sandbox |
+| [raid-loot/](raid-loot/README.md) | Стенд із кількох клієнтів для луту рейду |
 
 ## Як читати кейс
 
@@ -24,6 +25,7 @@
 | `SB:fl02-wishlist` | Є сценарій wow-sandbox, що проходить цей кейс або його основну частину |
 | `SB` | Можна прогнати в симуляторі, але сценарію ще немає |
 | `Lua:smoke/testDemand` | Тему покриває наявний Lua-тест: файл із [tests/](../) і функція в ньому, якщо вона є |
+| `Стенд:rs10` | Перевіряє [стенд із кількох клієнтів](raid-loot/README.md) |
 | `Гра` | Потрібен справжній клієнт. Якщо поруч є інші позначки, вони перевіряють лише частину |
 
 Підписи в кейсах англійські; українські — у [Locale.lua](../../RaidManagerForever/Locale.lua).
@@ -40,7 +42,7 @@ python tests/run.py
 
 ```bash
 cd tests/cases/sandbox
-bash "$S" test --jobs 3          # усі сценарії, близько 25 с; кожна гра бере до 700 МБ пам'яті
+bash "$S" test --jobs 3          # усі сценарії, до двох хвилин; кожна гра бере до 700 МБ пам'яті
 bash "$S" run fl02-wishlist      # один сценарій
 bash "$S" ui                     # що зараз на екрані
 bash "$S" shot --scene fl10-loot-dev/table --out table.png   # картинка збереженої сцени
@@ -48,7 +50,7 @@ bash "$S" check RaidManagerForever   # глобальні змінні, забл
 bash "$S" daemon stop            # зупинити симулятор
 ```
 
-**Очікуваний результат:** 18 із 18. На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
+**Очікуваний результат:** 48 із 48. Сценарії `rl…` (лут рейду) фіксують наявну поведінку: хибна позначена в них `FINDING`, список — у [звіті](../../reports/raid-loot/README.md). На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
 
 Щоб `fl13-flb` узяв справжній Forever Leveling BiS, зупини симулятор і передай шлях до аддона:
 
@@ -59,6 +61,8 @@ RMF_FLB="D:/blizz/World of Warcraft/_forever_/Interface/AddOns/ForeverLevelingBi
 ### Що підставлено
 
 Симулятор не знає гільдії, рейду й прізвищ. [guild.lua](sandbox/sim/plugins/guild.lua) підміняє ці виклики гри: гільдія з чотирьох персонажів, я — `Test Hero`, ГМ. Він також додає кроки для сценаріїв: `openAddon`, `nav`, `fill`, `record` і `receive` (пакет від гільдійця), `sentPackets`, `lockdown`, `formRaid`, `setRank`, `noErrors`.
+
+[raid.lua](sandbox/sim/plugins/raid.lua) додає рейд: `raidOf`, `setLeader`, `enterRaid`, `lockout`, `bossDies`, `openLoot`, `receivesLoot`, `lootChat`, `voteFrom`, `startFrom`, `raidEvent`.
 
 Тому симулятор **не доводить**: реальні права й ліміти гри, інвайти, Master Looter, банк, професії, чат спільноти, обмін двох клієнтів. Картинки намальовані симулятором: білі крапки на кутах кнопок і `[Item 279493]` замість назв — його особливості, не баги аддона.
 

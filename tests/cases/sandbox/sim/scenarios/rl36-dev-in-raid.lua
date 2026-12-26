@@ -3,7 +3,7 @@ openAddon()
 slash("/rmf")
 local F = addon()
 local L, me = F.Loot, rmfWorld.me
-local raid = raidOf(10, { leader = "Garr Stoneward" })
+local raid = raidOf(10, { leader = "Garr Stoneward", master = "Garr Stoneward" })
 local rl = raid[2]
 enterRaid("Barrow Deeps", 2900)
 lockout("Barrow Deeps", 2900, 4711)

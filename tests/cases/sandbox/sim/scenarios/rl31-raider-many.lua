@@ -5,7 +5,7 @@ local F = addon()
 local L, me = F.Loot, rmfWorld.me
 expect(F.assignPair(18422, 18403, 1), "head and ring wished")
 F.assign(279034, F.slot(279034), 1)
-local raid = raidOf(40, { leader = "Garr Stoneward" })
+local raid = raidOf(40, { leader = "Garr Stoneward", master = "Garr Stoneward" })
 local rl = raid[2]
 enterRaid("Onyxia's Lair", 249, { size = 40 })
 lockout("Onyxia's Lair", 249, 99)

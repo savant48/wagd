@@ -36,6 +36,7 @@ slash("/rmf lootsettings")
 wait(.5)
 expectNoText("Offspec")
 -- The leader.
+rmfWorld.master = rmfWorld.me
 setLeader(rmfWorld.me)
 slash("/rmf")
 slash("/rmf lootsettings")

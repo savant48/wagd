@@ -10,7 +10,7 @@ enterRaid("Barrow Deeps", 2900)
 lockout("Barrow Deeps", 2900, 4711)
 bossDies(3001, "Chillhowl")
 local b = L.run.bosses[1]
--- 1. The leader has no addon: only the loot lines of the chat.
+-- 1. Group Loot, the leader has no addon: only the loot lines of the chat.
 receivesLoot(raid[3], 278615)
 receivesLoot(raid[4], 278659)
 receivesLoot(raid[5], 4306) -- cloth, not gear
@@ -30,7 +30,8 @@ expectText("Assigned")
 saveScene("01-leader-without-addon")
 slash("/rmf loot")
 click(G.RaidManagerForeverLootWindow.close)
--- 2. The next boss, in combat, with the icon.
+-- 2. Master Loot, the next boss, in combat, with the icon.
+rmfWorld.master = rl
 bossDies(3002, "Khalith the Dreadspinner")
 b = L.run.bosses[2]
 G.InCombatLockdown = function() return true end

@@ -4,7 +4,7 @@ local F = addon()
 local L, me = F.Loot, rmfWorld.me
 local raid = raidOf(40, { master = me })
 local ev = raidEvent("Barrow Deeps", { invites = raid, core = raid, size = 40, title = "Дуже довга назва рейду на суботу ввечері з двома групами і Onyxia після нього" })
-local ev2 = raidEvent("Onyxia's Lair", { n = 2, invites = raid, core = raid, size = 40, title = "Onyxia" })
+local ev2 = raidEvent("Onyxia's Lair", { n = 2, invites = raid, core = raid, size = 40, title = "Onyxia", from = -540 }) -- a minute later: events with the same start have no fixed order (FINDING D-10)
 nav("Calendar")
 wait(1)
 expectText("Decline")

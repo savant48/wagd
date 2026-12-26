@@ -5,7 +5,7 @@ local F = addon()
 local L, me = F.Loot, rmfWorld.me
 -- The simulator's chat window shows no raid chat; the game's General window does.
 for _, e in ipairs({ "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do G.ChatFrame1:RegisterEvent(e) end
-local raid = raidOf(10, { leader = "Garr Stoneward" })
+local raid = raidOf(10, { leader = "Garr Stoneward", master = "Garr Stoneward" })
 local rl = raid[2]
 enterRaid("Barrow Deeps", 2900)
 lockout("Barrow Deeps", 2900, 4711)

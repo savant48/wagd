@@ -25,6 +25,7 @@ saveScene("02-leader-not-ml")
 closeLoot()
 W.master = me
 setLeader(raid[2])
+later(5)
 bossDies(3002, "Khalith the Dreadspinner")
 openLoot({ 279496, 278664 }) wait(.5)
 print("ML, not the leader: drops", #L.run.bosses[2].drops, "notice", G.RaidManagerForeverLootNotice and G.RaidManagerForeverLootNotice:IsVisible())
