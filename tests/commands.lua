@@ -7,9 +7,10 @@ F.Loot.open=function() called="loot" end
 F.openSettings=function() called="settings" end
 F.showErrors=function() called="errors" end
 F.toggleDeveloper=function() called="dev" end
+F.Loot.openBonus=function() called="roll" end
 F.toggle=function() called="window" end
-local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev"}
-assert(#F.commands==6)
+local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev",roll="roll"}
+assert(#F.commands==7)
 for _,c in ipairs(F.commands) do
     for _,msg in ipairs({c[1],"  "..c[1]:upper().."  "}) do
         called=nil

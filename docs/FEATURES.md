@@ -135,7 +135,8 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 | Дія | UI | Логіка |
 | --- | --- | --- |
-| `/rmf loot`, КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, ролом та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
+| `/rmf loot`, КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, Roll + Bonus (колонка Total) та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
+| `/rmf roll`: бонус і штраф до ролу (той, хто роздає лут) | `L.openBonus`, `buildBonus`, `paintBonus` | Окреме вікно з учасниками рейду: баланс, поле числа, `+` / `−`. `L.addBonus`, `L.applyBonus` у `L.roll`. [Опис](ROLL-BONUS.md) |
 | Історія події | `L.openEvent`, `buildTableBody`, `paintTable`, `paintEvent` | `L.eventRun` звіряє рейд і КД. Вибір боса та дропа у вікні календаря зберігається окремо від `L.view` |
 | Loot Table, Dismiss, розкладка | `L.offer`, `offerTable`, `arrange`, `L.showSurface` | Спочатку лише РЛ отримує запрошення. Dismiss закриває його. `L.open` створює таблицю на вимогу, `L.inspectActive` підтримує огляд у фоні. Вікна луту стоять по центру екрана й зсуваються вправо лише тоді, коли інакше накрили б панель Developer |
 | Вікна предметів, My answer, іконка Drop | `win.dropIcon`, `showCard`, `paintCard`, `L.prompt` | `L.canAnswer`, `L.vote`, `L.unusable`. Для Auto Pass вікно не створюється |

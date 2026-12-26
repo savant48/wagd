@@ -206,6 +206,7 @@ local function noteButton(parent,x,y,action)
     end
     return b
 end
+local function signed(n) return n>0 and color("+"..n,"77e2cf") or color(tostring(n),"ff8f8f") end
 -- The calendar owns an independent selection. Only the live table wires up loot actions.
 local function buildTableBody(win,state)
     local function picker(x,w,label,i)
@@ -220,18 +221,21 @@ local function buildTableBody(win,state)
     win.item=picker(652,300,"DROP",3)
     u.tipTarget(win.item)
     win.status=text(win,17,106,930,24,"","GameFontHighlightSmall")
-    for _,h in ipairs({{28,"PLAYER"},{259,"CLASS"},{393,"ANSWER"},{560,"WISH"},{649,"EQUIPPED"},{770,"NOTE"},{856,"ROLL"}}) do
-        text(win,h[1],137,h[1]==856 and 112 or 126,20,color(h[2],muted),"GameFontHighlightSmall")
+    for _,h in ipairs({{28,"PLAYER",195},{232,"CLASS",100},{338,"ANSWER",130},{474,"WISH",96},
+        {576,"EQUIPPED",95},{676,"NOTE",50},{731,"ROLL",60},{796,"BONUS",60},{861,"TOTAL",90}}) do
+        text(win,h[1],137,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
     end
     win.rows=u.list(win,16,161,936,382,10,function(row,w,h)
-        row.player=text(row,12,0,227,h)
-        row.class=text(row,243,0,125,h,"","GameFontHighlightSmall")
-        row.answer=text(row,377,0,154,h)
-        row.wish=text(row,544,0,80,h)
-        row.reward=u.icon(row,578,1,h-2)
-        row.gear={u.icon(row,633,1,h-2),u.icon(row,670,1,h-2)}
-        row.letter=noteButton(row,755,1)
-        row.roll=text(row,840,0,77,h)
+        row.player=text(row,12,0,200,h)
+        row.class=text(row,216,0,102,h,"","GameFontHighlightSmall")
+        row.answer=text(row,322,0,132,h)
+        row.wish=text(row,458,0,60,h)
+        row.reward=u.icon(row,520,1,h-2)
+        row.gear={u.icon(row,560,1,h-2),u.icon(row,597,1,h-2)}
+        row.letter=noteButton(row,660,1)
+        row.roll=text(row,715,0,58,h)
+        row.bonus=text(row,780,0,58,h)
+        row.total=text(row,845,0,75,h)
         row:SetScript("OnClick",function(self)
             if state.pick then return state.pick(self.entry.name) end
             if state~=L or not L.leader(L.boss) or L.drop.winner then return end
@@ -266,6 +270,8 @@ local function buildTableBody(win,state)
             row.reward.wishes=u.pairList(head,reward)
         end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
+        row.bonus:SetText(r.bonus and signed(r.bonus) or "")
+        row.total:SetText(r.roll and tostring(L.total(r)) or "")
         row:EnableMouse(not not (state.pick or state==L and L.leader(L.boss) and not L.drop.winner))
         u.active(row,(state==L and selected or state.selected)==r.name or won)
     end)
@@ -413,6 +419,79 @@ function L.openEvent(run,attendance,event)
         if #b.drops>0 then first=b break end
     end
     archive.state.select(run,first,first.drops[1])
+end
+
+-- /rmf roll: the balances of the raid, apart from the loot table.
+local bonus
+local function buildBonus()
+    local w=window("RaidManagerForeverBonusWindow",500,520)
+    L.bonusWindow=w
+    w:SetPoint("CENTER")
+    w:SetClampedToScreen(true)
+    w:SetScript("OnDragStart",function() w:StartMoving() end)
+    w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
+    text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
+    text(w,16,42,470,20,"Added to the next Need roll, then cleared.","GameFontHighlightSmall")
+    for _,h in ipairs({{28,"PLAYER",180},{226,"BALANCE",70}}) do
+        text(w,h[1],68,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
+    end
+    -- Typed numbers belong to players, not to the pooled rows.
+    local typed={}
+    local function add(row,sign)
+        local name=row.entry.name
+        local n=math.floor(math.abs(tonumber(typed[name]) or 0))
+        if n==0 then row.field:SetFocus() return end
+        typed[name]=nil
+        row.field:ClearFocus()
+        if not L.addBonus(name,sign*n) then typed[name]=tostring(n) end
+        L.refresh()
+    end
+    w.rows=u.list(w,16,92,468,412,10,function(row,_,h)
+        row.player=text(row,12,0,190,h)
+        row.balance=text(row,210,0,60,h)
+        local box=u.panel(row,278,3,70,h-6)
+        u.style(box,"input")
+        row.field=CreateFrame("EditBox",nil,box)
+        row.field:SetPoint("TOPLEFT",box,"TOPLEFT",8,0)
+        row.field:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",-8,0)
+        row.field:SetAutoFocus(false)
+        row.field:SetMaxLetters(3)
+        u.font(row.field,13)
+        row.field:SetScript("OnTextChanged",function(self,user)
+            if user and row.entry then typed[row.entry.name]=self:GetText() end
+        end)
+        row.field:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+        row.field:SetScript("OnEnterPressed",function() add(row,1) end)
+        row.plus=button(row,356,3,48,h-6,"+",function() add(row,1) end)
+        row.minus=button(row,412,3,48,h-6,"−",function() add(row,-1) end)
+    end,function(row,e)
+        if row.name~=e.name then row.field:ClearFocus() end
+        row.name=e.name
+        row.player:SetText(e.name)
+        u.tint(row.player,F.hub.classHex(e.name,e.class))
+        local n=L.balance(e.name)
+        row.balance:SetText(n==0 and color("0",muted) or signed(n))
+        row.field:SetText(typed[e.name] or "")
+    end)
+    w.empty=text(w,32,150,436,40,"No raid members","GameFontHighlight","CENTER")
+    return w
+end
+local function paintBonus()
+    if not bonus or not bonus:IsShown() then return end
+    if not L.canBonus() then return bonus:Hide() end
+    local list={}
+    for name,m in pairs((F.preview or F).roster) do list[#list+1]={name=name,class=m.class} end
+    table.sort(list,function(a,b) return a.name<b.name end)
+    bonus.rows:update(list)
+    bonus.empty:SetShown(#list==0)
+end
+function L.openBonus()
+    if not L.canBonus() then F.say("Only the raid leader or Master Looter can change roll bonuses.") return end
+    bonus=bonus or buildBonus()
+    bonus:SetScale((F.guild.settings.uiScale or 85)/100)
+    bonus:Show()
+    if bonus.Raise then bonus:Raise() end
+    paintBonus()
 end
 
 local function build()
@@ -692,6 +771,7 @@ function L.refresh()
     if archive and archive:IsShown() then paintEvent() end
     redrawVotes()
     arrange()
+    paintBonus()
     if not L.visible() then return end
     local b,d=L.boss,L.drop
     local live=L.live(b)

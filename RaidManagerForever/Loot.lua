@@ -62,13 +62,15 @@ local function snapshot(s,name,class,id)
     return {name=name,class=class,p=wish and wish.p,slot=slot,gear=gear(slot,equip),
         auto=auto,answer=auto and 4 or nil,updated=now(),reward=reward}
 end
+function L.total(row) return row.roll and row.roll+(row.bonus or 0) end
 function L.rows(drop)
     local rows = {}
     for _,row in pairs(drop.rows) do rows[#rows+1]=row end
     table.sort(rows,function(a,b)
         if a.answer~=b.answer then return (a.answer or 5)<(b.answer or 5) end
         if a.p~=b.p then return (a.p or 4)<(b.p or 4) end
-        if a.roll~=b.roll then return (a.roll or 0)>(b.roll or 0) end
+        local x,y=L.total(a) or 0,L.total(b) or 0
+        if x~=y then return x>y end
         return a.name<b.name
     end)
     return rows
@@ -168,6 +170,10 @@ local function settle(run,id,expires)
                 else saved.bosses[#saved.bosses+1]=b end
             end
             table.sort(saved.bosses,function(a,b) return a.at<b.at end)
+            for name,value in pairs(run.bonus or {}) do
+                saved.bonus=saved.bonus or {}
+                saved.bonus[name]=(saved.bonus[name] or 0)+value
+            end
             if L.view==run then L.view=saved end
             saved.awaitingID=saved.awaitingID or run.awaitingID
             saved.unsent=saved.unsent or run.unsent
@@ -431,9 +437,45 @@ function L.vote(b,d,n,note)
     if s==F then L.sendVotes(b,false) end
     return true
 end
+-- Roll bonus: the balance a raid leader gives a player waits on the lockout (on the
+-- simulation in Dev) until a roll they take part in with Need.
+L.bonusLimit=999
+local function holder(create)
+    if F.preview then return F.preview end
+    if create then return L.resolve(true) end
+    return L.run
+end
+-- Only the client that rolls can add the balance, so only it keeps balances.
+function L.canBonus()
+    if F.preview then return not F.preview.asRaider end
+    return F.raiding() and L.distributes()
+end
+function L.balance(name)
+    local h=holder()
+    return h and h.bonus and h.bonus[name] or 0
+end
+function L.addBonus(name,value)
+    if not L.canBonus() then return end
+    local h=holder(true)
+    if not h then F.say("The roll bonus works only inside a raid instance.") return end
+    h.bonus=h.bonus or {}
+    local sum=math.max(-L.bonusLimit,math.min(L.bonusLimit,(h.bonus[name] or 0)+value))
+    h.bonus[name]=sum~=0 and sum or nil
+    F.refresh()
+    return true
+end
+function L.applyBonus(d)
+    local h=holder()
+    local list=h and h.bonus
+    if not list then return end
+    for name,r in pairs(d.rows) do
+        if r.answer==1 and not r.auto and list[name] then r.bonus,list[name]=list[name],nil end
+    end
+end
 function L.roll(b,d)
     if not L.leader(b) or not d or b.drops[d.index]~=d or d.winner or not d.started or d.rolled then return end
     for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
+    L.applyBonus(d)
     d.rolled,d.roller=now(),(F.preview or F).name
     if not F.preview then L.sendRoll(b,d,false) end
     F.refresh()
@@ -930,9 +972,16 @@ end
 function L.sendRoll(b,d,manual,repeated)
     if not L.leader(b) or F.preview or not d.rolled then return end
     local names,code=rosterKey(d)
-    local rolls={}
-    for i,name in ipairs(names) do rolls[i]=("%02d"):format(d.rows[name].roll%100) end
-    send(table.concat({"R",b.wire or b.at,d.id,numberOf(b,d),code,table.concat(rolls)},":"),"rolls",manual)
+    -- Applied bonuses follow the rolls: the player's place in the list and balance+2048.
+    local rolls,extra={},{}
+    for i,name in ipairs(names) do
+        local r=d.rows[name]
+        rolls[i]=("%02d"):format(r.roll%100)
+        if r.bonus then extra[#extra+1]=F.encode(i,1)..F.encode(r.bonus+2048,2) end
+    end
+    local packet={"R",b.wire or b.at,d.id,numberOf(b,d),code,table.concat(rolls)}
+    if extra[1] then packet[#packet+1]=table.concat(extra) end
+    send(table.concat(packet,":"),"rolls",manual)
     if not repeated then later(b,"P",share) end
 end
 -- Encode UTF-8 bytes with the wishlist alphabet so chat cannot expand markup,
@@ -1055,15 +1104,22 @@ function L.receive(sender,packet)
         local id,n,name=body:match("^(%d+):(%d+):(.+)$")
         if id and leader then confirmed(b,tonumber(id),tonumber(n),name) end
     elseif kind=="R" and leader then
-        local id,n,key,rolls=body:match("^(%d+):(%d+):(%d+):(%d+)$")
-        if not id then return end
+        local id,n,key,rolls,extra=body:match("^(%d+):(%d+):(%d+):(%d+):?([%w_%-]*)$")
+        if not id or #extra%3~=0 then return end
         local d=findDrop(b,tonumber(id),tonumber(n))
         if not d or not d.started or d.rolled then return end
         local names,code=rosterKey(d)
         if code~=tonumber(key) or #rolls~=#names*2 then return end
+        local bonuses={}
+        for pos=1,#extra,3 do
+            local name=names[F.decode(extra,pos,1)]
+            if not name then return end
+            bonuses[name]=F.decode(extra,pos+1,2)-2048
+        end
         for i,name in ipairs(names) do
             local roll=tonumber(rolls:sub(i*2-1,i*2))
             d.rows[name].roll=roll==0 and 100 or roll
+            d.rows[name].bonus=bonuses[name]
         end
         d.rolled,d.roller=now(),sender
     elseif kind=="V" or kind=="N" then

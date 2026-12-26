@@ -1478,6 +1478,35 @@ local function testRaidLoot()
     local before=me.roll
     L.roll(b,d)
     assert(before==me.roll)
+    -- Roll bonus: adds up, goes below zero, waits for a Need answer, travels with the rolls.
+    do
+        local n2,n3=names.raid2,names.raid3
+        assert(L.addBonus(F.name,5) and L.addBonus(F.name,-10) and L.balance(F.name)==-5)
+        L.addBonus(n2,7) L.addBonus(n2,-7) assert(L.balance(n2)==0)
+        L.addBonus(n2,120) L.addBonus(n3,30)
+        local rows={[F.name]={name=F.name,answer=1},[n2]={name=n2,answer=1},[n3]={name=n3,answer=2}}
+        local drop={rows=rows}
+        L.applyBonus(drop)
+        assert(rows[F.name].bonus==-5 and rows[n2].bonus==120 and not rows[n3].bonus)
+        assert(L.balance(F.name)==0 and L.balance(n2)==0 and L.balance(n3)==30)
+        rows[F.name].roll,rows[n2].roll,rows[n3].roll=90,2,100
+        assert(L.total(rows[F.name])==85 and L.total(rows[n2])==122)
+        local order=L.rows(drop)
+        assert(order[1].name==n2 and order[2].name==F.name and order[3].name==n3)
+        L.addBonus(n3,-30)
+        me.bonus,d.rows[n2].bonus=-105,999
+        local packet=draft(function() L.sendRoll(b,d,true) end)
+        assert(#packet<=255)
+        local mine,roller,rolled=me.roll,d.roller,d.rolled
+        local lead=UnitIsGroupLeader
+        local wire=packet:sub(7)
+        d.rolled,me.bonus,d.rows[n2].bonus=nil,nil,nil
+        UnitIsGroupLeader=function() return true end
+        L.receive(n3,wire)
+        UnitIsGroupLeader=lead
+        assert(me.bonus==-105 and d.rows[n2].bonus==999 and me.roll==mine)
+        me.bonus,d.rows[n2].bonus,d.roller,d.rolled=nil,nil,roller,rolled
+    end
     local rolls=draft(function() L.sendRoll(b,d,true) end)
     local remote=names.raid2
     me.roll,d.rows[remote].roll,d.rows[names.raid3].roll=10,45,100

@@ -253,6 +253,7 @@ F.commands = {
     {"loot", "Raid Loot table"},
     {"settings", "Settings"},
     {"lootsettings", "Loot buttons (raid leader)"},
+    {"roll", "Roll bonus (raid leader)"},
     {"errors", "Error log"},
     {"dev", "Dev simulator", dev=true},
 }
@@ -707,6 +708,7 @@ function events.PLAYER_LOGIN()
         if cmd=="loot" then F.Loot.open()
         elseif cmd=="settings" then F.openSettings()
         elseif cmd=="lootsettings" then F.hub.lootSettings()
+        elseif cmd=="roll" then F.Loot.openBonus()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
         else F.toggle() end
