@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.4
+- Loot history: what cannot be clicked no longer looks like a button or a dropdown.
+
 ## 1.4.3
 - A green tick on every wished item a player is already wearing: in Demand, Gear Check and other players' wishlists.
 
