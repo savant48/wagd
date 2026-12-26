@@ -57,10 +57,9 @@ function R.age(at)
     return T("%d d ago"):format(math.floor(seconds/86400))
 end
 
--- Otherwise a bare body of the same race and sex: the base display of each.
-local bodies={Human={49,50},Orc={51,52},Dwarf={53,54},NightElf={55,56},
-    Scourge={57,58},Tauren={59,60},Gnome={1563,1564},Troll={1478,1479}}
-local function bodyOf(name)
+-- Race and sex as the guild roster's GUID gives them; the client numbers sex 2
+-- for male and 3 for female.
+local function identity(name)
     if not (GetGuildRosterInfo and GetPlayerInfoByGUID) then return end
     for i=1,GetNumGuildMembers() do
         local row={GetGuildRosterInfo(i)}
@@ -69,10 +68,118 @@ local function bodyOf(name)
             if not (F.readable(guid) and guid) then return end
             local _,_,_,race,sex=GetPlayerInfoByGUID(guid)
             if not (F.readable(race) and F.readable(sex) and race) then return end
-            -- The client numbers sex 2 for male and 3 for female.
-            return bodies[race] and bodies[race][sex and sex-1]
+            return race,sex
         end
     end
+end
+
+-- The last resort: the untextured base display of the race and sex.
+local bodies={Human={49,50},Orc={51,52},Dwarf={53,54},NightElf={55,56},
+    Scourge={57,58},Tauren={59,60},Gnome={1563,1564},Troll={1478,1479}}
+local raceIDs={Human=1,Orc=2,Dwarf=3,NightElf=4,Scourge=5,Tauren=6,Gnome=7,Troll=8}
+
+-- The client textures a body only from a player it can see, but can redraw that
+-- one as another race. The sex stays, so the stand-in must have the same one.
+local function fits(unit,sex)
+    if not (UnitSex and UnitIsPlayer) then return false end
+    local player,own=UnitIsPlayer(unit),UnitSex(unit)
+    if not (F.readable(player) and player and F.readable(own) and own==sex) then return false end
+    if unit=="player" or not UnitIsVisible then return true end
+    local seen=UnitIsVisible(unit)
+    return F.readable(seen) and seen and true or false
+end
+local stand={"player","target","mouseover","focus"}
+for _,group in ipairs({{"party",4},{"raid",40},{"nameplate",40}}) do
+    for i=1,group[2] do stand[#stand+1]=group[1]..i end
+end
+local function standIn(sex)
+    for _,unit in ipairs(stand) do
+        if fits(unit,sex) then return unit end
+    end
+end
+
+-- Shirt, tabard, cloak, armour and the two hands; the rest is not visible.
+local visible={1,3,4,5,6,7,8,9,10,15,19,16,17}
+local hands={[16]="MAINHANDSLOT",[17]="SECONDARYHANDSLOT"}
+-- Enum.ItemTryOnReason.DataPending: the item's data was not loaded yet.
+local PENDING=3
+
+-- One scene for the tab, made the first time it is needed. It holds the selected
+-- player only: their race, sex and worn items, with a face that is not theirs.
+local function dresser()
+    local scene,actor,drawn,items,broken
+    local token,loaded=0,0
+    local function dress(mine)
+        if mine~=token or not scene:IsVisible() then return end
+        pcall(actor.Undress,actor)
+        for _,item in ipairs(items) do
+            local ok,result=pcall(actor.TryOn,actor,"item:"..item.id,item.hand)
+            if ok and result==PENDING and C_Item and C_Item.RequestLoadItemDataByID then
+                C_Item.RequestLoadItemDataByID(item.id)
+            end
+        end
+    end
+    -- A client that can't give a scene is asked once, not on every draw.
+    local function create(model)
+        if broken then return false end
+        broken=true
+        local ok,frame=pcall(CreateFrame,"ModelScene",nil,model:GetParent(),"ModelSceneMixinTemplate")
+        if not (ok and frame and frame.TransitionToModelSceneID) then return false end
+        frame:Hide()
+        frame:SetAllPoints(model)
+        frame:SetFrameLevel(model:GetFrameLevel())
+        frame:EnableMouse(false)
+        frame:EnableMouseWheel(false)
+        -- 596 is the dressing room's scene: immediately, discarding the camera.
+        if not pcall(frame.TransitionToModelSceneID,frame,596,1,1,true) then return false end
+        local found,player=pcall(frame.GetPlayerActor,frame)
+        if not (found and player and player.SetModelByUnit) then return false end
+        scene,actor,broken=frame,player,nil
+        return true
+    end
+    local D={}
+    function D.reset() drawn=nil end
+    function D.hide()
+        drawn=nil
+        token=token+1
+        if scene then scene:Hide() end
+    end
+    function D.show(model,name)
+        local race,sex=identity(name)
+        local raceID=race and raceIDs[race]
+        local record=R.record(name)
+        local equip=record and record.equip or F.db[name] and worn(F.db[name].equip)
+        if not (raceID and sex and equip) then return false end
+        local list,key={},{name,raceID,sex}
+        for _,slot in ipairs(visible) do
+            local id=equip[slot] or 0
+            if id~=0 then list[#list+1]={id=id,hand=hands[slot]} end
+            key[#key+1]=id
+        end
+        key=table.concat(key,":")
+        if key==drawn then return true end
+        local unit=standIn(sex)
+        if not unit or not (scene or create(model)) then return false end
+        token=token+1
+        local mine=token
+        items=list
+        scene:Show()
+        local ok,result=pcall(actor.SetModelByUnit,actor,unit,nil,nil,nil,true,nil,raceID)
+        if not ok or result==false then return false end
+        drawn=key
+        -- The stand-in loads in its own clothes: dress when it arrives, and again
+        -- shortly after for a model or an item that was late.
+        if actor.SetOnModelLoadedCallback then
+            actor:SetOnModelLoadedCallback(function()
+                if loaded==token then return end
+                loaded=token
+                dress(token)
+            end)
+        end
+        for _,delay in ipairs({0.2,1,3}) do C_Timer.After(delay,function() dress(mine) end) end
+        return true
+    end
+    return D
 end
 
 function R.build(page)
@@ -119,8 +226,10 @@ function R.build(page)
     local empty=text(page,250,180,734,60,"","GameFontHighlight","CENTER")
     empty:SetWordWrap(true)
 
-    -- The bare body and the live model are told apart by a note over the model.
-    local drawn,note
+    -- A live model needs no note; the dressed stand-in and the bare body say
+    -- what is not real about them.
+    local drawn,note,line
+    local dressed=dresser()
     local function draw(model,name)
         if not note then
             note=panel(model:GetParent(),0,0,116,66)
@@ -128,23 +237,33 @@ function R.build(page)
             note:SetPoint("BOTTOM",model,"BOTTOM",0,8)
             note:SetFrameLevel(model:GetFrameLevel()+2)
             F.ThemeManager.shape(note,"BACKGROUND"):SetColorTexture(0,0,0,.6)
-            local line=text(note,4,3,108,60,"","GameFontHighlightSmall","CENTER")
+            line=text(note,4,3,108,60,"","GameFontHighlightSmall","CENTER")
             line:SetWordWrap(true)
-            F.caption(line,"The model appears when the player is near you or in your group.")
         end
         local unit=F.hub.unitOf(name)
-        local body=not unit and bodyOf(name)
+        if not unit and dressed.show(model,name) then
+            model:Hide()
+            drawn=nil
+            F.caption(line,"The face and hair are not this player's.")
+            note:Show()
+            return
+        end
+        dressed.hide()
+        local race,sex
+        if not unit then race,sex=identity(name) end
+        local body=race and bodies[race] and bodies[race][sex and sex-1]
         model:SetShown(unit~=nil or body~=nil)
         local key=(unit or body) and (unit or body).."\n"..name
         if key and key~=drawn then
             if unit then model:SetUnit(unit) else model:SetDisplayInfo(body) end
         end
         drawn=key
+        if not unit then F.caption(line,"The model appears when a player of the same sex is near you.") end
         note:SetShown(not unit)
     end
     local doll=panel(page,250,0,734,488)
     ui.paperDoll(doll,{name=function() return selected end,draw=draw,center=.17,compact=200})
-    doll:SetScript("OnShow",function() drawn=nil end)
+    doll:SetScript("OnShow",function() drawn=nil dressed.reset() end)
     doll.resize(734,488)
     page.resize=function(w,h) doll.resize(734*w/984,h) end
 

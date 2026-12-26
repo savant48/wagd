@@ -40,6 +40,16 @@ function methods:Stop() self.playing=false end
 function methods:IsPlaying() return self.playing or false end
 function methods:SetUnit(unit) self.unit,self.display=unit,nil end
 function methods:SetDisplayInfo(id) self.display,self.unit=id,nil end
+-- ModelScene and its player actor.
+methods.TransitionToModelSceneID,methods.EnableMouseWheel,methods.SetAllPoints=noop,noop,noop
+function methods:GetPlayerActor() self.actor=self.actor or widget(self) return self.actor end
+function methods:SetModelByUnit(unit,_,_,_,_,_,race)
+    self.standIn,self.race,self.tried=unit,race,{}
+    self.loads=(self.loads or 0)+1
+    return true
+end
+function methods:Undress() self.tried={} end
+function methods:TryOn(link,hand) self.tried[#self.tried+1]=link..(hand and " "..hand or "") return 0 end
 methods.SetThickness,methods.SetStartPoint,methods.SetEndPoint=noop,noop,noop
 methods.CreateTexture=widget
 methods.CreateFontString=widget

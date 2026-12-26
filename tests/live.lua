@@ -1446,7 +1446,8 @@ local function testGear()
     local seen=names.raid2 names.raid2=nil
     box:SetText("rai") advance(1)
     assert(not model:visible() and shown("The model appears"),"race still unknown")
-    -- With the race and sex from the roster GUID a bare body stands in.
+    -- With the race and sex from the roster GUID: the bare body while nobody of
+    -- that sex is around, then the dressed stand-in.
     local roster=GetGuildRosterInfo
     GetGuildRosterInfo=function(i)
         local row={({names.raid1,seen,names.raid3})[i],"Rank",2,60}
@@ -1456,8 +1457,43 @@ local function testGear()
     GetPlayerInfoByGUID=function(guid)
         if guid=="Player-2" then return "Mage","MAGE","Night Elf","NightElf",3 end
     end
+    local savedSex,savedPlayer=UnitSex,UnitIsPlayer
+    local sexes={}
+    UnitSex=function(unit) return sexes[unit] end
+    UnitIsPlayer=function(unit) return sexes[unit]~=nil end
+    local function actors()
+        local out={}
+        for i=before+1,#frames do
+            if frames[i].loads then out[#out+1]=frames[i] end
+        end
+        return out
+    end
+    sexes.player=2
     box:SetText("summ") advance(1)
-    assert(model:visible() and model.display==56 and shown("The model appears"))
+    assert(model:visible() and model.display==56 and shown("The model appears"),"no stand-in of that sex")
+    assert(#actors()==0,"no scene without a stand-in")
+    sexes.player=3
+    -- One's own character stands in when the sex matches: their race and items.
+    box:SetText("sum") advance(4)
+    local actor=actors()[1]
+    assert(#actors()==1 and actor.standIn=="player" and actor.race==4 and actor.parent:visible())
+    assert(table.concat(actor.tried,",")=="item:102,item:500 MAINHANDSLOT",table.concat(actor.tried,","))
+    assert(not model:visible() and shown("face and hair") and not shown("The model appears"))
+    local loads=actor.loads
+    a.refresh() advance(1)
+    assert(actor.loads==loads,"nothing is loaded again for the same look")
+    -- Somebody else of that sex stands in when one's own character can't.
+    box:SetText("zzz") advance(1)
+    assert(not actor.parent:visible(),"the scene goes away with the selection")
+    sexes.player,sexes.target=2,3
+    box:SetText("summ") advance(4)
+    assert(#actors()==1 and actor.standIn=="target" and actor.parent:visible(),"one scene, reused")
+    -- A live unit still wins over the stand-in.
+    names.raid2=seen
+    box:SetText("rain") advance(1)
+    assert(model.unit=="raid2" and model:visible() and not actor.parent:visible())
+    UnitSex,UnitIsPlayer=savedSex,savedPlayer
+    names.raid2=nil
     GetGuildRosterInfo,GetPlayerInfoByGUID=roster,nil
     names.raid2=seen
     box:SetText("rain") advance(1)
@@ -1496,6 +1532,39 @@ local function testGear()
     press("Noto Sans")
     assert(a.guild.settings.font=="NotoSans")
     a.hub.go(1)
+    RaidManagerForeverWindow:Hide()
+    -- A scene without a player actor is tried once, and the bare body stays.
+    local made,create,methods=0,CreateFrame,getmetatable(model).__index
+    local getActor,playerInfo,guildRow=methods.GetPlayerActor,GetPlayerInfoByGUID,GetGuildRosterInfo
+    local oldSex,oldPlayer=UnitSex,UnitIsPlayer
+    methods.GetPlayerActor=function() end
+    CreateFrame=function(kind,...) if kind=="ModelScene" then made=made+1 end return create(kind,...) end
+    GetGuildRosterInfo=function(i)
+        local row={({a.name,b.name,names.raid3})[i],"Rank",2,60}
+        row[9],row[11],row[17]=true,"MAGE","Player-"..i
+        return unpack(row,1,17)
+    end
+    GetPlayerInfoByGUID=function() return "Mage","MAGE","Night Elf","NightElf",3 end
+    UnitSex,UnitIsPlayer=function() return 3 end,function() return true end
+    local first=names.raid1 names.raid1=nil
+    before=#frames
+    active=b b.toggle() b.hub.go(1)
+    press("Gear Check") advance(1)
+    for _,f in ipairs(frames) do
+        if f.scripts.OnTextChanged and f.scripts.OnEscapePressed and f:visible() then box=f end
+    end
+    box:SetText(a.name) advance(1)
+    b.refresh() advance(1)
+    b.refresh() advance(1)
+    assert(made==1,"one attempt, not one per draw: "..made)
+    local bare
+    for i=1,#frames do
+        if frames[i].display==56 and frames[i]:visible() then bare=true end
+    end
+    assert(bare,"bare body when the scene fails")
+    names.raid1=first
+    methods.GetPlayerActor,CreateFrame,GetPlayerInfoByGUID,GetGuildRosterInfo=getActor,create,playerInfo,guildRow
+    UnitSex,UnitIsPlayer=oldSex,oldPlayer
     RaidManagerForeverWindow:Hide()
     print("Gear Check: own data, addon-only list, search, tab and model OK")
 end
