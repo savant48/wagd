@@ -116,13 +116,39 @@ expect(lens, "no search button at the auction house")
 hover(lens)
 wait(.3)
 saveScene("auction")
+-- From the Sell page, where the search box is hidden and is emptied when shown again.
+G.AuctionHouseFrame:SetDisplayMode(G.AuctionHouseFrameDisplayMode.ItemSell)
 click(lens)
 wait(.5)
 local house = G.AuctionHouseFrame
 expect(house and house:IsShown(), "the game's auction window")
 local name = query and query.searchString
 expect(name == "Earthroot" or name == "Silverleaf" or name == "Empty Vial", "searched: " .. tostring(name))
-expect(query and #query.filters == 1 and query.filters[1] == G.Enum.AuctionHouseFilter.ExactMatch, "exact match only")
+-- The same query as the game's Search button sends.
+local asked = query
+query = nil
+house.SearchBar:StartSearch()
+expect(query and query.searchString == asked.searchString and #query.filters == #asked.filters, "differs from the Search button")
+for _, filter in ipairs(asked.filters) do expect(filter ~= G.Enum.AuctionHouseFilter.ExactMatch, "exact match asked") end
+query = asked
+-- Opening the reagent in the results: the game's buy page with one lot on sale.
+local wantedName = asked.searchString
+local wantedId = wantedName == "Earthroot" and 2449 or wantedName == "Silverleaf" and 765 or 3371
+bags[wantedId] = 0
+G.C_AuctionHouse.GetItemKeyInfo = function() return { itemName = wantedName, isCommodity = true, quality = 1, iconFileID = 134400, itemID = wantedId } end
+G.C_AuctionHouse.GetCommoditySearchResultsQuantity = function() return 200 end
+G.C_AuctionHouse.HasFullCommoditySearchResults = function() return true end
+G.C_AuctionHouse.HasSearchResults = function() return true end
+G.C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
+G.C_AuctionHouse.GetCommoditySearchResultInfo = function() return { itemID = wantedId, quantity = 200, numOwnerItems = 0, unitPrice = 25, owners = {}, auctionID = 1, containsOwnerItem = false } end
+local buy = house.CommoditiesBuyFrame
+buy:SetItemIDAndPrice(wantedId, 25)
+house:SetDisplayMode(G.AuctionHouseFrameDisplayMode.CommoditiesBuy)
+sim.fireEvent("COMMODITY_SEARCH_RESULTS_RECEIVED")
+wait(.5)
+local amount = buy.BuyDisplay.QuantityInput:GetQuantity()
+expect(amount == 2, "the amount still missing: " .. tostring(amount))
+saveScene("amount")
 expect(house.SearchBar.SearchBox:GetText() == name, "the search box: " .. tostring(house.SearchBar.SearchBox:GetText()))
 saveScene("searched")
 G.AuctionHouseFrame:Hide()

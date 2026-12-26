@@ -67,19 +67,49 @@ end
 -- The game's auction house window, while it is open.
 local function auction()
     local frame=AuctionHouseFrame
-    if frame and frame:IsShown() and frame.SendBrowseQuery then return frame end
+    if frame and frame:IsShown() and frame.SearchBar then return frame end
 end
--- The name goes into the search box and only that item is searched for: a category
--- or a filter chosen earlier could hide it.
-local function search(item)
+-- The reagent last searched for and how many the list takes, to fill in the amount
+-- when the player opens it in the results. Buying stays the player's own click.
+local wanted,hooked
+local function fillAmount()
+    local frame=auction()
+    local page=frame and frame.CommoditiesBuyFrame
+    if not wanted or wanted.done or not page or not page:IsShown() then return end
+    local display=page.BuyDisplay
+    -- Before the lots arrive the game would show the amount without its price.
+    if page:GetItemID()~=wanted.item or not display.resultsLoaded then return end
+    -- Once for each opening: an amount the player types is left alone.
+    wanted.done=true
+    local missing=wanted.count-have(wanted.item)
+    if missing>0 then
+        -- What a click on a lot does: the game caps it at what is on sale and prices it.
+        frame:TriggerEvent(AuctionHouseFrameMixin.Event.CommoditiesQuantitySelectionChanged,missing)
+    end
+end
+local function want(frame,item,count)
+    wanted={item=item,count=count}
+    local page=frame.CommoditiesBuyFrame
+    if not hooked and page and page.SetItemIDAndPrice then
+        hooked=true
+        hooksecurefunc(page,"SetItemIDAndPrice",function() if wanted then wanted.done=nil end end)
+    end
+end
+
+-- The name goes into the search box, then the game's own Search button is pressed for
+-- the player: a query built here, asking for an exact match, found nothing in the game.
+local function search(item,count)
     local frame,name=auction(),C_Item.GetItemInfo(item)
     if not frame then return end
     if not name then F.say("The item link is still loading. Try again in a moment.") return end
+    -- A category chosen earlier could hide the item.
     local categories=frame.GetCategoriesList and frame:GetCategoriesList()
     if categories then categories:SetSelectedCategory(nil) end
-    frame:SendBrowseQuery(name,0,0,{Enum.AuctionHouseFilter.ExactMatch})
-    -- After the query, which brings the Buy page and its search box into view.
+    -- First the Buy page: showing its search box empties it.
+    frame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+    want(frame,item,count)
     frame.SearchBar:SetSearchText(name)
+    frame.SearchBar:StartSearch()
 end
 
 -- "capped" is the line under one recipe: it never shows more in the bags than it takes.
@@ -99,7 +129,7 @@ local function reagentRow(list,y,entry,capped)
     list:label(list.w-4-wide-lens,y,wide,row,amount,owned>=entry.count and green or white,12,true,"RIGHT")
     -- Always there, dim away from the auction house. It stays enabled for its tooltip.
     local open=auction()~=nil
-    local find=list:button(list.w-20,y+1,18,18,"",function() search(entry.id) end,"soft")
+    local find=list:button(list.w-20,y+1,18,18,"",function() search(entry.id,entry.count) end,"soft")
     H.symbol(find,9,3,3,12,open and gold or muted)
     tipOn(find,open and "Search at the auction house" or "Open the auction house to search")
     if not open then find:SetAlpha(.45) H.still(find) end
@@ -294,8 +324,14 @@ local events=CreateFrame("Frame")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("AUCTION_HOUSE_SHOW")
 events:RegisterEvent("AUCTION_HOUSE_CLOSED")
+local lots={COMMODITY_SEARCH_RESULTS_RECEIVED=true,COMMODITY_SEARCH_RESULTS_UPDATED=true,
+    COMMODITY_SEARCH_RESULTS_ADDED=true}
+for event in pairs(lots) do events:RegisterEvent(event) end
 events:SetScript("OnEvent",function(_,event)
     if event=="BAG_UPDATE_DELAYED" then return shop.refresh() end
+    -- After the game's own handlers have taken the lots in.
+    if lots[event] then return C_Timer.After(0,fillAmount) end
+    if event=="AUCTION_HOUSE_CLOSED" then wanted=nil end
     -- The game shows or hides its window around these events, not always before them.
     C_Timer.After(0,function()
         if win and win:IsShown() then place() end

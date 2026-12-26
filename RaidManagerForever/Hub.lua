@@ -186,6 +186,22 @@ local function watch()
     local at=host or lamp
     if at then light(under(at.surface)) else watcher:Hide() end
 end
+-- A tooltip is costly to build, and while the wheel turns a list a new row comes under
+-- the mouse every frame: it is shown once the wheel has rested.
+local REST=.15
+local wheeled,resting
+local function rested()
+    local left=wheeled+REST-GetTime()
+    if left>0 then C_Timer.After(left,rested) return end
+    local b=resting
+    resting=nil
+    if b and b.enter and b:IsVisible() and b:IsMouseOver() then b.enter() end
+end
+local function tipOf(b)
+    if not wheeled or GetTime()-wheeled>=REST then b.enter() return end
+    if not resting then C_Timer.After(REST,rested) end
+    resting=b
+end
 local function enter(b)
     host=b.hosts and b or nil
     light(under(b.surface))
@@ -196,7 +212,7 @@ local function enter(b)
         end
         watcher:Show()
     end
-    if b.enter then b.enter() end
+    if b.enter then tipOf(b) end
 end
 -- The client may report a text the addon wrote itself; only a new one counts.
 local function input(box)
@@ -435,7 +451,7 @@ local function track(handle,begin,move,done)
     handle:SetScript("OnHide",stop)
 end
 function Surface:scrollTo(offset,animating)
-    if not animating then self.viewport:SetScript("OnUpdate",nil) end
+    if not animating then self.viewport:SetScript("OnUpdate",nil) self.wheelTo=nil end
     self.offset=clamp(math.floor(offset+.5),0,self.limit)
     self.viewport:SetVerticalScroll(self.offset)
     if self.limit>0 then
@@ -478,9 +494,23 @@ function Surface:scroll(key,x,y,w,h)
         list.rail:SetFrameLevel(self.frame:GetFrameLevel()+8)
         list.thumb=U.panel(list.rail,0,0,7,1)
         F.ThemeManager.skinScroll(list.rail,list.thumb)
+        -- A fast wheel sends several steps a frame, and each repaint of the rows is
+        -- costly: the first step is shown at once, the rest once a frame.
+        local function follow()
+            local to=list.wheelTo
+            if to==list.offset then
+                list.wheelTo=nil
+                viewport:SetScript("OnUpdate",nil)
+            else list:scrollTo(to,true) end
+        end
         local function wheel(_,delta)
             touched(list)
-            list:scrollTo(list.offset-delta*52)
+            wheeled=GetTime()
+            local to=clamp(math.floor((list.wheelTo or list.offset)-delta*52+.5),0,list.limit)
+            if list.wheelTo then list.wheelTo=to return end
+            list:scrollTo(to)
+            list.wheelTo=to
+            viewport:SetScript("OnUpdate",follow)
         end
         viewport:SetScript("OnMouseWheel",wheel)
         list.rail:EnableMouseWheel(true)

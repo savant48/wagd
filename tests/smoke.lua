@@ -4013,6 +4013,23 @@ local function testProfessionFilters()
         H.redraw()
         rows,makers=H.body.scrolls.reagents,H.body.scrolls.makers
         assert(rows.limit>0 and rows.used.item<30 and makers.h>=90,makers.h)
+        -- A fast wheel: one step at once, the rest together on the next frame, and
+        -- the tooltip of what comes under the mouse waits until the wheel rests.
+        local view=rows.viewport
+        for _=1,3 do view.scripts.OnMouseWheel(view,-1) end
+        assert(rows.offset==52,rows.offset)
+        local row,tips=rows.pool.item[1],0
+        local tip=row.enter
+        row.enter=function() tips=tips+1 end
+        row.IsMouseOver=function() return true end
+        row.scripts.OnEnter(row)
+        assert(tips==0)
+        view.scripts.OnUpdate(view,.02)
+        assert(rows.offset==156,rows.offset)
+        view.scripts.OnUpdate(view,.02)
+        assert(not view.scripts.OnUpdate and not rows.wheelTo)
+        advance(1)
+        row.IsMouseOver,row.enter=nil,tip
         rows:scrollTo(rows.limit)
         assert(visible("Mat 8130"))
         rows:scrollTo(0)
@@ -4116,22 +4133,63 @@ local function testProfessionFilters()
     GameTooltip.SetText=function(_,text) said=text end
     dim(true)
     assert(said=="Open the auction house to search")
-    local query,typed,category
-    Enum=Enum or {}
-    local house=Enum.AuctionHouseFilter
-    Enum.AuctionHouseFilter={ExactMatch=5}
+    local query,typed,category,page
+    AuctionHouseFrameDisplayMode={Buy="buy"}
     AuctionHouseFrame=CreateFrame("Frame",nil,UIParent)
-    AuctionHouseFrame.SearchBar={SetSearchText=function(_,text) typed=text end}
+    AuctionHouseFrame.SetDisplayMode=function(_,mode) page,typed=mode,nil end
+    AuctionHouseFrame.SearchBar={SetSearchText=function(_,text) typed=text end,
+        StartSearch=function() query=typed end}
     AuctionHouseFrame.GetCategoriesList=function() return {SetSelectedCategory=function(_,c) category=c or "none" end} end
-    AuctionHouseFrame.SendBrowseQuery=function(_,text,low,high,filters) query={text,low,high,filters[1],#filters} end
     event("AUCTION_HOUSE_SHOW") advance(1)
     -- Two recipes of two reagents each, and the two totals.
     assert(#lenses()==6,#lenses())
     dim(false)
     assert(said=="Search at the auction house")
     lenses()[1].action()
-    assert(query[1]=="Mat 8001" and typed=="Mat 8001" and category=="none")
-    assert(query[2]==0 and query[3]==0 and query[4]==5 and query[5]==1)
+    -- The Buy page first, then the text, then the game's own search.
+    assert(page=="buy" and query=="Mat 8001" and typed=="Mat 8001" and category=="none")
+    -- The searched reagent opened in the results gets what is still missing.
+    local amounts_,onSale={},{}
+    local hook=hooksecurefunc
+    hooksecurefunc=hooksecurefunc or function(object,name,after)
+        local own=object[name]
+        object[name]=function(...) own(...) after(...) end
+    end
+    AuctionHouseFrameMixin={Event={CommoditiesQuantitySelectionChanged="quantity"}}
+    local page=CreateFrame("Frame",nil,UIParent)
+    page.BuyDisplay={}
+    page.SetItemIDAndPrice=function(self,id) self.item,self.BuyDisplay.resultsLoaded=id,false end
+    page.GetItemID=function(self) return self.item end
+    AuctionHouseFrame.CommoditiesBuyFrame=page
+    AuctionHouseFrame.TriggerEvent=function(_,name,n) assert(name=="quantity") amounts_[#amounts_+1]=n end
+    local function results()
+        page.BuyDisplay.resultsLoaded=true
+        event("COMMODITY_SEARCH_RESULTS_RECEIVED") advance(1)
+    end
+    local function open(id) page:SetItemIDAndPrice(id) results() end
+    local held=bags[8001]
+    bags[8001]=5
+    -- The total line of 8001 takes 32, the line under Iron Plate 24.
+    lenses()[5].action()
+    open(8002)
+    assert(#amounts_==0,"another item is left alone")
+    open(8001)
+    assert(#amounts_==1 and amounts_[1]==27,tostring(amounts_[1]))
+    results()
+    assert(#amounts_==1,"filled once an opening")
+    open(8001)
+    assert(#amounts_==2)
+    lenses()[1].action()
+    open(8001)
+    assert(amounts_[3]==19,tostring(amounts_[3]))
+    bags[8001]=40
+    open(8001)
+    assert(#amounts_==3,"nothing is missing")
+    event("AUCTION_HOUSE_CLOSED") advance(1)
+    bags[8001]=5
+    open(8001)
+    assert(#amounts_==3,"a new visit starts clean")
+    bags[8001],hooksecurefunc,AuctionHouseFrameMixin=held,hook,nil
     -- A name the client has not sent yet: nothing is searched.
     query=nil
     lenses()[6].action()
@@ -4142,7 +4200,7 @@ local function testProfessionFilters()
     dim(true)
     assert(not query and said=="Open the auction house to search")
     GameTooltip.SetText=tipText
-    AuctionHouseFrame,Enum.AuctionHouseFilter=nil,house
+    AuctionHouseFrame,AuctionHouseFrameDisplayMode=nil,nil
     -- Collapsed, a recipe is one line; the totals collapse too.
     click("–")
     assert(not items[1].open)
