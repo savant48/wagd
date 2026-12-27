@@ -98,6 +98,7 @@ function methods:IsMouseOver() return false end
 function methods:SetAttribute(k,v) self[k]=v end
 function methods:SetChecked(value) self.checked=value end
 function methods:GetAttribute(k) return self[k] end
+function methods:SetParent(parent) self.parent=parent end
 function methods:visible() return self.shown and (not self.parent or self.parent:visible()) end
 methods.IsVisible=methods.visible
 function CreateFrame(kind,name,p) local f=widget(p) if name then _G[name]=f end return f end
