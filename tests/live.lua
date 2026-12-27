@@ -1483,13 +1483,9 @@ local function testGear()
         for _,actor in ipairs(actors()) do if actor.tag==tag then return actor end end
     end
     local function unitEvent()
-        for i=before+1,#frames do
-            local w=frames[i]
-            if w.scripts.OnEvent and w.events and w.events.NAME_PLATE_UNIT_ADDED then
-                return w.scripts.OnEvent(w,"PLAYER_TARGET_CHANGED")
-            end
-        end
-        error("the doll listens to no unit events")
+        local watcher=a.gear.watcher
+        assert(watcher.events.NAME_PLATE_UNIT_ADDED,"no unit events")
+        watcher.scripts.OnEvent(watcher,"PLAYER_TARGET_CHANGED")
     end
     -- A male viewer and nobody female around: grey, and said so. One's own
     -- character already gives the male bodies of every race.
@@ -1569,6 +1565,31 @@ local function testGear()
     assert(a.guild.settings.font=="NotoSans")
     a.hub.go(1)
     RaidManagerForeverWindow:Hide()
+    -- A man met while the window is shut: his sex's bodies are kept for later.
+    local d=client(names.raid3)
+    local savedSex,savedPlayer,savedCombat=UnitSex,UnitIsPlayer,InCombatLockdown
+    local met,fight={},true
+    UnitSex=function(unit) return met[unit] end
+    UnitIsPlayer=function(unit) return met[unit]~=nil end
+    InCombatLockdown=function() return fight end
+    local had=#frames
+    local function loaded()
+        local n=0
+        for i=had+1,#frames do if frames[i].loads then n=n+1 end end
+        return n
+    end
+    local function meet() d.gear.watcher.scripts.OnEvent(d.gear.watcher,"UPDATE_MOUSEOVER_UNIT") end
+    met.mouseover=2
+    meet()
+    assert(loaded()==0,"nothing is loaded in a fight")
+    fight=false
+    meet()
+    assert(loaded()==8,"eight races of one sex: "..loaded())
+    meet()
+    assert(loaded()==8,"once")
+    met.mouseover=nil
+    UnitSex,UnitIsPlayer,InCombatLockdown=savedSex,savedPlayer,savedCombat
+
     -- A scene without a player actor is tried once, and the bare body stays.
     local made,create,methods=0,CreateFrame,getmetatable(model).__index
     local getActor,playerInfo,guildRow=methods.GetPlayerActor,GetPlayerInfoByGUID,GetGuildRosterInfo

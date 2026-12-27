@@ -111,7 +111,7 @@ local PENDING=3
 -- holds worn items only, with a face that is not the player's.
 local function dresser()
     local looks,captured={},{}
-    local host,current,drawn,broken
+    local holder,host,current,drawn,broken
     local token=0
     local function dress(look)
         if not (look.items and look.scene:IsVisible()) then return end
@@ -123,12 +123,19 @@ local function dresser()
             end
         end
     end
+    -- Bodies are loaded before there is a window, so a scene starts in a hidden
+    -- frame of its own and moves to the doll when it is first shown.
     local function create(race,sex)
-        local ok,frame=pcall(CreateFrame,"ModelScene",nil,host:GetParent(),"ModelSceneMixinTemplate")
+        if not holder then
+            holder=CreateFrame("Frame",nil,UIParent)
+            holder:SetSize(168,300)
+            holder:SetPoint("CENTER")
+            holder:Hide()
+        end
+        local ok,frame=pcall(CreateFrame,"ModelScene",nil,holder,"ModelSceneMixinTemplate")
         if not (ok and frame and frame.TransitionToModelSceneID) then return end
         frame:Hide()
-        frame:SetAllPoints(host)
-        frame:SetFrameLevel(host:GetFrameLevel())
+        frame:SetAllPoints(holder)
         frame:EnableMouse(false)
         frame:EnableMouseWheel(false)
         -- 596 is the dressing room's scene: immediately, discarding the camera.
@@ -137,7 +144,7 @@ local function dresser()
         -- itself it gives the viewer's, which cuts a tall race down to its legs.
         local found,actor=pcall(frame.GetPlayerActor,frame,nil,false,race,sex)
         if not (found and actor and actor.SetModelByUnit) then return end
-        return {scene=frame,actor=actor,race=race}
+        return {scene=frame,actor=actor,race=race,sex=sex}
     end
     -- A client that can't give a scene is asked once, not on every draw.
     local function get(race,sex)
@@ -177,7 +184,7 @@ local function dresser()
     -- The first player of a sex to be near gives the bodies of all eight races, so
     -- nobody has to stay near for the next player looked at.
     function D.capture()
-        if not host then return end
+        if broken or captured[2] and captured[3] then return end
         for sex=2,3 do
             local unit=not captured[sex] and standIn(sex)
             if unit then
@@ -214,6 +221,10 @@ local function dresser()
         D.hide()
         current,drawn=look,key
         look.items=list
+        look.scene:SetParent(host:GetParent())
+        look.scene:ClearAllPoints()
+        look.scene:SetAllPoints(host)
+        look.scene:SetFrameLevel(host:GetFrameLevel())
         look.scene:Show()
         local mine=token
         dress(look)
@@ -223,7 +234,7 @@ local function dresser()
             dress(look)
             -- The body never arrived: forget it and draw what there is.
             if delay==3 and lost(look) then
-                look.ready,drawn=false,nil
+                look.ready,drawn,captured[look.sex]=false,nil,nil
                 D.redraw()
             end
         end) end
@@ -231,6 +242,26 @@ local function dresser()
     end
     return D
 end
+
+local dressed=dresser()
+-- Bodies are taken whenever a player of a sex is first met, window open or not,
+-- so they are there by the time the tab is opened. Not in a fight: each sex is
+-- eight models to load.
+local redraw
+local function watch()
+    if not InCombatLockdown() then dressed.capture() end
+    if redraw then redraw() end
+end
+local watcher=CreateFrame("Frame")
+R.watcher=watcher
+for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","PLAYER_TARGET_CHANGED",
+    "UPDATE_MOUSEOVER_UNIT","PLAYER_FOCUS_CHANGED","GROUP_ROSTER_UPDATE","NAME_PLATE_UNIT_ADDED"}) do
+    watcher:RegisterEvent(event)
+end
+watcher:SetScript("OnEvent",function(_,event)
+    -- One's own body is not there the moment the world is.
+    if event=="PLAYER_ENTERING_WORLD" then C_Timer.After(5,watch) else watch() end
+end)
 
 function R.build(page)
     local ui=F.ui
@@ -279,7 +310,7 @@ function R.build(page)
     -- A live model needs no note; the dressed stand-in and the bare body say
     -- what is not real about them.
     local drawn,note,line,waiting
-    local dressed,doll=dresser()
+    local doll
     local function draw(model,name)
         if not note then
             note=panel(model:GetParent(),0,0,116,66)
@@ -328,13 +359,7 @@ function R.build(page)
     doll:SetScript("OnShow",function() drawn=nil dressed.reset() end)
     doll.resize(734,488)
     -- A player of a missing sex may turn up at any moment: redraw without a new click.
-    for _,event in ipairs({"PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","PLAYER_FOCUS_CHANGED",
-        "GROUP_ROSTER_UPDATE","NAME_PLATE_UNIT_ADDED"}) do doll:RegisterEvent(event) end
-    doll:SetScript("OnEvent",function()
-        if not doll:IsVisible() then return end
-        dressed.capture()
-        if waiting then doll.render() end
-    end)
+    redraw=function() if waiting and doll:IsVisible() then doll.render() end end
     page.resize=function(w,h) doll.resize(734*w/984,h) end
 
     local shownQuery

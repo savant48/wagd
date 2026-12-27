@@ -53,6 +53,10 @@ local function onScreen()
     end
 end
 
+-- One's own sex is taken with the window still shut.
+fire("PLAYER_TARGET_CHANGED")
+wait(1)
+expect(rmfScenes and #rmfScenes == 8, "eight bodies before the window opens: " .. tostring(rmfScenes and #rmfScenes))
 openAddon("Raids & Wishlist")
 click("Gear Check")
 wait(1)
