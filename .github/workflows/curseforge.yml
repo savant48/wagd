@@ -1,0 +1,24 @@
+name: Publish to CurseForge
+
+# Run it with the "Run workflow" button, or push a tag such as v1.4.7.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        run: |
+          grep -qE "^## Version: ${GITHUB_REF_NAME#v}[[:space:]]*$" RaidManagerForever/RaidManagerForever.toc
+      - name: Build and upload
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: python3 publish_curseforge.py

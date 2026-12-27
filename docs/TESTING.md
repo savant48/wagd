@@ -436,3 +436,12 @@ Lua: `testOwned` у `tests/smoke.lua` і блок «Received items» у `tests/l
 4. Вийди з інста: у другого гравця (Gear Check) за кілька десятків секунд ті самі галочки, що й у тебе.
 5. Під час бою з босом не має бути Lua-помилок; перевір `/rmf errors`.
 6. Якщо трейд не знімає галочку, виконай з відкритим трейдом: `/run print(GetTradePlayerItemLink(1))`.
+
+## Залити на CurseForge з GitHub
+
+[curseforge.yml](../.github/workflows/curseforge.yml) збирає ZIP тим самим `pack_curseforge.py` і заливає його в проєкт `1900939` через [publish_curseforge.py](../publish_curseforge.py). Changelog файлу — розділ поточної версії з `CHANGELOG.en.md`, версія гри — з `## Interface` у TOC.
+
+1. Один раз: репозиторій → Settings → Secrets and variables → Actions → New repository secret, назва `CF_API_KEY`, значення — [токен CurseForge](https://authors.curseforge.com/#/settings/api-tokens).
+2. Actions → Publish to CurseForge → Run workflow, або запуш тег `v<версія>` (не та версія в TOC зупиняє запуск).
+
+Кожен запуск створює новий файл, тож одну версію двічі не заливай. Локально без заливання: `python publish_curseforge.py --dry-run` (залишає ZIP у корені; перед повтором видали його).

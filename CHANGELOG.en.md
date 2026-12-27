@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.7
+- Raid summon: raiders ask a warlock for a summon, warlocks see the queue (`/rmf summon`).
+
 ## 1.4.6
 - Professions: the item tooltip opens only over the recipe name itself; reagents show over the whole cell.
 
