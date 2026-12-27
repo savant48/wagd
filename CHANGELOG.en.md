@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.15
+- The roll bonus is now kept per roster and never expires. The raid's roster comes from the calendar event, or the raid leader picks it in `/rmf roll`.
+- Players spend their points themselves: a “Use my bonus roll” box on the vote card, on one item. A penalty applies by itself.
+- Points and penalties are taken only when your answer on the item is the highest one: Need, else Upgrade, else Offspec.
+- The raid leader can switch the bonus off for the current raid, for everybody or for one player.
+- Need is now only for items with P1 on your wish list.
+- Bags, recipes and mounts: everybody can Need them. Epic and better ones can be voted on even when they are not in the catalog.
+- Restart the game completely after updating. Everybody in the raid needs the update.
+
 ## 1.4.14
 - Raid Browser: every stat of an item is listed, not just the first four. A long line wraps, and in a narrow window the rows grow taller.
 
