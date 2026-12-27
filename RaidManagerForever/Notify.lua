@@ -8,8 +8,8 @@ F.notify=N
 
 local BLINK,SIZE,KEEP=5,44,60*86400
 -- Left to right from the minimap outwards; the names are the frames' global names.
-local order={"invite","request","loot","reply","lfg","debt","team","sync"}
-local names={invite="Invite",request="Request",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
+local order={"invite","summon","queue","request","loot","reply","lfg","debt","team","sync"}
+local names={invite="Invite",summon="Summon",queue="Queue",request="Request",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
 local states,anchor={},nil
 
 local function settings() return F.guild.settings or {} end

@@ -36,5 +36,6 @@ Trades.lua
 Invites.lua
 Usury.lua
 LFG.lua
+Summon.lua
 LootUI.lua
 ErrorUI.lua

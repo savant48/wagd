@@ -9,8 +9,9 @@ F.showErrors=function() called="errors" end
 F.toggleDeveloper=function() called="dev" end
 F.Loot.openBonus=function() called="roll" end
 F.toggle=function() called="window" end
-local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev",roll="roll"}
-assert(#F.commands==7)
+F.summon.toggle=function() called="summon" end
+local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev",roll="roll",summon="summon"}
+assert(#F.commands==8)
 for _,c in ipairs(F.commands) do
     for _,msg in ipairs({c[1],"  "..c[1]:upper().."  "}) do
         called=nil

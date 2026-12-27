@@ -254,6 +254,7 @@ F.commands = {
     {"settings", "Settings"},
     {"lootsettings", "Loot buttons (raid leader)"},
     {"roll", "Roll bonus (raid leader)"},
+    {"summon", "Warlock summons"},
     {"errors", "Error log"},
     {"dev", "Dev simulator", dev=true},
 }
@@ -707,6 +708,7 @@ function events.PLAYER_LOGIN()
     F.guild.init()
     F.guild.bind()
     F.startComms()
+    F.summon.init()
     equipmentChanged()
     F.scanTier()
     C_Timer.NewTicker(0.6, inspectTick)
@@ -719,6 +721,7 @@ function events.PLAYER_LOGIN()
         elseif cmd=="roll" then F.Loot.openBonus()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
+        elseif cmd=="summon" then F.summon.toggle()
         else F.toggle() end
     end
     F.createMinimapButton()

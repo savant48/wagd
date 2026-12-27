@@ -10,7 +10,8 @@
 | [04-loot.md](04-loot.md) | Raid Loot, голосування, рол, видача |
 | [05-sync-compat.md](05-sync-compat.md) | Обмін, права, локдаун, сумісність версій |
 | [06-lfg-notifications.md](06-lfg-notifications.md) | Looking for Group, значки сповіщень |
-| [flows.md](flows.md) | 12 наскрізних флоів |
+| [07-summon.md](07-summon.md) | Summon у рейді |
+| [flows.md](flows.md) | 13 наскрізних флоів |
 | [sandbox/](sandbox/) | Проєкт і сценарії для wow-sandbox |
 | [raid-loot/](raid-loot/README.md) | Стенд із кількох клієнтів для луту рейду |
 
