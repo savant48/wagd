@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.10
+- Raid Browser: several types and slots can be picked at once.
+- Professions: reagents no longer pop up over every recipe — they are on the Add to Cart button and in the selected recipe’s column. Without the Shopping module “By player” works as before.
+
 ## 1.4.9
 - Gear Check: bodies of the other sex are taken in the background as soon as such a player is around; the window does not have to be open.
 
