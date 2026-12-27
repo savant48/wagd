@@ -4126,7 +4126,7 @@ local function testProfessionFilters()
     ITEM_QUALITY_COLORS,C_Item.GetItemInfo=colors,info
     H.redraw()
 
-    -- The reagent tooltip next to the item tooltip.
+    -- A recipe cell: only the item tooltip, and only over the written name.
     local lines,itemTip,spell={}
     methods.ClearLines=function() lines={} end
     methods.AddDoubleLine=function(_,left,right) lines[#lines+1]=left.." "..right end
@@ -4139,52 +4139,55 @@ local function testProfessionFilters()
     GameTooltip.SetSpellByID=function(_,id) spell=id end
     local plate
     for i=1,book.used.button do if book.pool.button[i].label:GetText()=="Iron Plate" then plate=book.pool.button[i] end end
-    -- Over the empty part of a cell: the reagent box only, beside the cell.
+    -- Over the empty part of a cell: nothing.
     local onText,past=false
     plate.label.IsMouseOver=function(_,_,_,_,right) past=right return onText end
     itemTip=nil
     plate.enter()
-    local tip=assert(RaidManagerForeverReagentTooltip)
-    assert(tip:IsShown() and #lines>0 and not itemTip and not GameTooltip:IsShown())
-    assert(tip.relativeTo==plate,"by the cell")
+    assert(not itemTip and not GameTooltip:IsShown() and #lines==0)
+    assert(not RaidManagerForeverReagentTooltip,"no reagent box anywhere")
     -- The name counts as wide as its drawn text, not its field.
     assert(past==plate.label:GetStringWidth()-plate.label:GetWidth(),past)
+    -- The frame that watches the mouse while the cell is hovered.
+    local watcher
+    for _,f in ipairs(frames) do
+        if f.scripts and f.scripts.OnUpdate and f:IsShown() then watcher=f end
+    end
+    assert(watcher,"no watcher")
     -- Onto the name and back off it without leaving the cell.
     onText=true
-    tip.scripts.OnUpdate(tip,.1)
-    assert(itemTip==9001 and GameTooltip:IsShown() and tip.relativeTo==GameTooltip)
+    watcher.scripts.OnUpdate(watcher,.1)
+    assert(itemTip==9001 and GameTooltip:IsShown() and GameTooltip.owner==plate and #lines==0)
     onText=false
-    tip.scripts.OnUpdate(tip,.1)
-    assert(not GameTooltip:IsShown() and tip:IsShown() and tip.relativeTo==plate)
+    watcher.scripts.OnUpdate(watcher,.1)
+    assert(not GameTooltip:IsShown() and watcher:IsShown())
     plate.scripts.OnLeave(plate)
-    assert(not tip:IsShown())
+    assert(not watcher:IsShown())
     onText=true
+    itemTip=nil
     plate.enter()
-    assert(itemTip==9001 and GameTooltip.owner==plate and tip:IsShown())
-    local text=table.concat(lines,"; ")
-    assert(text:find("Mat 8001|r ×8",1,true) or text:find("Mat 8001 ×8",1,true),text)
-    assert(text:find("Loading... #8002 ×2",1,true) and not text:find("8003",1,true),text)
-    assert(text:find("Makes ×2–3",1,true),text)
-    -- Placed clear of the item tooltip once both rectangles are known.
-    plate.rect,GameTooltip.rect={100,500,150,30},{258,300,300,230}
-    tip.scripts.OnUpdate(tip,.1)
-    assert(tip.point=="BOTTOMLEFT" and tip.relativeTo==UIParent)
-    plate.rect,GameTooltip.rect=nil,nil
-    -- It goes away with the item tooltip.
+    assert(itemTip==9001 and watcher:IsShown())
     plate.scripts.OnLeave(plate)
-    assert(not tip:IsShown() and not GameTooltip:IsShown())
+    assert(not watcher:IsShown() and not GameTooltip:IsShown())
     shift=true plate.action() shift=false
     assert(linked==9001)
     plate.enter()
     GameTooltip.shown=false
-    tip.scripts.OnUpdate(tip,.1)
-    assert(not tip:IsShown(),"hidden with the item tooltip")
+    watcher.scripts.OnUpdate(watcher,.1)
+    assert(not watcher:IsShown(),"stops with the item tooltip")
+
+    -- The reagents as tooltip lines, for the cart button.
+    R.tooltipLines(GameTooltip,plate.recipe)
+    local text=table.concat(lines,"; ")
+    assert(text:find("Mat 8001|r ×8",1,true) or text:find("Mat 8001 ×8",1,true),text)
+    assert(text:find("Loading... #8002 ×2",1,true) and not text:find("8003",1,true),text)
+    assert(text:find("Makes ×2–3",1,true),text)
 
     -- No data at all, and no API at all: a plain line, never an error.
     api,C_TradeSkillUI=C_TradeSkillUI,nil
-    plate.enter()
-    assert(tip:IsShown() and #lines==0)
-    plate.scripts.OnLeave(plate)
+    lines={}
+    R.tooltipLines(GameTooltip,plate.recipe)
+    assert(#lines==0)
     assert(R.info(424242).type=="Other items")
 
     -- By profession the chosen recipe lists its reagents above the crafters.
@@ -4205,13 +4208,13 @@ local function testProfessionFilters()
     assert(cell,"no cell by profession")
     itemTip=nil
     cell.enter()
-    assert(tip:IsShown() and not itemTip and not GameTooltip:IsShown())
+    assert(not itemTip and not GameTooltip:IsShown())
     cell.label.IsMouseOver=function() return true end
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(itemTip==9001 and GameTooltip.owner==cell)
     cell.scripts.OnLeave(cell)
     cell.label.IsMouseOver=nil
-    assert(not tip:IsShown() and not GameTooltip:IsShown())
+    assert(not watcher:IsShown() and not GameTooltip:IsShown())
     local entry=rows.pool.item[1]
     entry.enter()
     assert(itemTip==8001 and GameTooltip.owner==entry)
@@ -4462,22 +4465,7 @@ local function testProfessionFilters()
     H.redraw()
     assert(#carts(book)==0 and #carts(H.body)==0)
 
-    -- Placement keeps clear of the item tooltip, the comparisons and the name.
-    local function free(w,h,button,main,others)
-        local x,y=R.spot(w,h,1920,1080,button,main,others)
-        assert(x>=0 and y>=0 and x+w<=1920 and y+h<=1080,"on screen")
-        local taken={button,main,unpack(others)}
-        for _,o in ipairs(taken) do
-            assert(x+w<=o[1] or x>=o[3] or y+h<=o[2] or y>=o[4],"overlap "..x..","..y)
-        end
-        return x,y
-    end
-    local x=free(250,200,{300,500,500,530},{508,300,858,530},{})
-    assert(x>=858)
-    free(250,200,{300,500,500,530},{508,300,858,530},{{862,300,1162,530},{1166,300,1466,530}})
-    free(250,200,{1600,500,1900,530},{1242,200,1592,530},{{940,200,1238,530}})
-    free(300,300,{100,40,300,70},{308,0,708,70},{{712,0,1112,300},{1116,0,1516,300}})
-    methods.ClearLines,methods.AddDoubleLine,methods.GetRect=nil,nil,nil
+    methods.ClearLines,methods.AddDoubleLine=nil,nil
     GameTooltip.SetOwner,GameTooltip.GetOwner,GameTooltip.SetItemByID,GameTooltip.SetSpellByID=tooltip.SetOwner,nil,nil,nil
     H.go(1)
     C_Item.GetItemInfoInstant,C_Item.GetItemInfo,C_Item.GetItemIconByID,C_Spell,C_TradeSkillUI,Item,

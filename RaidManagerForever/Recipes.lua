@@ -56,14 +56,13 @@ local function itemType(id,class,subclass)
 end
 
 local redraw
-local tip,shown,fill,dock
+local shown
 -- Item data arrives one item at a time; repaint once for a batch of them.
 local function loaded()
     if redraw then return end
     redraw=true
     C_Timer.After(.15,function()
         redraw=nil
-        if shown then fill() end
         if H.section==4 and F.mainVisible() then H.filter() end
         if F.shop then F.shop.refresh() end
     end)
@@ -212,70 +211,13 @@ function R.tooltipLines(into,id)
     if makes then into:AddDoubleLine(T("Makes"),makes,.6,.65,.72,1,1,1) end
 end
 
-function fill()
-    local owner,id=shown.owner,shown.id
-    tip:SetOwner(owner,"ANCHOR_NONE")
-    tip:ClearLines()
-    dock()
-    R.tooltipLines(tip,id)
-    tip:Show()
-end
-
--- Screen rectangle of a shown frame, in pixels.
-local function rect(frame)
-    if not frame or not frame.IsShown or not frame:IsShown() or not frame.GetRect then return end
-    local x,y,w,h=frame:GetRect()
-    if not x then return end
-    local scale=frame:GetEffectiveScale()
-    return {x*scale,y*scale,(x+w)*scale,(y+h)*scale}
-end
-local function overlap(a,b)
-    return math.max(0,math.min(a[3],b[3])-math.max(a[1],b[1]))*math.max(0,math.min(a[4],b[4])-math.max(a[2],b[2]))
-end
--- A spot for a w×h box that stays on screen and covers neither the other tooltips
--- nor the hovered name. main is the item tooltip; all are pixel rectangles.
-function R.spot(w,h,screenW,screenH,button,main,others)
-    local gap=4
-    local taken={button,main}
-    local left,right=main[1],main[3]
-    for _,o in ipairs(others) do
-        taken[#taken+1]=o
-        left,right=math.min(left,o[1]),math.max(right,o[3])
-    end
-    local tries={
-        {right+gap,main[4]-h},{left-gap-w,main[4]-h},
-        {main[1],main[2]-gap-h},{main[1],main[4]+gap},
-        {button[3]+gap,button[4]-h},{button[1]-gap-w,button[4]-h},
-        {button[1],button[2]-gap-h},{button[1],button[4]+gap},
-    }
-    local best,cost
-    for _,try in ipairs(tries) do
-        local x=math.max(0,math.min(try[1],screenW-w))
-        local y=math.max(0,math.min(try[2],screenH-h))
-        local box,covered={x,y,x+w,y+h},0
-        for _,o in ipairs(taken) do covered=covered+overlap(box,o) end
-        if covered==0 then return x,y end
-        if not cost or covered<cost then best,cost={x,y},covered end
-    end
-    return best[1],best[2]
-end
-
--- The side of the cell its tooltips go to: the one with more of the screen.
+-- The side of the cell its tooltip goes to: the one with more of the screen.
 local function beside(frame,owner)
     local left,width=owner.GetLeft and owner:GetLeft(),owner.GetWidth and owner:GetWidth()
     local screen=UIParent:GetWidth()*UIParent:GetEffectiveScale()
     frame:ClearAllPoints()
     if not left or (left*2+width)*owner:GetEffectiveScale()<screen then frame:SetPoint("TOPLEFT",owner,"TOPRIGHT",8,0)
     else frame:SetPoint("TOPRIGHT",owner,"TOPLEFT",-8,0) end
-end
-
--- Puts the reagent box by the cell, or next to the item tooltip while that is open.
--- The latter is provisional: a frame without a point has no rectangle to measure.
-function dock()
-    shown.spot=nil
-    if not shown.over then beside(tip,shown.owner) return end
-    tip:ClearAllPoints()
-    tip:SetPoint("TOPLEFT",GameTooltip,"TOPRIGHT",4,0)
 end
 
 -- Whether the mouse is on the written name: as wide as the text, not its field.
@@ -287,8 +229,8 @@ local function onName(owner)
     return label:IsMouseOver(0,0,0,math.min(0,text-label:GetWidth())) and true or false
 end
 
--- The item tooltip goes beside the recipe, not under the cursor: a fixed place is
--- what lets the reagent box stay clear of it.
+-- The item tooltip goes beside the recipe, not under the cursor, so it never covers
+-- the name being read.
 local function itemTip(owner,id,name)
     GameTooltip:SetOwner(owner,"ANCHOR_NONE")
     beside(GameTooltip,owner)
@@ -299,9 +241,9 @@ local function itemTip(owner,id,name)
     GameTooltip:Show()
 end
 
--- Runs every frame: the mouse moves on and off the name without leaving the cell,
--- the item tooltip grows as data loads and comparison tooltips appear on Shift, and
--- all of these move what is free on the screen.
+-- Runs every frame while a cell is hovered: the mouse moves on and off the name
+-- without leaving the cell.
+local watcher
 local function follow()
     local owner=shown and shown.owner
     -- IsVisible: closing the window fires no OnLeave on a hovered button.
@@ -311,52 +253,25 @@ local function follow()
         return
     end
     local over=onName(owner)
-    if over~=shown.over then
-        shown.over=over
-        if over then itemTip(owner,shown.id,shown.name) else GameTooltip:Hide() end
-        dock()
-    end
-    if not over then return end
-    local button,main=rect(owner),rect(GameTooltip)
-    if not button or not main then return end
-    local others={}
-    for _,name in ipairs({"ShoppingTooltip1","ShoppingTooltip2"}) do
-        local r=rect(_G[name])
-        if r then others[#others+1]=r end
-    end
-    local own=tip:GetEffectiveScale()
-    local w,h=(tip:GetWidth() or 0)*own,(tip:GetHeight() or 0)*own
-    local scale=UIParent:GetEffectiveScale()
-    local x,y=R.spot(w,h,UIParent:GetWidth()*scale,UIParent:GetHeight()*scale,button,main,others)
-    local spot=math.floor(x+.5)..":"..math.floor(y+.5)
-    if spot==shown.spot then return end
-    shown.spot=spot
-    tip:ClearAllPoints()
-    tip:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x/own,y/own)
+    if over==shown.over then return end
+    shown.over=over
+    if over then itemTip(owner,shown.id,shown.name) else GameTooltip:Hide() end
 end
 
-local function reagentTip()
-    if tip then return tip end
-    local made=CreateFrame("GameTooltip","RaidManagerForeverReagentTooltip",UIParent,"GameTooltipTemplate")
-    if not made.AddDoubleLine then return end
-    tip=made
-    tip:SetClampedToScreen(true)
-    tip:SetScript("OnUpdate",follow)
-    return tip
-end
-
--- The reagent box belongs to the whole cell, the item tooltip to the name in it.
+-- The item tooltip belongs to the name in the cell, not to the whole cell. The
+-- reagents are not shown here: the Shopping module's cart button has them.
 function R.hover(owner,id,name)
     local over=onName(owner)
     if over then itemTip(owner,id,name) else GameTooltip:Hide() end
-    if reagentTip() then
-        shown={owner=owner,id=id,name=name,over=over}
-        fill()
-        follow()
+    if not watcher then
+        watcher=CreateFrame("Frame",nil,UIParent)
+        watcher:SetScript("OnUpdate",follow)
     end
+    shown={owner=owner,id=id,name=name,over=over}
+    watcher:Show()
 end
 function R.leave()
     shown=nil
-    if tip then tip:Hide() end
+    if watcher then watcher:Hide() end
     GameTooltip:Hide()
 end

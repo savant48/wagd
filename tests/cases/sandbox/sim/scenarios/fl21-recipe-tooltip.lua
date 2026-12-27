@@ -1,4 +1,5 @@
--- FL-21: a recipe cell shows the reagent box anywhere on it, the game tooltip only on the written name; both views, a long name, the smallest window. PROF-13.
+-- FL-21: a recipe cell shows the game tooltip only on the written name and no reagents anywhere; the reagents
+-- are on the cart button. Both views, a long name, the smallest window. PROF-13.
 wait(3)
 local sim = require("sim")
 local F = addon()
@@ -45,11 +46,20 @@ local function at(b, x)
     local s = b:GetEffectiveScale() / G.UIParent:GetEffectiveScale()
     return { mx + (x - b:GetWidth() / 2) * s, my }
 end
-local function box() return G.RaidManagerForeverReagentTooltip end
+-- What the game tooltip says, both columns.
+local function said()
+    local out = {}
+    for i = 1, G.GameTooltip:NumLines() do out[#out + 1] = G["GameTooltipTextLeft" .. i]:GetText() end
+    return table.concat(out, " | ")
+end
+local function noReagents(what)
+    expect(not G.RaidManagerForeverReagentTooltip, what .. ": a reagent box")
+    expect(not (G.GameTooltip:IsShown() and said():find("Reagents", 1, true)), what .. ": reagents in " .. said())
+end
 local function away()
     hover("Settings")
     wait(.3)
-    expect(not G.GameTooltip:IsShown() and not (box() and box():IsShown()), "tooltips stay after the mouse left")
+    expect(not G.GameTooltip:IsShown(), "tooltips stay after the mouse left")
 end
 local function check(key, part, scene)
     local b = cell(key, part)
@@ -59,13 +69,13 @@ local function check(key, part, scene)
     hover(at(b, pad + 8))
     wait(.3)
     expect(G.GameTooltip:IsShown(), part .. ": no game tooltip on the name")
-    expect(box() and box():IsShown(), part .. ": no reagent box on the name")
+    noReagents(part .. " on the name")
     saveScene(scene .. "-name")
     if b:GetWidth() - pad - text > 8 then
         hover(at(b, pad + text + 5))
         wait(.3)
         expect(not G.GameTooltip:IsShown(), part .. ": game tooltip right of the text " .. text .. "/" .. b:GetWidth())
-        expect(box():IsShown(), part .. ": no reagent box right of the text")
+        noReagents(part .. " right of the text")
         saveScene(scene .. "-empty")
         -- The simulator takes the offsets of IsMouseOver unscaled: stay clear of the very end.
         hover(at(b, pad + text - 30))
@@ -74,7 +84,8 @@ local function check(key, part, scene)
     end
     hover(at(b, pad / 2))
     wait(.3)
-    expect(not G.GameTooltip:IsShown() and box():IsShown(), part .. ": left of the text")
+    expect(not G.GameTooltip:IsShown(), part .. ": left of the text")
+    noReagents(part .. " left of the text")
     away()
 end
 click("By player")
@@ -83,6 +94,17 @@ click("Drunk Wolf")
 wait(1)
 check("personal", "Lion", "player")
 check("personal", "Extremely", "player-long")
+-- The cart button beside a recipe is where the reagents are.
+for _, b in ipairs(H.body.scrolls.personal.pool.button) do
+    if b:IsVisible() and b.picture and b.picture:IsShown() then
+        hover(b)
+        wait(.3)
+        expect(G.GameTooltip:IsShown() and said():find("Add to Cart", 1, true) and said():find("Reagents", 1, true), "cart: " .. said())
+        saveScene("player-cart")
+        break
+    end
+end
+away()
 click("By profession")
 wait(1)
 click("Alchemy")
