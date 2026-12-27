@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.14
+- Raid Browser: every stat of an item is listed, not just the first four. A long line wraps, and in a narrow window the rows grow taller.
+
 ## 1.4.13
 - Raid Browser: the armour or weapon type is shown beside the slot.
 
