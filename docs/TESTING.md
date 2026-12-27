@@ -442,6 +442,6 @@ Lua: `testOwned` у `tests/smoke.lua` і блок «Received items» у `tests/l
 [curseforge.yml](../.github/workflows/curseforge.yml) збирає ZIP тим самим `pack_curseforge.py` і заливає його в проєкт `1900939` через [publish_curseforge.py](../publish_curseforge.py). Changelog файлу — розділ поточної версії з `CHANGELOG.en.md`, версія гри — з `## Interface` у TOC.
 
 1. Один раз: репозиторій → Settings → Secrets and variables → Actions → New repository secret, назва `CF_API_KEY`, значення — [токен CurseForge](https://authors.curseforge.com/#/settings/api-tokens).
-2. Actions → Publish to CurseForge → Run workflow, або запуш тег `v<версія>` (не та версія в TOC зупиняє запуск).
+2. Далі все саме: кожен push у `master` з версією, для якої ще немає тега `v<версія>`, заливається й отримує цей тег. Push без нової версії нічого не заливає. Якщо запуск упав (наприклад, без секрету), перезапусти його: Actions → Publish to CurseForge.
 
-Кожен запуск створює новий файл, тож одну версію двічі не заливай. Локально без заливання: `python publish_curseforge.py --dry-run` (залишає ZIP у корені; перед повтором видали його).
+Щоб залити ту саму версію вдруге, видали її тег. Якщо версію вже залито вручну, постав тег `v<версія>` самому, інакше буде дубль. Локально без заливання: `python publish_curseforge.py --dry-run` (залишає ZIP у корені; перед повтором видали його).

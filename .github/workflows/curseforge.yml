@@ -1,24 +1,42 @@
 name: Publish to CurseForge
 
-# Run it with the "Run workflow" button, or push a tag such as v1.4.7.
+# Every push to master with a version that has no tag yet is uploaded, then tagged v<version>.
 on:
-  workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency: curseforge
 
 jobs:
   upload:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check that the tag matches the version
-        if: github.ref_type == 'tag'
+      - name: Find the version and whether it is already released
+        id: version
         run: |
-          grep -qE "^## Version: ${GITHUB_REF_NAME#v}[[:space:]]*$" RaidManagerForever/RaidManagerForever.toc
+          name=$(sed -n 's/^## Version: *\([0-9A-Za-z.+_-]*\).*/\1/p' RaidManagerForever/RaidManagerForever.toc)
+          test -n "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$name" > /dev/null; then
+            echo "Version $name is already released: nothing to upload." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and upload
+        if: steps.version.outputs.new == 'true'
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
         run: python3 publish_curseforge.py
+      - name: Tag the released version
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
