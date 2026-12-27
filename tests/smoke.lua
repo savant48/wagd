@@ -2087,15 +2087,97 @@ local function testSkins()
     T.apply("modern")
     assert(T.theme=="hybrid")
     H.go(7)
-    assert(not visible(F.T("theme_modern")))
+    assert(not visible(F.T("Theme editor")) and not visible(F.T("theme_hybrid")))
     T.allowSwitch=true
     H.go(7)
-    assert(visible("Modern") and visible("Hybrid (Warcraft)"))
+    assert(visible(F.T("Theme editor")) and visible("Hybrid (Warcraft)") and not visible("Modern"))
+    click("Hybrid (Warcraft)")
+    assert(visible("Modern") and visible(F.T("theme_frost")))
+    click("Modern")
+    assert(T.theme=="modern" and not visible(F.T("theme_frost")))
+    T.apply("hybrid")
     H.chat=false
     H.go(1)
     print("skins: identical layout, switching, saved theme migration and locked skin OK")
 end
 testSkins()
+local function testThemes()
+    local H,T,E=F.hub,F.ThemeManager,F.themeEditor
+    T.apply("hybrid")
+    -- Every colour of the palette has a square in the editor, and every square is a real colour.
+    local listed={}
+    for _,g in ipairs(E.groups) do
+        for _,r in ipairs(g.rows) do
+            for _,slot in ipairs(r.slots) do
+                assert(type(T.palette[slot[1]])=="string","unknown role "..slot[1])
+                listed[slot[1]]=true
+            end
+        end
+    end
+    -- Never painted by themselves: unused in the addon, or only the start value of a listed role.
+    for token in ([[headerBg tabHoverBg cardHoverBg btnHoverTop btnHoverBottom btnPressedBg dangerHoverBg
+        inputFocusBorder scrollThumbHover primaryHoverTop primaryHoverBottom staticOwnBg staticOwnBorder
+        successBg successBorder]]):gmatch("%a+") do listed[token]=true end
+    for token,value in pairs(T.palette) do
+        if type(value)=="string" and value:match("^%x%x%x%x%x%x$") then assert(listed[token],"no square for "..token) end
+    end
+    -- Every group draws in both languages; every built-in theme has its own name.
+    local language=F.language
+    H.go(7) E.open()
+    for _,tongue in ipairs({"en","uk"}) do
+        F.language=tongue
+        for i=1,#E.groups do E.group=i H.redraw() end
+    end
+    F.language=language
+    E.group=1
+    for _,entry in ipairs(T.list()) do assert(T.name(entry.id)~="theme_"..entry.id) end
+    -- The first change to a built-in makes a copy; the built-in keeps its colours.
+    local stock=T.palette.windowBg
+    E.select("windowBg","Main window","Fill")
+    E.set("301020")
+    local id=T.theme
+    assert(not T.isBuiltin(id) and T.palette.windowBg=="301020" and F.guild.settings.uiTheme==id)
+    assert(T.stock("windowBg")==stock and T.overridden("windowBg"))
+    E.set(nil)
+    assert(T.palette.windowBg==stock and not T.overridden("windowBg"))
+    T.setColor("p1","abcdef")
+    assert(T.rename(id,"  Ni|ght;  ") and T.name(id)=="Night")
+    assert(not T.rename(id,"  "))
+    -- A shared line makes the same theme; rubbish does not.
+    local line=T.export(id)
+    assert(line:match("^RMFT1;Night;hybrid;") and line:find("p1=abcdef",1,true))
+    assert(E.import(line))
+    local copy=T.theme
+    assert(copy~=id and T.name(copy)=="Night 2" and T.palette.p1=="abcdef")
+    for _,bad in ipairs({"","hello","RMFT1;x;nobase;","RMFT2;x;hybrid;"}) do assert(not E.import(bad),bad) end
+    assert(T.theme==copy)
+    T.resetColors()
+    assert(T.palette.p1~="abcdef")
+    -- Deleting goes back to the theme the copy was made from.
+    assert(T.delete(copy) and T.theme=="hybrid" and not T.exists(copy))
+    assert(not T.delete("hybrid"))
+    -- Broken saved themes are dropped or repaired, never an error.
+    local saved=F.guild.settings.uiTheme
+    local settings={uiTheme="custom7"}
+    T.load(settings,{themes={seq="x",custom={custom7={name=5,base="gone",colors={p1="zzzzzz",p2="ABCDEF"}},custom8="broken",[3]={}}}})
+    assert(T.theme=="custom7" and T.palette.p2=="abcdef" and T.palette.p1~="zzzzzz")
+    assert(T.custom().base=="hybrid" and not T.exists("custom8"))
+    local lost={uiTheme="custom99"}
+    T.load(lost,{themes="nonsense"})
+    assert(lost.uiTheme=="hybrid")
+    -- The picker's colour maths goes there and back.
+    for _,hex in ipairs({"000000","ffffff","ff0000","00ff00","0000ff","301020","e3b554"}) do
+        assert(E.toHex(E.toRGB(E.toHSV(hex)))==hex,hex)
+    end
+    F.guild.settings.uiTheme=saved
+    T.load(F.guild.settings,RaidManagerForeverDB)
+    T.apply("hybrid")
+    E.close()
+    H.go(1)
+    print("themes: every role has a square, copy, share, delete and saved data OK")
+end
+testThemes()
+
 -- Rounded corners: radii by size, one corner set per variant, square without the media.
 local function testCorners()
     local T=F.ThemeManager
@@ -3577,6 +3659,44 @@ local function testWornWish()
     print("My Character: worn wishes tint the card by priority, tier tokens included OK")
 end
 testWornWish()
+local function testWishTint()
+    local saved={F.me.wishlist,F.db.Owner,F.db.Wanter}
+    if not F.mainVisible() then F.toggle() end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    local function rows()
+        local found={}
+        for _,w in ipairs(frames) do
+            if w.levels and w.id and w:visible() then found[#found+1]=w end
+        end
+        return found
+    end
+    local id=rows()[1].id
+    local function tint()
+        F.refresh() advance(1)
+        for _,row in ipairs(rows()) do if row.id==id then return row.variant end end
+    end
+    for p=1,3 do
+        F.me.wishlist={[id]={slot=F.slot(id),p=p}}
+        assert(tint()=="wishP"..p)
+    end
+    F.me.wishlist={}
+    assert(tint()=="item")
+    local first=id
+
+    -- A drop takes the highest priority among those who still need it.
+    local drop={id=first,rows={A={p=3},B={p=2},C={},D={p=1,auto=true}}}
+    assert(F.Loot.need(drop)==2,"Auto Pass cannot use it")
+    drop.rows.Owner={p=1}
+    F.db.Owner={updatedAt=GetServerTime(),got={[F.owned.track(first)]=1},equip={},wishlist={}}
+    assert(F.Loot.need(drop)==2,"an owner does not need it")
+    drop.winner="Owner"
+    assert(F.Loot.need(drop)==1,"giving the drop out keeps its colour")
+    assert(F.Loot.need({id=first,rows={C={}}})==nil and F.Loot.need({id=first})==nil)
+    F.me.wishlist,F.db.Owner,F.db.Wanter=unpack(saved,1,3)
+    F.refresh() advance(1)
+    print("Wish tint: Raid Browser rows by my priority, drops by the highest priority still needed OK")
+end
+testWishTint()
 local function testPlayerTip()
     local H,tip=F.hub,GameTooltip
     local saved={GetNumGuildMembers,GetGuildRosterInfo,GetPlayerInfoByGUID,UnitFactionGroup,tip.AddLine,tip.SetText,tip.SetOwner,tip.unit}
@@ -3735,9 +3855,9 @@ local function testBrowserControls()
 
     level(gloves,1)
     assert(list[gloves].p==1 and list[gloves].slot=="HANDS")
-    assert(row(gloves).levels[1].variant=="on" and row(gloves).levels[2].variant=="plain")
+    assert(row(gloves).levels[1].variant=="prio1" and row(gloves).levels[2].variant=="plain")
     level(gloves,2)
-    assert(list[gloves].p==2 and row(gloves).levels[2].variant=="on" and row(gloves).levels[1].variant=="plain")
+    assert(list[gloves].p==2 and row(gloves).levels[2].variant=="prio2" and row(gloves).levels[1].variant=="plain")
     level(gloves,2)
     assert(not list[gloves] and row(gloves).levels[2].variant=="plain")
 
@@ -3760,7 +3880,7 @@ local function testBrowserControls()
         assert((list[head] and list[head].p)==before and said("Choose the reward you want for the head."))
         press(assert(widgetFor(pendant)))
         assert(list[head].p==p and list[pendant].p==p and list[head].link==pendant)
-        assert(row(head).levels[p].variant=="on")
+        assert(row(head).levels[p].variant=="prio"..p)
     end
 
     -- Shift links from the row and its buttons; nothing is edited or opened.

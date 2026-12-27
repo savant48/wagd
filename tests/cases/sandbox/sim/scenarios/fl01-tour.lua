@@ -8,9 +8,17 @@ for _, look in ipairs({ { "en", "Modern" }, { "uk", "Модерн" }, { "uk", "�
     nav(addon().language == "en" and "Settings" or "Налаштування")
     click(look[1] == "en" and "English" or "Українська")
     wait(.5)
-    click(look[2])
+    -- The theme is a dropdown: open it on the current name, then pick.
+    local T = addon().ThemeManager
+    local id = (look[2] == "Modern" or look[2] == "Модерн") and "modern" or "hybrid"
+    if T.theme ~= id then
+        click(T.name(T.theme))
+        wait(.3)
+        click(T.name(id))
+    end
     wait(.5)
     expect(addon().language == look[1], "language is " .. look[1])
+    expect(T.theme == id, "theme is " .. id)
     for i, page in ipairs(pages[look[1]]) do
         nav(page)
         expect(addon().hub.section ~= nil, "a section is open")

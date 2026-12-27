@@ -5,9 +5,12 @@ local H = {section=9, chat=false, officer=true, main="RDD", off="HEAL", builders
 F.hub=H
 local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
 local roles={"TANK","RDD","MDD","HEAL"}
-local roleColors={TANK="7dd3fc",RDD="e8a9ff",MDD="fcd34d",HEAL=green}
-local classes={MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
-    PRIEST="ffffff",SHAMAN="3a78ff",PALADIN="f58cba",WARLOCK="9898ff"}
+local roleColors={TANK="roleTankText",RDD="roleRddText",MDD="roleMddText",HEAL="roleHealText"}
+-- Colour roles of the theme, not colours: a theme may change every class.
+local classes={}
+for _,class in ipairs({"MAGE","ROGUE","HUNTER","WARRIOR","DRUID","PRIEST","SHAMAN","PALADIN","WARLOCK"}) do
+    classes[class]="cls_"..class
+end
 H.gold,H.muted,H.white,H.green,H.roles=gold,muted,white,green,roles
 H.classColors=classes
 function H.name(p) return U.color(p.name,classes[p.classID] or white) end
@@ -31,7 +34,7 @@ end
 local roleStyles={
     TANK={"role_TANK",roleColors.TANK}, HEAL={"role_HEAL",roleColors.HEAL},
     MDD={"role_MDD",roleColors.MDD}, RDD={"role_RDD",roleColors.RDD},
-    off={"role_off","a8b6cd"},
+    off={"role_off","roleOffText"},
 }
 function H.roleStyle(r) return roleStyles[r] end
 function H.classTint(p) return "class_"..tostring(p.classID) end
@@ -46,6 +49,8 @@ function H.measure(value,size,bold)
 end
 local Surface={}
 Surface.__index=Surface
+-- kind -> function(parent) building a pooled widget of another module.
+H.kinds={}
 -- A heavy page is drawn in portions, a few milliseconds per frame, so that the
 -- window shell shows at once. The unfinished page is one coroutine: it gives the
 -- frame back between two widgets, and dropping it cancels the rest.
@@ -151,7 +156,8 @@ function Surface:begin()
     for k,pool in pairs(self.pool) do
         for i=1,self.used[k] do
             local w=pool[i]
-            if not (self.filtering and k=="field") then w:Hide() end
+            -- A filter keeps what the player may be typing in or dragging.
+            if not (self.filtering and (k=="field" or H.kinds[k])) then w:Hide() end
             w.action,w.enter,w.change=nil,nil,nil
         end
         self.used[k]=0
@@ -251,6 +257,8 @@ function Surface:get(kind,x,y,w,h)
             obj:SetScript("OnEnterPressed",blur)
             obj:SetScript("OnHide",blur)
             obj:SetScript("OnTextChanged",input)
+        elseif H.kinds[kind] then
+            obj=H.kinds[kind](self.frame)
         elseif kind=="box" then
             obj=U.panel(self.frame,0,0,1,1)
             obj:SetFrameLevel(self.frame:GetFrameLevel())
@@ -308,6 +316,8 @@ function Surface:box(x,y,w,h,variant)
     b:SetAlpha(1)
     if b.glyph then b.glyph:Hide() end
     if b.lit then b.lit:Hide() end
+    if b.demo then b.demo:Hide() end
+    if b.ringExample then b.ringExample:Hide() end
     b.glows,b.hosts=nil,nil
     b:EnableMouse(false)
     b:SetScript("OnMouseUp",nil)
@@ -373,6 +383,7 @@ function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
     if b.glyph then b.glyph:Hide() end
     if b.picture then b.picture:Hide() end
     if b.refreshMark then b.refreshMark:Hide() end
+    if b.demo then b.demo:Hide() end
     local pad=left and (id and 38 or 10) or 2
     if id then symbol(b,id,left and 10 or (w-18)/2,(h-18)/2,18,ink) end
     local l=b.label
@@ -550,10 +561,11 @@ end
 function Surface:glow(b,host)
     if not b.lit then
         b.lit=F.ThemeManager.shape(b,"OVERLAY",1)
-        b.lit:SetColorTexture(.6,.7,.95,.055)
         b.lit:Hide()
         b:SetScript("OnEnter",enter)
     end
+    local r,g,bl=U.rgb("cardHoverGlow")
+    b.lit:SetColorTexture(r,g,bl,.055)
     b.glows=true
     if host then host.glows,host.hosts=nil,true else b:EnableMouse(true) end
     return b
@@ -570,7 +582,7 @@ function Surface:search(x,y,w,placeholder,value,change)
     local mark=self:get("image",x+9,y+5,15,15)
     mark:SetTexture("Interface\\AddOns\\RaidManagerForever\\Media\\Symbols.tga")
     mark:SetTexCoord(.266,.484,.516,.734)
-    mark:SetVertexColor(U.rgb(muted))
+    mark:SetVertexColor(U.rgb("glyphMuted"))
     local e=self:get("field",x+30,y,w-58,M.inputH)
     if e:GetText()~=value then e:SetText(value) end
     e.last=e:GetText()
@@ -590,9 +602,12 @@ local function paint(section,filtering)
     if section==1 then return end
     H.builders[section](body)
     if not filtering then return end
-    -- begin() spared the edit boxes; drop the ones not drawn again.
-    local fields=body.pool.field or {}
-    for i=(body.used.field or 0)+1,#fields do fields[i]:Hide() end
+    -- begin() spared these; drop the ones not drawn again.
+    for kind,pool in pairs(body.pool) do
+        if kind=="field" or H.kinds[kind] then
+            for i=(body.used[kind] or 0)+1,#pool do pool[i]:Hide() end
+        end
+    end
 end
 -- A page not yet on screen appears in portions. Redrawing a finished one stays
 -- within the frame, so nothing blinks.
@@ -682,19 +697,56 @@ function H.close()
     H.dialog:begin()
     H.overlay:begin()
 end
--- The open font list of Settings. A dialog, another tab or Escape closes it.
-local fontList=false
-local function closeFonts()
-    if not fontList then return end
-    fontList=false
+-- The open dropdown of Settings, by key. A dialog, another tab or Escape closes it.
+local openList
+local function closeList()
+    if not openList then return end
+    openList=nil
     if H.section==7 then H.redraw() end
     return true
 end
-H.closers[#H.closers+1]=closeFonts
+H.closers[#H.closers+1]=closeList
+-- The look of the recipe filters: a button with the choice, under it the list.
+-- "items" are {label,on,pick,face}. Draw it after what it has to cover.
+function H.dropdown(s,key,x,y,w,label,items,face)
+    local current=s:button(x,y,w,M.inputH,label,function()
+        openList=openList~=key and key or nil
+        H.redraw()
+    end,"dark",nil,true,M.fontSm)
+    U.font(current.label,M.fontSm,false,face)
+    current.label:SetWidth(w-28)
+    H.symbol(current,11,w-16,7,10,gold)
+    if openList~=key then return end
+    -- A click anywhere else on the page closes the list.
+    local catcher=s:box(0,0,s.w,1000,"chromeless")
+    catcher:EnableMouse(true)
+    catcher:SetScript("OnMouseUp",closeList)
+    local full=#items*24+8
+    local height=math.min(full,10*24+8)
+    local list=s:scroll(key.."menu",x,y+M.inputH+2,w,height)
+    -- Above what follows it on the same page.
+    if not list.raised then
+        list.raised=true
+        local level=s.frame:GetFrameLevel()+16
+        list.viewport:SetFrameLevel(level)
+        list.frame:SetFrameLevel(level+1)
+        list.rail:SetFrameLevel(level+6)
+    end
+    list:box(0,0,list.w,full,"popup"):EnableMouse(true)
+    for i,item in ipairs(items) do
+        local b=list:button(4,4+(i-1)*24,list.w-8,22,item.label,function()
+            openList=nil
+            item.pick()
+            H.redraw()
+        end,item.on and "on" or "nav",nil,true,M.fontSm)
+        U.font(b.label,M.fontSm,false,item.face)
+    end
+    list:finish(full)
+end
 function H.modal(w,h,title,anchorX,anchorY)
     H.closePopup()
     dialogClosed()
-    closeFonts()
+    closeList()
     H.modalID=(H.modalID or 0)+1
     local s=H.overlay
     s:begin()
@@ -738,8 +790,8 @@ local function caption(s,x,y,w,h,value,tint,size,title,body)
     return b
 end
 local function checkbox(s,x,y,on,fn,title,body)
-    local box=s:button(x,y,18,18,"",fn,on and {"checked","100f09"} or {"check",white})
-    if on then symbol(box,15,1,1,16,"0b0e16") end
+    local box=s:button(x,y,18,18,"",fn,on and {"checked","checkMark"} or {"check",white})
+    if on then symbol(box,15,1,1,16,"checkMark") end
     hint(box,title,body)
     return box
 end
@@ -865,6 +917,7 @@ local function copyWindow(title,note,value)
     s:label(18,128,424,20,T("Press Ctrl+C to copy, then the window closes"),muted,M.fontSm)
     s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
 end
+H.copyWindow=copyWindow
 local function requestFeature()
     local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
     local version=get and get("RaidManagerForever","Version")
@@ -1010,12 +1063,11 @@ local function settingsPage(s,view)
     end
     s:button(w-150,y+18,150,M.btnH,T("Show guide"),function() F.guide.open() end,"soft")
     y=y+48
+    local themesAt
     if F.ThemeManager.allowSwitch then
         heading(s,0,y,w,"Appearance")
-        for i,k in ipairs({"hybrid","modern"}) do
-            s:button((i-1)*(pick+8),y+18,pick,M.btnH,T("theme_"..k),
-                function() F.ThemeManager.apply(k) end,F.ThemeManager.theme==k and "on" or "plain")
-        end
+        themesAt=y+18
+        s:button(248,themesAt,150,M.inputH,T("Theme editor"),F.themeEditor.open,"soft")
         y=y+48
     end
     heading(s,0,y,w,"UI Scale")
@@ -1031,40 +1083,18 @@ local function settingsPage(s,view)
     heading(s,0,y,w,"Font")
     local faces,chosen=U.faces,U.faces[1]
     for _,f in ipairs(faces) do if f.key==F.ThemeManager.face then chosen=f end end
-    -- The same dropdown as the recipe filters; every name is written in its own face.
+    -- Every name is written in its own face.
     local drop,top=240,y+18
-    local current=s:button(0,top,drop,M.inputH,chosen.name,function() fontList=not fontList H.redraw() end,
-        "dark",nil,true,M.fontSm)
-    U.font(current.label,M.fontSm,false,chosen.key)
-    current.label:SetWidth(drop-28)
-    symbol(current,11,drop-16,7,10,gold)
-    if fontList then
-        -- A click anywhere else on the page closes the list.
-        local catcher=s:box(0,0,w,1000,"chromeless")
-        catcher:EnableMouse(true)
-        catcher:SetScript("OnMouseUp",closeFonts)
-        local height=#faces*24+8
-        local list=s:scroll("fontmenu",0,top+M.inputH+2,drop,height)
-        -- Above the settings that follow it on the same page.
-        if not list.raised then
-            list.raised=true
-            local level=s.frame:GetFrameLevel()+16
-            list.viewport:SetFrameLevel(level)
-            list.frame:SetFrameLevel(level+1)
-            list.rail:SetFrameLevel(level+6)
-        end
-        list:box(0,0,list.w,height,"popup"):EnableMouse(true)
-        for i,f in ipairs(faces) do
-            local item=list:button(4,4+(i-1)*24,list.w-8,22,f.name,function()
-                fontList=false
-                F.ThemeManager.setFace(f.key)
-                H.redraw()
-            end,f==chosen and "on" or "nav",nil,true,M.fontSm)
-            U.font(item.label,M.fontSm,false,f.key)
-        end
-        list:finish(height)
+    local items={}
+    for i,f in ipairs(faces) do
+        items[i]={label=f.name,face=f.key,on=f==chosen,pick=function() F.ThemeManager.setFace(f.key) end}
     end
     y=y+50
+    local function dropdowns()
+        H.dropdown(s,"font",0,top,drop,chosen.name,items,chosen.key)
+        -- Last: it lies over the font dropdown when open.
+        if themesAt then F.themeEditor.dropdown(s,0,themesAt,240) end
+    end
 
     heading(s,0,y,w,"Open window shortcut")
     local key=F.hotkey()
@@ -1157,6 +1187,8 @@ local function settingsPage(s,view)
     end
     if H.errorRow then H.errorRow(s,w-errorWidth,errorTop,errorWidth) end
     commandList(s,commands,top,w)
+    -- Drawn after the page, so an open list covers what follows it.
+    dropdowns()
     return top+commandsHeight
 end
 -- A scrolled page that takes the bar's width only when it needs one. It remembers
@@ -1180,7 +1212,7 @@ function H.fitted(s,key,top,view,draw,guess)
     return page,height
 end
 local managing,toTop=false,false
-H.onOpen[7]=function() managing,toTop,fontList=false,true,false end
+H.onOpen[7]=function() managing,toTop,openList=false,true,nil end
 -- /rmf lootsettings: straight to the response buttons, or why they are not there.
 function H.lootSettings()
     F.openSettings()
@@ -1190,6 +1222,7 @@ function H.lootSettings()
     else F.say("Response buttons are set by the raid leader while in a raid.") end
 end
 H.builders[7]=function(s)
+    if F.themeEditor.shown and F.ThemeManager.allowSwitch then return F.themeEditor.draw(s) end
     local G=F.guild
     H.configShown=F.Loot.canConfigure()
     -- Request Feature holds the top right corner, officer buttons stand left of it.
@@ -1259,8 +1292,8 @@ end
 local function inspect()
     local s=H.modal(432,265,T("Wishlist").." (!FWL)   /   Vaelen Sunstrider")
     for i,name in ipairs({"Netherwind Crown","Crown of the Sleeping Beast","Neltharion's Tear","Signet of Eternal Roots"}) do
-        s:badge(16,52+(i-1)*48,48,34,i<3 and "P1" or "P2",i<3 and gold or "7dd3fc")
-        s:label(75,52+(i-1)*48,338,34,"["..name.."]","c084fc",13,true)
+        s:badge(16,52+(i-1)*48,48,34,i<3 and "P1" or "P2",i<3 and gold or "info")
+        s:label(75,52+(i-1)*48,338,34,"["..name.."]","itemName",13,true)
     end
 end
 function H.whisper(p)
@@ -1299,8 +1332,8 @@ local function drawChat()
     local switcher=F.chat.header(s,w)
     if s.frame.glyph then s.frame.glyph:SetShown(not switcher) end
     if not switcher then
-        symbol(s.frame,7,14,13,17,"40ff40")
-        s:label(38,0,w-114,42,T("Guild chat"),"40ff40",12,true)
+        symbol(s.frame,7,14,13,17,"chatGuild")
+        s:label(38,0,w-114,42,T("Guild chat"),"chatGuild",12,true)
     end
     if F.chat.live() then
         H.chatLive=true
@@ -1326,7 +1359,7 @@ local function drawChat()
             line:SetJustifyH("LEFT")
             U.font(line,12)
         else
-            line=s:label(12,y,w-24,0,prefix..message,"40ff40",12)
+            line=s:label(12,y,w-24,0,prefix..message,"chatGuild",12)
         end
         line:SetWordWrap(true)
         line:SetJustifyV("TOP")
@@ -1371,11 +1404,12 @@ local function grip(kind)
     local function highlight(on)
         if kind=="corner" then mark:SetAlpha(on and 1 or .72)
         else
-            local r,g,b=U.rgb(on and gold or "495977")
+            local r,g,b=U.rgb(on and "resizeGripHot" or "resizeGrip")
             mark:SetColorTexture(r,g,b,on and 1 or .8)
         end
     end
     highlight(false)
+    F.ThemeManager.onRestyle(function() highlight(handle:IsMouseOver()) end)
     handle:SetScript("OnEnter",function() highlight(true) end)
     handle:SetScript("OnLeave",function() highlight(false) end)
     track(handle,function()

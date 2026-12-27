@@ -18,7 +18,7 @@ local function syncScope()
 end
 local demandRaid,demandBoss,demandText=nil,nil,""
 local gold, muted = "f5d77f", "94a3b8"
-local tier = {"fbbf24","38bdf8","4ade80"}
+local tier = {"p1","p2","p3"}
 local function color(value,hex) return "|cff"..F.ThemeManager.text(hex)..value.."|r" end
 local function priority(p) return color("P"..p,tier[p]) end
 -- The whole of a line the client had to cut with "...", as a tooltip. Asked on hover,
@@ -60,6 +60,8 @@ local function panel(parent,x,y,w,h)
     return place(CreateFrame("Frame",nil,parent),x,y,w,h)
 end
 local function rgb(hex)
+    local theme=F.ThemeManager
+    if theme then hex=theme.palette[hex] or hex end
     return tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
 end
 local function style(frame,variant,mark) F.ThemeManager.skin(frame,variant,mark) end
@@ -186,10 +188,10 @@ local function tooltip(b)
             GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
         end
         GameTooltip:SetItemByID(b.pictured or b.id)
-        if b.pictured then GameTooltip:AddLine(T("From token: %s"):format(F.flb.name(b.id)),1,.84,.45) end
+        if b.pictured then GameTooltip:AddLine(T("From token: %s"):format(F.flb.name(b.id)),rgb("tipNote")) end
         -- b.wishes is the list of the player this widget describes, if not mine.
         local other=F.partner(b.wishes or F.me and F.me.wishlist,b.id)
-        if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.flb.name(other)),1,.84,.45) end
+        if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.flb.name(other)),rgb("tipNote")) end
         GameTooltip:Show()
     end
 end
@@ -242,9 +244,10 @@ local function item(id)
     local name, link, _, _, _, _, _, _, _, texture = C_Item.GetItemInfo(id)
     if GetLocale and not GetLocale():match("^en") then
         name=english(id,name)
-        local tint=link and link:match("|cff(%x%x%x%x%x%x)") or "c084fc"
+        local tint=link and link:match("|cff(%x%x%x%x%x%x)") or "itemName"
         link=name and color("["..name.."]",tint)
     end
+    link=F.ThemeManager.itemLink(link)
     if name then names[id] = lower(name) end
     if not link then loadName(id) end
     return link or name or color("Item #"..id,muted), texture or C_Item.GetItemIconByID(id) or 134400
@@ -382,7 +385,7 @@ local function buildEditor()
     dialog:SetFrameLevel(win:GetFrameLevel()+40)
     dialog:EnableMouse(true)
     dialog:EnableMouseWheel(true)
-    F.ThemeManager.shape(dialog,"BACKGROUND"):SetColorTexture(0.01,0.015,0.025,0.8)
+    style(dialog,"dim")
     local box = panel(dialog,362,162,474,342)
     box:ClearAllPoints()
     box:SetPoint("CENTER")
@@ -474,7 +477,9 @@ local function buildEditor()
             tiers[p]:SetShown(offered)
             tiers[p].label:SetText(priority(p).."     "..used.."/"..F.capacity(slot,p))
             local marked = replaceP or pickP
-            active(tiers[p],p == marked or (not marked and w and w.p == p))
+            local on=p == marked or (not marked and w and w.p == p)
+            active(tiers[p],on)
+            if on then style(tiers[p],"prio"..p) end
         end
         local picking = head and pickP ~= nil and not blocked
         for i,b in ipairs(rewards) do
@@ -486,7 +491,7 @@ local function buildEditor()
                 b.id = rewardID
                 b.pic:SetTexture(texture)
                 b.title:SetText(link)
-                b.stats:SetText(color(data and data[3] or "","52dbaa"))
+                b.stats:SetText(color(data and data[3] or "","statText"))
                 b.where:SetText(color(F.slotName(rewardSlot).."  "..#F.occupants(list,rewardSlot,pickP,list[rewardID] and rewardID)
                     .."/"..F.capacity(rewardSlot,pickP),muted))
                 active(b,rewardID == (reward or picked))
@@ -889,12 +894,12 @@ local function buildBrowser(page)
             local below=(plus and plus.."   " or "")..level
             width=math.max(measure(row.slot,slot),measure(row.slotBelow,below))
             row.slot:SetText(color(slot,muted))
-            row.slotBelow:SetText((plus and color(plus,"4ade80").."   " or "")..color(level,muted))
+            row.slotBelow:SetText((plus and color(plus,"gain").."   " or "")..color(level,muted))
             row.gain:SetText("")
             put(row.slot,right-width,2,width)
             put(row.slotBelow,right-width,20,width)
         else
-            row.gain:SetText(plus and color(plus,"4ade80") or "")
+            row.gain:SetText(plus and color(plus,"gain") or "")
             row.slot:SetText(plus and "" or color(one,muted))
             row.slotBelow:SetText(plus and color(one,muted) or "")
             put(row.slot,right-width,11,width)
@@ -946,7 +951,7 @@ local function buildBrowser(page)
         row.pic:SetTexture(texture)
         row.title:SetText(link)
         local stats=info and info[3] or ""
-        row.source:SetText(query~="" and color(table.concat(sources[id].labels,"; "),muted) or color(stats~="" and stats or "#"..id,"52dbaa"))
+        row.source:SetText(query~="" and color(table.concat(sources[id].labels,"; "),muted) or color(stats~="" and stats or "#"..id,"statText"))
         row.wishes=nil
         local reward=F.questHead[id] and F.partner(F.me.wishlist,id)
         if reward then
@@ -962,11 +967,12 @@ local function buildBrowser(page)
         for p,b in ipairs(row.levels) do
             local on=wish~=nil and wish.p==p
             active(b,on)
+            if on then style(b,"prio"..p) end
             b.label:SetText(on and priority(p) or color("P"..p,muted))
         end
         local plus=F.flb.badges() and F.flb.upgrade(id)
         placeCaption(row,slot,level,plus and ("+%.1f"):format(plus))
-        style(row,wish and "itemMarked" or "item")
+        style(row,wish and "wishP"..wish.p or "item")
     end,nil,42)
     page.render = function()
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
@@ -1412,7 +1418,7 @@ local function buildLoot(page)
     mineButton.label:SetJustifyH("LEFT")
     mineButton.box=pin(place(CreateFrame("Frame",nil,mineButton),7,math.floor((M.inputH-16)/2),16,16))
     mineButton.box:EnableMouse(false)
-    F.hub.symbol(mineButton.box,15,1,1,14,"0b0e16")
+    F.hub.symbol(mineButton.box,15,1,1,14,"checkMark")
     local title = text(page,0,26,290,M.btnH,"","GameFontNormalLarge")
     local target = text(page,304,26,312,M.btnH)
     local targetLink=button(page,304,26,312,M.btnH,"",function() shiftLink(focus) end)
@@ -1499,7 +1505,7 @@ local function buildLoot(page)
         row.rewardName:SetText(reward and F.flb.name(reward)
             or F.questHead[focus] and color(T("Reward not chosen"),muted) or "")
         local seen = stamp(entry.updatedAt)
-        if entry.live then seen = seen..color("   "..T("Live"),"77e2cf") end
+        if entry.live then seen = seen..color("   "..T("Live"),"live") end
         if entry.pair then seen = seen..color("   "..T(pairText[entry.pair]),gold)
         elseif entry.acquired then seen = seen..color("   "..T("Acquired"),gold) end
         row.stamp:SetText(seen)
@@ -1563,7 +1569,7 @@ local function buildLoot(page)
     end
 end
 
-local sourceColors = {Worn="77e2cf", Bag="a5bfff", Token="ffd36b", Bank="d5aaff", Loot="ffa576"}
+local sourceColors = {Worn="sourceWorn", Bag="sourceBag", Token="sourceToken", Bank="sourceBank", Loot="sourceLoot"}
 local function tierLabel(cell,known)
     if cell.source then return color(T(cell.source),sourceColors[cell.source]) end
     if not known then return color("?",muted) end
@@ -1590,7 +1596,7 @@ local function buildSets(page)
         b.item=pin(linkIcon(mine,x,6,M.iconSm),x)
         b.box=pin(place(CreateFrame("Frame",nil,b),7,5,16,16))
         b.box:EnableMouse(false)
-        F.hub.symbol(b.box,15,1,1,14,"0b0e16")
+        F.hub.symbol(b.box,15,1,1,14,"checkMark")
         b.state = pin(text(mine,x+23,3,101,29,"","GameFontHighlightSmall","CENTER"),x)
         bank[i] = b
         headers[i] = button(page,358+(i-1)*84,119,81,27,F.labels[slot],function()
@@ -1640,7 +1646,7 @@ local function buildSets(page)
         tint(row.player,F.hub.classHex(entry.name,entry.class))
         row.family:SetText(entry.family or "?")
         local total = entry.known and entry.count.."/6" or (entry.count > 0 and entry.count.."+/6" or "?")
-        row.total:SetText(color(total,entry.count == 6 and "77e2cf" or gold))
+        row.total:SetText(color(total,entry.count == 6 and "live" or gold))
         row.last:SetText(color(entry.updatedAt and stamp(entry.updatedAt) or T("No sync"),muted))
         for i,cell in ipairs(entry.cells) do
             local b = row.cells[i]
@@ -1719,7 +1725,7 @@ render = function()
     local locked=F.locked()
     win.sync:SetShown(not F.guild.live or test~=nil)
     win.sync:SetText(locked and color(F.me.pendingSync and T("Paused  /  pending") or T("Chat only"),gold)
-        or color(F.me.pendingSync and T("Sync pending") or T("Sync enabled"),"77e2cf"))
+        or color(F.me.pendingSync and T("Sync pending") or T("Sync enabled"),"live"))
     win.share:SetShown(not not (not test and (IsInGroup() or F.instanceGroup())))
     local muteShare=F.chatLockdown()
     win.share:SetEnabled(not muteShare)

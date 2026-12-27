@@ -62,6 +62,17 @@ local function snapshot(s,name,class,id)
     return {name=name,class=class,p=wish and wish.p,slot=slot,gear=gear(slot,equip),
         auto=auto,answer=auto and 4 or nil,updated=now(),reward=reward}
 end
+-- The highest wish priority among those who still need the drop, nil for nobody.
+-- Auto Pass cannot use it, and an owner does not need it; the one who got this
+-- very drop stays counted, so giving it out does not change the colour.
+function L.need(drop)
+    local best
+    for name,row in pairs(drop.rows or {}) do
+        if row.p and not row.auto and (not best or row.p<best)
+            and (name==drop.winner or not F.owned.has(F.preview or F,name,drop.id)) then best=row.p end
+    end
+    return best
+end
 function L.total(row) return row.roll and row.roll+(row.bonus or 0) end
 function L.rows(drop)
     local rows = {}

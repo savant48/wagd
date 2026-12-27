@@ -131,10 +131,18 @@ function R.quality(info)
     if not quality then load(info.item) return 1 end
     return quality
 end
+-- The colour code of an item quality: the theme's when changed, else the client's.
+local function rarity(quality)
+    local c=quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if not c then return end
+    local theme=F.ThemeManager
+    if theme.changed("quality"..quality) then return "|cff"..theme.text("quality"..quality) end
+    return c.hex
+end
 -- A recipe name in its rarity colour; common ones keep the text colour of the row.
 function R.paint(name,quality)
-    local color=quality~=1 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-    return color and color.hex..name.."|r" or name
+    local hex=quality~=1 and rarity(quality)
+    return hex and hex..name.."|r" or name
 end
 
 -- Whether a recipe passes both filters, and whether it still might once loaded.
@@ -184,8 +192,8 @@ end
 function R.reagent(entry)
     local name,_,quality=C_Item.GetItemInfo(entry.id)
     if not name then load(entry.id) end
-    local color=quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-    name=name and (color and color.hex..name.."|r" or name) or T("Loading...").." #"..entry.id
+    local hex=rarity(quality)
+    name=name and (hex and hex..name.."|r" or name) or T("Loading...").." #"..entry.id
     return name,C_Item.GetItemIconByID and C_Item.GetItemIconByID(entry.id)
 end
 

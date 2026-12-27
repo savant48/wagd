@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.12
+- Theme editor (Settings → “Theme editor”): change the colours of buttons, hover and click, the P1–P3 priorities, classes, roles, item quality, the calendar, chat and the rest of the interface. Your own themes can be copied, renamed, deleted and sent to a friend as one line.
+- Six new ready-made themes: Frost, Fel, Horde, Alliance, Arcane, High contrast. The theme is now picked from a list.
+- Raid Browser: the whole row of a wished item is tinted with the colour of your priority.
+- Raid Loot: drops somebody needs take the colour of the highest priority among those who do not have them yet.
+
 ## 1.4.11
 - Professions, “By player”: a recipe cell no longer flashes on a click that does nothing.
 

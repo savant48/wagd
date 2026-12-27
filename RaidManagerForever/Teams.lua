@@ -429,8 +429,8 @@ function H.guildTeams()
     s:label(366,84,100,20,T("Raid Leader"),gold,12,true,"CENTER")
     local fill
     local function box(list,x,y,on,fn)
-        local b=list:button(x,y+5,18,18,"",fn,on and {"checked","100f09"} or {"check",white})
-        if on then H.symbol(b,15,1,1,16,"0b0e16") end
+        local b=list:button(x,y+5,18,18,"",fn,on and {"checked","checkMark"} or {"check",white})
+        if on then H.symbol(b,15,1,1,16,"checkMark") end
     end
     fill=function()
         local list=s:scroll("ranks",18,106,464,262)
@@ -438,7 +438,7 @@ function H.guildTeams()
         for _,team in ipairs(missing) do
             if teams[team.id] then
                 list:box(0,y,list.w,28,"rowGuest")
-                list:label(8,y,220,28,T("Rank not found: %s"):format(team.name),"fcd34d",11)
+                list:label(8,y,220,28,T("Rank not found: %s"):format(team.name),"teamWarn",11)
                 list:button(list.w-216,y+2,120,24,T(binding==team.id and "Pick a rank below" or "Choose rank"),function()
                     binding=binding~=team.id and team.id or nil
                     fill()
@@ -463,7 +463,7 @@ function H.guildTeams()
         list:finish(y)
     end
     fill()
-    if double then lines(s,18,372,250,30,T("Two ranks are named %s: they count as one."):format(double),"fcd34d") end
+    if double then lines(s,18,372,250,30,T("Two ranks are named %s: they count as one."):format(double),"teamWarn") end
     s:button(214,396,130,32,T("Cancel"),H.close)
     s:button(352,396,130,32,T("Save"),function()
         if G.db.ROSTERS[KEY]~=base then

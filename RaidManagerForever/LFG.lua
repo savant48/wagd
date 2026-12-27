@@ -14,7 +14,7 @@ G.lfg=LFG
 local SECTION,DUNGEONS=8,2
 local BEAT,TTL,GRACE=60,180,1800
 local ROLES={"TANK","HEAL","DPS"}
-local roleVariant={TANK={"role_TANK","7dd3fc"},HEAL={"role_HEAL",green},DPS={"role_RDD","e8a9ff"}}
+local roleVariant={TANK={"role_TANK","roleTankText"},HEAL={"role_HEAL","roleHealText"},DPS={"role_RDD","roleRddText"}}
 local gameRole={TANK="TANK",HEALER="HEAL",DAMAGER="DPS"}
 local mainRole={TANK="TANK",HEAL="HEAL",MDD="DPS",RDD="DPS"}
 
@@ -384,7 +384,7 @@ local function clock(at)
     local left=at-now()
     local value=math.abs(left)
     local text=string.format("%d:%02d",math.floor(value/60),value%60)
-    if left<0 then return "-"..text,"fda4af" end
+    if left<0 then return "-"..text,"danger" end
     return text,white
 end
 local function beat()
@@ -627,8 +627,8 @@ function LFG.drawForm()
             else draft.a[#draft.a+1]={id=a.id,n=a.n} end
             LFG.drawForm()
         end
-        local box=list:button(2,y+2,18,18,"",toggle,on and {"checked","100f09"} or {"check",white})
-        if on then H.symbol(box,15,1,1,16,"0b0e16") end
+        local box=list:button(2,y+2,18,18,"",toggle,on and {"checked","checkMark"} or {"check",white})
+        if on then H.symbol(box,15,1,1,16,"checkMark") end
         list:button(24,y,list.w-28,22,plain(a.n),toggle,{"nav",a.wq and gold or white},nil,true)
     end
     list:finish(#rows*22)

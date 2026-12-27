@@ -3,7 +3,7 @@ local T=F.T
 local L,u=F.Loot,F.ui
 local text,button,color=u.text,u.button,u.color
 local gold,muted="ffd681","abbaca"
-local colors={"77e2cf","ffd681","a5bfff","abbaca"}
+local colors={"answerNeed","answerUpgrade","answerOffspec","answerPass"}
 local win,menu,selected,confirm,archive
 local ballot,notice,sync,dock,host
 local cards={}
@@ -144,6 +144,7 @@ local function choose(which,x)
     local function entry(label,fn,id,on)
         entries[#entries+1]={title=label,fn=fn,id=id,on=on}
         if on then current=#entries end
+        return entries[#entries]
     end
     if which==1 then
         local saved={}
@@ -164,7 +165,7 @@ local function choose(which,x)
     elseif which==3 and L.boss then
         for _,d in ipairs(L.boss.drops) do
             local status=d.winner and T("Given") or d.started and T("Voting") or L.leader(L.boss) and T("Ready") or ""
-            entry(dropTitle(d).."  "..status,function() L.select(L.view,L.boss,d) end,d.id,d==L.drop)
+            entry(dropTitle(d).."  "..status,function() L.select(L.view,L.boss,d) end,d.id,d==L.drop).drop=d
         end
     elseif which==4 and F.guild.lootChoice then
         for _,id in ipairs(F.guild.lootChoice.list) do
@@ -192,7 +193,7 @@ local function noteButton(parent,x,y,action)
     show()
     b:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText(self.author or T("Raid note"),1,.84,.45)
+        GameTooltip:SetText(self.author or T("Raid note"),u.rgb("tipNote"))
         GameTooltip:AddLine(self.value or (action and T("Add a note before choosing your answer.") or T("No note")),1,1,1,true)
         GameTooltip:Show()
     end)
@@ -203,7 +204,7 @@ local function noteButton(parent,x,y,action)
     end
     return b
 end
-local function signed(n) return n>0 and color("+"..n,"77e2cf") or color(tostring(n),"ff8f8f") end
+local function signed(n) return n>0 and color("+"..n,"live") or color(tostring(n),"balanceDown") end
 -- The history names its item in plain text: no box, hover light or press, as
 -- nothing opens from here. Only the tooltip and Shift-click remain.
 local function buildHeading(view)
@@ -240,6 +241,7 @@ local function buildTableBody(win,state)
         win.boss=picker(344,256,"BOSS",2)
         win.dropIcon=u.icon(win,610,64,36,function() choose(3,610) end)
         win.item=picker(652,300,"DROP",3)
+        win.item.base=win.item.variant
         u.tipTarget(win.item)
     end
     win.status=text(win,17,106,930,24,"","GameFontHighlightSmall")
@@ -327,6 +329,9 @@ local function buildMenu(win)
         row.label:SetSize(width-(e.id and 52 or 24),27)
         row.label:SetText(e.title)
         u.active(row,e.on)
+        -- A drop somebody needs takes the priority's colour; the shown one keeps a bright edge.
+        local need=e.drop and L.need(e.drop)
+        if need then u.style(row,"wishP"..need,e.on and "selected" or nil) end
     end)
     menu:Hide()
     win.menu=menu
@@ -361,6 +366,8 @@ local function paintTable(win,state,live)
         win.item.label:SetText("   "..dropTitle(d))
         win.item.id=d and d.id
         u.setIcon(win.dropIcon,win.item.id)
+        local need=d and L.need(d)
+        u.style(win.item,need and "wishP"..need or win.item.base)
     end
     local rows=d and d.rows and L.rows(d) or {}
     if state.pick and d then

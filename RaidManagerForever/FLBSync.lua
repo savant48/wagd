@@ -243,11 +243,11 @@ local function show(result)
     end
     for _,id in ipairs(result.removed) do
         local w=F.me.wishlist[id]
-        add(id,"- ","fb7185",w.slot,"P"..w.p)
+        add(id,"- ","negative",w.slot,"P"..w.p)
     end
     for _,id in ipairs(result.added) do
         local w=result.target[id]
-        add(id,"+ ","4ade80",w.slot,"P"..w.p)
+        add(id,"+ ","gain",w.slot,"P"..w.p)
     end
     for _,id in ipairs(result.moved) do
         local old,new=F.me.wishlist[id],result.target[id]
@@ -266,7 +266,7 @@ local function show(result)
     m:label(14,34,352,18,T("flb_sync_question"),H.white)
     m:label(14,52,352,16,summary(s.options,result.line),H.muted,U.M.fontSm)
     m:label(14,70,352,16,T("flb_sync_changes"):format(#result.added,#result.moved,#result.removed),
-        #result.removed>0 and "fb7185" or H.muted,U.M.fontSm,true)
+        #result.removed>0 and "negative" or H.muted,U.M.fontSm,true)
     local list=m:scroll("flbSync",14,90,352,height)
     for i,line in ipairs(lines) do
         list:label(2,(i-1)*18,list.w-4,18,line.text,line.tint,U.M.fontSm)

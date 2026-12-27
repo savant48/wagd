@@ -11,8 +11,8 @@ local MEDIA="Interface\\AddOns\\RaidManagerForever\\Media\\"
 local CLASSES={{"WARRIOR","Warrior"},{"MAGE","Mage"},{"HUNTER","Hunter"},{"ROGUE","Rogue"},{"DRUID","Druid"},
     {"PRIEST","Priest"},{"PALADIN","Paladin"},{"WARLOCK","Warlock"},{"SHAMAN","Shaman"}}
 -- The class colours at full strength: the usual ones run together on a thin ring.
-local RING={WARRIOR="b8743a",MAGE="00c8ff",HUNTER="8fd62a",ROGUE="ffe800",DRUID="ff7a00",
-    PRIEST="ffffff",PALADIN="ff4fa3",WARLOCK="8a4dff",SHAMAN="1f6bff"}
+local RING={}
+for _,c in ipairs(CLASSES) do RING[c[1]]="ring_"..c[1] end
 -- Classes with one possible role. The others are not guessed.
 local CLASS_ROLE={MAGE="RDD",WARLOCK="RDD",HUNTER="RDD",ROGUE="MDD"}
 local PROFESSIONS={{171,"Alchemy"},{333,"Enchanting"},{202,"Engineering"},{197,"Tailoring"},{164,"Blacksmithing"},
@@ -331,7 +331,7 @@ local function rolePanel(s,x,y,w,data)
         at=at+21
     end
     s:label(x+10,at,36,18,"?",muted,11,true,"CENTER")
-    bar(at,data.unknown,0,"6b655c")
+    bar(at,data.unknown,0,"chartUnknown")
     s:label(x+w-64,at,54,18,tostring(data.unknown),white,11,false,"RIGHT")
     at=at+24
     for _,line in ipairs({"Solid: chosen by the player.","+N and stripes: by class only.","?: no addon or no choice yet."}) do
@@ -398,7 +398,7 @@ local function rosterRow(s,y,w,data)
             local step=(cw-16+2)/math.max(1,raid.total)
             for k=1,raid.total do
                 local from=math.floor((k-1)*step+.5)
-                fill(s,x+8+from,at+17,math.max(1,math.floor(k*step+.5)-from-2),7,k<=raid.down and "4fb88a" or "3b3228")
+                fill(s,x+8+from,at+17,math.max(1,math.floor(k*step+.5)-from-2),7,k<=raid.down and "progressDone" or "progressTodo")
             end
         end
     end
