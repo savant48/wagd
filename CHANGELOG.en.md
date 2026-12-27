@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.13
+- Raid Browser: the armour or weapon type is shown beside the slot.
+
 ## 1.4.12
 - Theme editor (Settings → “Theme editor”): change the colours of buttons, hover and click, the P1–P3 priorities, classes, roles, item quality, the calendar, chat and the rest of the interface. Your own themes can be copied, renamed, deleted and sent to a friend as one line.
 - Six new ready-made themes: Frost, Fel, Horde, Alliance, Arcane, High contrast. The theme is now picked from a list.
