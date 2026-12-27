@@ -14,6 +14,18 @@ end
 local function shot(name) wait(1) draw() saveScene(name) end
 local total = rows()
 
+-- WL-14: each row names the type beside its slot.
+click("Well of Sorrow")
+shot("types-on-rows")
+expect(find("Legs · "), "armour rows name their type")
+expect(find("Two-hand · "), "weapon rows name their type")
+F.resizeRaids(552, 426)
+F.refresh()
+shot("types-on-rows-narrow")
+F.resizeRaids(F.hub.body.w, F.hub.body.h)
+F.refresh()
+click("Chillhowl")
+
 click("All types")
 click("Cloth")
 click("Leather")
