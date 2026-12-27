@@ -4222,6 +4222,12 @@ local function testProfessionFilters()
     assert(not tip:IsShown() and not GameTooltip:IsShown())
     shift=true plate.action() shift=false
     assert(linked==9001)
+    -- A plain click does nothing here, so the cell has no pressed look.
+    local pressed
+    plate.press.SetColorTexture=function(_,_,_,_,a) pressed=a end
+    H.redraw()
+    plate.press.SetColorTexture=nil
+    assert(pressed==0,tostring(pressed))
     plate.enter()
     GameTooltip.shown=false
     watcher.scripts.OnUpdate(watcher,.1)

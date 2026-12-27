@@ -119,6 +119,8 @@ local function recipeButton(b,name,id,click,reagents)
         elseif click then click() end
     end
     b:EnableMouse(true)
+    -- With no "click" a plain click does nothing, so the cell does not flash as pressed.
+    if not click then b.press:SetColorTexture(0,0,0,0) end
     b.recipe=id
     b.enter=function() R.hover(b,id,name,reagents) end
     b:SetScript("OnLeave",R.leave)
