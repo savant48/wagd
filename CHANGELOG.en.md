@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.9
+- Gear Check: bodies of the other sex are taken in the background as soon as such a player is around; the window does not have to be open.
+
 ## 1.4.8
 - A guide on the first opening of the window: settings, your role and the tabs in a few words. Again with `/rmf guide` or “Show guide” in Settings.
 - The “i” button on the raid pages explains what P1, P2 and P3 mean.
