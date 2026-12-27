@@ -722,6 +722,7 @@ function G.correctLoot(id,boss,drop,name)
     end
 end
 local function settleRaids()
+    if G.key and F.bonus then F.bonus.migrate() end
     if not G.key or not G.db or F.preview or not F.Loot.history then return end
     -- After login the guild's events come first: the raid may already be recorded.
     if not G.synced and GetTime()<(G.loginAt or 0)+180 then return end

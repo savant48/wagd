@@ -479,45 +479,10 @@ function L.vote(b,d,n,note)
     if s==F then L.sendVotes(b,false) end
     return true
 end
--- Roll bonus: the balance a raid leader gives a player waits on the lockout (on the
--- simulation in Dev) until a roll they take part in with Need.
-L.bonusLimit=999
-local function holder(create)
-    if F.preview then return F.preview end
-    if create then return L.resolve(true) end
-    return L.run
-end
--- Only the client that rolls can add the balance, so only it keeps balances.
-function L.canBonus()
-    if F.preview then return not F.preview.asRaider end
-    return F.raiding() and L.distributes()
-end
-function L.balance(name)
-    local h=holder()
-    return h and h.bonus and h.bonus[name] or 0
-end
-function L.addBonus(name,value)
-    if not L.canBonus() then return end
-    local h=holder(true)
-    if not h then F.say("The roll bonus works only inside a raid instance.") return end
-    h.bonus=h.bonus or {}
-    local sum=math.max(-L.bonusLimit,math.min(L.bonusLimit,(h.bonus[name] or 0)+value))
-    h.bonus[name]=sum~=0 and sum or nil
-    F.refresh()
-    return true
-end
-function L.applyBonus(d)
-    local h=holder()
-    local list=h and h.bonus
-    if not list then return end
-    for name,r in pairs(d.rows) do
-        if r.answer==1 and not r.auto and list[name] then r.bonus,list[name]=list[name],nil end
-    end
-end
 function L.roll(b,d)
     if not L.leader(b) or not d or b.drops[d.index]~=d or d.winner or not d.started or d.rolled then return end
     for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
-    L.applyBonus(d)
+    F.bonus.apply(b,d)
     d.rolled,d.roller=now(),(F.preview or F).name
     if not F.preview then L.sendRoll(b,d,false) end
     F.refresh()
@@ -1108,11 +1073,12 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQ]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQB]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
     if kind=="Q" then
+        F.bonus.share()
         if L.distributes() then shareAll()
         elseif not leader then heardAt=GetTime() end
         if leader and not F.locked() then
@@ -1121,6 +1087,9 @@ function L.receive(sender,packet)
             end
         end
         return
+    end
+    if kind=="B" then
+        return F.bonus.hear(sender,body,leader)
     end
     if kind=="T" then
         local id,to=body:match("^(%d+):(.+)$")
@@ -1135,6 +1104,7 @@ function L.receive(sender,packet)
             if not wearable(id) or n<1 then return end
             ids[#ids+1],copies[#copies+1]=id,n
         end
+        F.bonus.share()
         return collect(ids,nil,stamp,copies,tonumber(body:sub(1,1)),sender)
     end
     local b

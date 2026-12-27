@@ -253,7 +253,7 @@ F.commands = {
     {"loot", "Raid Loot table"},
     {"settings", "Settings"},
     {"lootsettings", "Loot buttons (raid leader)"},
-    {"roll", "Roll bonus (raid leader)"},
+    {"roll", "Roll bonus"},
     {"summon", "Warlock summons"},
     {"guide", "Quick tour"},
     {"errors", "Error log"},

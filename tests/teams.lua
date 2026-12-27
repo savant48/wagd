@@ -205,6 +205,18 @@ do
     assert(g.delete("ROSTERS",spare)) tick(3)
     each(function(c,x) assert(x.db.ROSTERS[spare].deleted,c.name) end)
 end
+-- Roll bonus follows the same rights: a leader gives to the team's rosters, officers to any.
+do
+    active=lead
+    assert(lead.bonus.add(META,5,ooM) and not lead.bonus.add(EXP,5,expo) and not lead.bonus.add(META,5,wide))
+    active=meta
+    assert(not meta.bonus.add(META,5,ooM) and #meta.bonus.managed()==0)
+    active=off
+    assert(off.bonus.add(EXP,3,expo)) tick(3)
+    each(function(c) active=c assert(c.bonus.balance(META,ooM)==5 and c.bonus.balance(EXP,expo)==3,c.name) end)
+    active=meta
+    assert(#meta.bonus.own(META)==1 and meta.bonus.own(META)[1].name=="Meta one")
+end
 print("Teams: a raid leader edits the whole own team and nothing else OK")
 
 -- A rank change: gone at once from every roster and coming event, history stays.

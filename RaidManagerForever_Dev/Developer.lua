@@ -306,7 +306,7 @@ local function buildDeveloper(ui)
         if not d.started then asLeader(function() F.Loot.start(b,d) end) end
         answerFor(d,d.rules,true)
         for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
-        F.Loot.applyBonus(d)
+        F.bonus.apply(b,d)
         d.rolled,d.roller=GetServerTime(),raiders[2][1]
         F.Loot.refresh()
         panel.redraw()

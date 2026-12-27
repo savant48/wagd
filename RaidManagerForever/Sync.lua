@@ -2,7 +2,7 @@ local _,F=...
 local G={members={},peers={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
 F.guild=G
 local H=F.hub
-local domains={"ROSTERS","EVENTS","WISHLIST","PROFS","BANK","DEBTS"}
+local domains={"ROSTERS","BONUS","EVENTS","WISHLIST","PROFS","BANK","DEBTS"}
 local queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
 local ticker,paused,session
 local serial,tokens,last,wait,backoff=0,9,0,0,0
@@ -77,7 +77,7 @@ function G.waiting()
         elseif q.c and q.c:sub(1,4)=="LFG_" and q.c~="LFG_ASK" then has.LFG=true end
     end
     local list={}
-    for _,d in ipairs({"WISHLIST","ROSTERS","EVENTS","PROFS","BANK","DEBTS","LFG","LOOT"}) do
+    for _,d in ipairs({"WISHLIST","ROSTERS","BONUS","EVENTS","PROFS","BANK","DEBTS","LFG","LOOT"}) do
         if has[d] then list[#list+1]=d end
     end
     return list
@@ -184,9 +184,22 @@ function G.id() return F.name..":"..seq() end
 -- `relayed`: a copy passed on during a sync. Its author may have left or lost the role
 -- since, which does not undo what they did, so only the shape of it is checked.
 local function allowed(d,k,v,n,old,relayed)
-    local kept=relayed and (d=="ROSTERS" or d=="EVENTS" and not v.player)
+    local kept=relayed and (d=="ROSTERS" or d=="BONUS" or d=="EVENTS" and not v.player)
     if not G.members[n] and not kept or old and old.deleted and not v.deleted then return false end
     if d=="DEBTS" then return F.usury.allowed(k,v,n,old) end
+    if d=="BONUS" then
+        -- One operation of the roll bonus journal, never changed afterwards (Bonus.lua).
+        if type(v.roster)~="string" or type(v.player)~="string" or type(v.at)~="number"
+            or type(v.n)~="number" or v.n==0 or v.n%1~=0 or math.abs(v.n)>2*F.bonus.limit then return false end
+        if old and (old.roster~=v.roster or old.player~=v.player or old.n~=v.n) then return false end
+        if v.item~=nil then
+            -- Spent by a roll: written by whoever rolls, the Master Looter without rights too.
+            local head="s:"..v.roster..":"
+            return type(v.item)=="number" and k:sub(1,#head)==head
+        end
+        local roster=G.db.ROSTERS[v.roster]
+        return kept or roster~=nil and not roster.deleted and G.canWrite(roster.owner,G.validTeam(roster.team),n)
+    end
     if d=="BANK" then
         if k~="snapshot" or type(v.tabs)~="table" or type(v.at)~="number" or v.gold and type(v.gold)~="number" then return false end
         for index,tab in pairs(v.tabs) do
@@ -326,6 +339,7 @@ local function commit(d,k,v,base)
     elseif d=="WISHLIST" then G.cleanSoon() end
     G.refresh()
     if d=="EVENTS" and G.invites then G.invites.update() end
+    if (d=="BONUS" or d=="ROSTERS" or d=="EVENTS") and F.Loot.refreshBonus then F.Loot.refreshBonus() end
 end
 local function transmit(d,k,target,base,cmd,dirty)
     local key=d..":"..k
@@ -660,7 +674,7 @@ local function receive(p,n,ch)
     elseif c:sub(1,4)=="LFG_" then
         if G.lfg then G.lfg.receive(p,n,ch) end
     else
-        if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS") then return end
+        if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS" or d=="BONUS") then return end
         if not G.shares(d) then return end
         local old=G.db[d][k]
         local v=p.v

@@ -1263,6 +1263,21 @@ local function testDeveloper()
     -- The header ends at the same edge as the rows and the bottom bar.
     assert(table_.close.x+table_.close.width==table_.give.relativeTo+table_.give.width)
     assert(table_.close.x+table_.close.width==table_.item.relativeTo+table_.item.width)
+    -- Roll bonus in the simulation: its own rosters and journal, nothing reaches the guild.
+    do
+        local B,who=F.bonus,drops[1].rows
+        local id,name=B.current(),next(who)
+        assert(id=="dev:1" and B.add(name,10,id) and B.add(name,-3,"dev:2") and B.balance(name,id)==7-7+10)
+        assert(B.balance(name,"dev:2")==-3 and #B.managed()==2)
+        who[name].answer,who[name].auto=1,nil
+        B.apply(F.Loot.boss,drops[1])
+        assert(who[name].bonus==10 and B.balance(name,id)==0 and B.history(name,id)[1].item==drops[1].id)
+        F.Loot.openBonus()
+        assert(F.Loot.bonusWindow:IsShown() and F.Loot.bonusWindow.roster:IsShown())
+        F.Loot.bonusWindow:Hide()
+        who[name].bonus=nil
+        for _,r in pairs(RaidManagerForeverDB.guilds or {}) do assert(not next(r.BONUS or {})) end
+    end
     click("Exit test")
     assert(not F.preview and not dev:visible())
     print("developer controls, kill, awards, duplicate drops, raider view, isolation, close and live loot handoff OK")
@@ -1486,22 +1501,14 @@ local function testRaidLoot()
     local before=me.roll
     L.roll(b,d)
     assert(before==me.roll)
-    -- Roll bonus: adds up, goes below zero, waits for a Need answer, travels with the rolls.
+    -- An applied roll bonus counts in the order and travels with the rolls (Bonus.lua gives it).
     do
         local n2,n3=names.raid2,names.raid3
-        assert(L.addBonus(F.name,5) and L.addBonus(F.name,-10) and L.balance(F.name)==-5)
-        L.addBonus(n2,7) L.addBonus(n2,-7) assert(L.balance(n2)==0)
-        L.addBonus(n2,120) L.addBonus(n3,30)
-        local rows={[F.name]={name=F.name,answer=1},[n2]={name=n2,answer=1},[n3]={name=n3,answer=2}}
-        local drop={rows=rows}
-        L.applyBonus(drop)
-        assert(rows[F.name].bonus==-5 and rows[n2].bonus==120 and not rows[n3].bonus)
-        assert(L.balance(F.name)==0 and L.balance(n2)==0 and L.balance(n3)==30)
-        rows[F.name].roll,rows[n2].roll,rows[n3].roll=90,2,100
+        local rows={[F.name]={name=F.name,answer=1,roll=90,bonus=-5},[n2]={name=n2,answer=1,roll=2,bonus=120},
+            [n3]={name=n3,answer=2,roll=100}}
         assert(L.total(rows[F.name])==85 and L.total(rows[n2])==122)
-        local order=L.rows(drop)
+        local order=L.rows({rows=rows})
         assert(order[1].name==n2 and order[2].name==F.name and order[3].name==n3)
-        L.addBonus(n3,-30)
         me.bonus,d.rows[n2].bonus=-105,999
         local packet=draft(function() L.sendRoll(b,d,true) end)
         assert(#packet<=255)
@@ -1514,6 +1521,14 @@ local function testRaidLoot()
         UnitIsGroupLeader=lead
         assert(me.bonus==-105 and d.rows[n2].bonus==999 and me.roll==mine)
         me.bonus,d.rows[n2].bonus,d.roller,d.rolled=nil,nil,roller,rolled
+    end
+    -- "B:" names the roster of the raid; only a raid member's packet reaches Bonus.lua.
+    do
+        local hear,heard=F.bonus.hear
+        F.bonus.hear=function(sender,id,leads) heard=sender.."|"..id.."|"..tostring(not not leads) end
+        L.receive(names.raid3,"B:"..GetServerTime()..":Some Body:123")
+        F.bonus.hear=hear
+        assert(heard==names.raid3.."|Some Body:123|false",tostring(heard))
     end
     local rolls=draft(function() L.sendRoll(b,d,true) end)
     local remote=names.raid2

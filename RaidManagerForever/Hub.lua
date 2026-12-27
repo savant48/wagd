@@ -1439,7 +1439,7 @@ function H.go(i)
     if H.onOpen[i] then H.onOpen[i]() end
     H.draw()
 end
-local waitNames={WISHLIST="Wishlist",ROSTERS="Rosters",EVENTS="Calendar",PROFS="Professions",
+local waitNames={WISHLIST="Wishlist",ROSTERS="Rosters",BONUS="Roll bonus",EVENTS="Calendar",PROFS="Professions",
     BANK="Bank",DEBTS="Usury",LFG="Looking for Group",LOOT="Raid Loot"}
 local function held(state) return state=="Queue" or state=="Paused" end
 -- Says only what really is sent later: chat, invite requests and loot answers are not.

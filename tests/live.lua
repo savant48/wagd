@@ -171,6 +171,113 @@ do
     g.db.EVENTS["l:"..e],g.db.EVENTS[e]=run,kept
 end
 
+-- Roll bonus: one balance per roster and player, a journal of operations that only grows.
+do
+    local A,B=a.bonus,b.bonus
+    local other="bonus-second"
+    assert(h.put("ROSTERS",other,{owner=b.name,core={b.name},bench={},size=10,name="Two"},"ROSTER_UPD"))
+    tick(2)
+    assert(A.manages(id) and B.manages(id) and B.manages(other))
+    assert(B.add(a.name,10,id)) tick(2)
+    assert(A.balance(a.name,id)==10 and A.balance(a.name,other)==0,"one balance per roster")
+    assert(A.add(a.name,-3,id)) tick(2)
+    assert(B.balance(a.name,id)==7 and B.history(a.name,id)[1].by==a.name)
+    -- Both give while chat is shut: nothing is lost and nothing counts twice.
+    denied=true
+    assert(A.add(a.name,5,id) and B.add(a.name,2,id))
+    tick(2)
+    assert(A.balance(a.name,id)==12 and B.balance(a.name,id)==9)
+    denied=false
+    g.events.PLAYER_REGEN_ENABLED() h.events.PLAYER_REGEN_ENABLED()
+    tick(8)
+    assert(A.balance(a.name,id)==14 and B.balance(a.name,id)==14,"both changes on both clients")
+    -- A client that lost the journal gets all of it back from a sync.
+    for key in pairs(h.db.BONUS) do h.db.BONUS[key]=nil end
+    tick(20) assert(h.sync()) tick(15)
+    assert(B.balance(a.name,id)==14,"the journal arrives with the sync")
+    assert(#B.own(a.name)==1 and B.own(a.name)[1].name=="One")
+
+    -- The raid's roster: from the event of a boss, then the Need roll takes the balance.
+    a.Loot.run={raid="Barrow Deeps",bosses={{name="Boss",at=GetServerTime(),event=e,drops={}}}}
+    assert(A.current()==id and select(2,A.current())=="event")
+    local boss={name="Boss",at=GetServerTime(),wire=GetServerTime()}
+    local function drop()
+        return {id=279493,copy=1,rows={[a.name]={name=a.name,answer=1},[b.name]={name=b.name,answer=2}}}
+    end
+    B.add(b.name,6,id) tick(2)
+    local d=drop()
+    A.apply(boss,d)
+    assert(d.rows[a.name].bonus==14 and not d.rows[b.name].bonus and A.balance(a.name,id)==0)
+    tick(3)
+    assert(B.balance(a.name,id)==0 and B.balance(b.name,id)==6 and B.history(a.name,id)[1].item==279493)
+    A.add(a.name,4,id)
+    d=drop()
+    A.apply(boss,d)
+    assert(not d.rows[a.name].bonus and A.balance(a.name,id)==4,"one roll is never written twice")
+
+    -- A Raider may not give, by hand or by a crafted packet; the roll of a Raider who is the
+    -- Master Looter still spends.
+    g.put("ROSTERS","@"..b.name,{role="Raider"},"ROSTER_UPD") tick(2)
+    assert(not B.manages(id) and not B.add(a.name,50,id))
+    local forged={roster=id,player=b.name,n=500,at=GetServerTime(),rev=GetServerTime()*1000+100000,by=b.name}
+    active=b
+    h.message({c="BONUS_ADD",d="BONUS",k="forged",v=forged}) tick(3)
+    assert(not g.db.BONUS.forged and A.balance(b.name,id)==6)
+    b.Loot.run={raid="Barrow Deeps",bosses={{name="Boss",at=GetServerTime(),event=e,drops={}}}}
+    active=b
+    d={id=279493,copy=2,rows={[a.name]={name=a.name,answer=1}}}
+    B.apply(boss,d)
+    assert(d.rows[a.name].bonus==4) tick(3)
+    assert(A.balance(a.name,id)==0 and B.balance(a.name,id)==0,"the spend of a Raider is accepted")
+    g.put("ROSTERS","@"..b.name,{role="Raid Leader"},"ROSTER_UPD") tick(2)
+
+    -- Without an event: the only roster of a raid leader, a choice between several.
+    b.Loot.run=nil
+    local got,why=B.current()
+    assert(not got and why=="several")
+    h.delete("ROSTERS",other) tick(2)
+    assert(B.current()==id and select(2,B.current())=="own")
+    -- The calendar alone, before the first boss.
+    local info=GetInstanceInfo
+    GetInstanceInfo=function() return "The Barrow Deeps","raid",9,nil,nil,nil,nil,3052 end
+    a.roster={[a.name]={unit="player",class="MAGE"},[b.name]={unit="raid2",class="MAGE"}}
+    got,why=A.current()
+    assert(got==id and why=="event",tostring(why))
+    GetInstanceInfo=info
+    a.roster={}
+
+    -- The leader's choice is followed; another raid leader only fills a gap.
+    A.hear(b.name,id,true)
+    assert(A.current()==id)
+
+    -- Balances of the earlier version wait on the lockout until its roster is known.
+    a.Loot.run=nil
+    local old={key="old",lockID="9-9",raid="Barrow Deeps",started=GetServerTime(),bosses={},bonus={[b.name]=8}}
+    a.Loot.history={old=old}
+    A.migrate()
+    local count=A.left()
+    assert(count==1 and old.bonus[b.name]==8,"no roster, nothing moves")
+    old.bosses={{name="Boss",at=GetServerTime(),event=e,drops={}}}
+    A.migrate() A.migrate()
+    assert(not old.bonus and A.left()==0 and A.balance(b.name,id)==14) tick(3)
+    assert(B.balance(b.name,id)==14)
+    a.Loot.history={}
+
+    -- The window: controls for a raid leader, own balances for a Raider, both languages.
+    for _,lang in ipairs({"uk","en"}) do
+        a.language,b.language=lang,lang
+        a.Loot.openBonus() b.Loot.openBonus()
+        assert(a.Loot.bonusWindow:IsShown() and b.Loot.bonusWindow.roster:IsShown())
+    end
+    g.put("ROSTERS","@"..b.name,{role="Raider"},"ROSTER_UPD") tick(2)
+    b.Loot.openBonus()
+    assert(not b.Loot.bonusWindow.roster:IsShown())
+    g.put("ROSTERS","@"..b.name,{role="Raid Leader"},"ROSTER_UPD") tick(2)
+    a.Loot.bonusWindow:Hide() b.Loot.bonusWindow:Hide()
+    a.language,b.language="en","en"
+end
+print("Roll bonus: per roster journal, merge of two clients, spending, rights, roster of the raid and old balances OK")
+
 for i=1,3 do
     current=i
     g.events.GUILDBANKFRAME_OPENED()

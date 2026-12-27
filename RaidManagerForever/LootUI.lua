@@ -545,20 +545,58 @@ function L.openEvent(run,attendance,event)
     state.select(run)
 end
 
--- /rmf roll: the balances of the raid, apart from the loot table.
+-- /rmf roll: the balances of one roster, apart from the loot table. A raid leader or an
+-- officer gives points; anyone else sees their own balance in each roster.
 local bonus
+local B
+-- Outside a raid the roster is only looked at; in a raid it is the raid's.
+local looked
+local function leads()
+    if F.preview then return not F.preview.asRaider end
+    local role=F.guild.role(F.name)
+    return F.guild.admin(F.name) or role=="Raid Leader"
+end
+local function shownRoster()
+    if F.preview or F.raiding() then return B.current() end
+    if not B.rosterName(looked) then
+        local mine=B.managed()
+        looked=#mine==1 and mine[1] or nil
+    end
+    return looked,looked and "look" or #B.managed()>0 and "several" or "none"
+end
+local function history(row)
+    local e=row.entry
+    if not e or not e.roster then return end
+    local list=B.history(e.name,e.roster)
+    if #list==0 then return end
+    GameTooltip:SetOwner(row,"ANCHOR_TOPLEFT")
+    GameTooltip:SetText(e.name.."   /   "..(B.rosterName(e.roster) or ""),1,1,1,1,true)
+    for i=1,math.min(10,#list) do
+        local op=list[i]
+        local what=op.item and T("used on %s"):format((u.item(op.item))) or (op.by or "")
+        GameTooltip:AddDoubleLine(u.stamp(op.at).."   "..what,signed(op.n),.8,.84,.9,1,1,1)
+    end
+    GameTooltip:Show()
+end
+local paintBonus
 local function buildBonus()
-    local w=window("RaidManagerForeverBonusWindow",500,520)
+    local w=window("RaidManagerForeverBonusWindow",500,564)
     L.bonusWindow=w
     w:SetPoint("CENTER")
     w:SetClampedToScreen(true)
     w:SetScript("OnDragStart",function() w:StartMoving() end)
     w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
     text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
-    text(w,16,42,470,20,"Added to the next Need roll, then cleared.","GameFontHighlightSmall")
-    for _,h in ipairs({{28,"PLAYER",180},{226,"BALANCE",70}}) do
-        text(w,h[1],68,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
-    end
+    text(w,16,42,470,20,"Kept per roster until a Need roll uses it.","GameFontHighlightSmall")
+    w.rosterCaption=text(w,16,70,90,28,color("ROSTER",muted),"GameFontHighlightSmall")
+    w.roster=button(w,110,70,374,28,"",function()
+        w.picking=not w.picking
+        paintBonus()
+    end)
+    w.status=text(w,16,102,468,34,"","GameFontHighlightSmall")
+    w.status:SetWordWrap(true)
+    w.who=text(w,28,140,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
+    w.sum=text(w,226,140,80,20,color("BALANCE",muted),"GameFontHighlightSmall")
     -- Typed numbers belong to players, not to the pooled rows.
     local typed={}
     local function add(row,sign)
@@ -567,14 +605,15 @@ local function buildBonus()
         if n==0 then row.field:SetFocus() return end
         typed[name]=nil
         row.field:ClearFocus()
-        if not L.addBonus(name,sign*n) then typed[name]=tostring(n) end
+        if not B.add(name,sign*n,row.entry.roster) then typed[name]=tostring(n) end
         L.refresh()
     end
-    w.rows=u.list(w,16,92,468,412,10,function(row,_,h)
+    w.rows=u.list(w,16,164,468,350,9,function(row,_,h)
         row.player=text(row,12,0,190,h)
         row.balance=text(row,210,0,60,h)
         local box=u.panel(row,278,3,70,h-6)
         u.style(box,"input")
+        row.box=box
         row.field=CreateFrame("EditBox",nil,box)
         row.field:SetPoint("TOPLEFT",box,"TOPLEFT",8,0)
         row.field:SetPoint("BOTTOMRIGHT",box,"BOTTOMRIGHT",-8,0)
@@ -588,30 +627,117 @@ local function buildBonus()
         row.field:SetScript("OnEnterPressed",function() add(row,1) end)
         row.plus=button(row,356,3,48,h-6,"+",function() add(row,1) end)
         row.minus=button(row,412,3,48,h-6,"−",function() add(row,-1) end)
+        row:SetScript("OnEnter",history)
+        row:SetScript("OnLeave",function() GameTooltip:Hide() end)
     end,function(row,e)
         if row.name~=e.name then row.field:ClearFocus() end
         row.name=e.name
-        row.player:SetText(e.name)
-        u.tint(row.player,F.hub.classHex(e.name,e.class))
-        local n=L.balance(e.name)
-        row.balance:SetText(n==0 and color("0",muted) or signed(n))
+        row.player:SetText(e.label or e.name)
+        u.tint(row.player,e.label and "e2e8f0" or F.hub.classHex(e.name,e.class))
+        local n=e.balance
+        row.balance:SetText(not n and color("—",muted) or n==0 and color("0",muted) or signed(n))
         row.field:SetText(typed[e.name] or "")
+        for _,v in ipairs({row.box,row.plus,row.minus}) do v:SetShown(e.edit or false) end
     end)
-    w.empty=text(w,32,150,436,40,"No raid members","GameFontHighlight","CENTER")
+    w.picker=u.list(w,16,140,468,374,10,function(row,_,h)
+        row.title=text(row,12,0,440,h)
+        row:SetScript("OnClick",function()
+            local id=row.entry.id
+            w.picking=nil
+            if not F.preview and not F.raiding() then looked=id else B.choose(id) end
+            paintBonus()
+        end)
+    end,function(row,e)
+        row.title:SetText(B.rosterName(e.id) or "")
+        u.active(row,e.on)
+    end)
+    w.empty=text(w,32,210,436,60,"","GameFontHighlight","CENTER")
+    w.empty:SetWordWrap(true)
+    w.old=button(w,16,524,468,28,"",function()
+        B.migrate(shownRoster())
+        paintBonus()
+    end)
     return w
 end
-local function paintBonus()
+paintBonus=function()
     if not bonus or not bonus:IsShown() then return end
-    if not L.canBonus() then return bonus:Hide() end
+    if not B.available() then return bonus:Hide() end
+    local manager=leads()
+    local id,why,title
+    if manager then
+        if F.preview or F.raiding() then id,why,title=B.current() else id,why=shownRoster() end
+    end
+    local managed=manager and B.managed() or {}
+    if #managed==0 then bonus.picking=nil end
+    local can=id and B.manages(id)
+    bonus.rosterCaption:SetShown(manager)
+    bonus.roster:SetShown(manager)
+    bonus.roster.label:SetText(B.rosterName(id) or T("Choose a roster"))
+    enable(bonus.roster,#managed>(id and can and 1 or 0))
+    local status
+    if not manager then status=T("Your balances")
+    elseif id and not can then status=T("You cannot change the balances of this roster.")
+    elseif why=="event" then status=T("From the calendar event: %s"):format(title or "")
+    elseif why=="chosen" then status=T("Chosen for this raid.")
+    elseif why=="own" then status=T("No calendar event for this raid: your roster.")
+    elseif why=="look" then status=T("Outside a raid: the roster's players and their balances.")
+    elseif why=="several" and (F.preview or F.raiding()) then status=T("Several rosters fit this raid. Choose one.")
+    elseif why=="several" then status=T("Choose a roster.")
+    else status=T("You cannot give points: you have no roster. Create one or ask an officer.") end
+    bonus.status:SetText(color(status,why=="none" and "balanceDown" or muted))
     local list={}
-    for name,m in pairs((F.preview or F).roster) do list[#list+1]={name=name,class=m.class} end
-    table.sort(list,function(a,b) return a.name<b.name end)
-    bonus.rows:update(list)
-    bonus.empty:SetShown(#list==0)
+    if not manager then
+        for _,v in ipairs(B.own((F.preview or F).name)) do
+            list[#list+1]={name=(F.preview or F).name,label=v.name,roster=v.id,balance=v.balance}
+        end
+    else
+        local names={}
+        if F.preview or F.raiding() then
+            for name,m in pairs((F.preview or F).roster) do names[name]=m.class or "UNKNOWN" end
+        elseif id then
+            local r=F.guild.db.ROSTERS[id]
+            for _,key in ipairs({"core","bench"}) do
+                for _,name in ipairs(r[key]) do names[name]="" end
+            end
+            for _,v in pairs(F.guild.db.BONUS) do
+                if v.roster==id and B.balance(v.player,id)~=0 then names[v.player]="" end
+            end
+        end
+        for name,class in pairs(names) do
+            if class=="" then
+                local member=F.guild.members[name]
+                class=member and member.class or "UNKNOWN"
+            end
+            list[#list+1]={name=name,class=class,roster=id,balance=id and B.balance(name,id),edit=can}
+        end
+    end
+    table.sort(list,function(a,b)
+        if a.label then return a.label<b.label end
+        return a.name<b.name
+    end)
+    local picking=bonus.picking
+    local choices={}
+    for i,rosterID in ipairs(managed) do choices[i]={id=rosterID,on=rosterID==id} end
+    bonus.who:SetShown(not picking)
+    bonus.sum:SetShown(not picking)
+    bonus.who:SetText(color(T(manager and "PLAYER" or "ROSTER"),muted))
+    bonus.rows:SetShown(not picking)
+    bonus.picker:SetShown(picking or false)
+    if picking then bonus.picker:update(choices) else bonus.rows:update(list) end
+    bonus.empty:SetText(not manager and T("You have no roll bonus.") or
+        (F.preview or F.raiding()) and T("No raid members") or id and T("This roster has no players.") or "")
+    bonus.empty:SetShown(not picking and #list==0)
+    local old=manager and B.left() or 0
+    bonus.old:SetShown(old>0 and can and not picking or false)
+    bonus.old.label:SetText(T("Move old balances to this roster (players: %d)"):format(old))
 end
+L.refreshBonus=function() paintBonus() end
 function L.openBonus()
-    if not L.canBonus() then F.say("Only the raid leader or Master Looter can change roll bonuses.") return end
+    B=F.bonus
+    if not B.available() then F.say("Roll bonuses need a guild.") return end
+    B.migrate()
     bonus=bonus or buildBonus()
+    bonus.picking=nil
     bonus:SetScale((F.guild.settings.uiScale or 85)/100)
     bonus:Show()
     if bonus.Raise then bonus:Raise() end
