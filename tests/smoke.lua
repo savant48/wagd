@@ -3657,6 +3657,44 @@ local function testWornWish()
     print("My Character: worn wishes tint the card by priority, tier tokens included OK")
 end
 testWornWish()
+local function testWishTint()
+    local saved={F.me.wishlist,F.db.Owner,F.db.Wanter}
+    if not F.mainVisible() then F.toggle() end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    local function rows()
+        local found={}
+        for _,w in ipairs(frames) do
+            if w.levels and w.id and w:visible() then found[#found+1]=w end
+        end
+        return found
+    end
+    local id=rows()[1].id
+    local function tint()
+        F.refresh() advance(1)
+        for _,row in ipairs(rows()) do if row.id==id then return row.variant end end
+    end
+    for p=1,3 do
+        F.me.wishlist={[id]={slot=F.slot(id),p=p}}
+        assert(tint()=="wishP"..p)
+    end
+    F.me.wishlist={}
+    assert(tint()=="item")
+    local first=id
+
+    -- A drop takes the highest priority among those who still need it.
+    local drop={id=first,rows={A={p=3},B={p=2},C={},D={p=1,auto=true}}}
+    assert(F.Loot.need(drop)==2,"Auto Pass cannot use it")
+    drop.rows.Owner={p=1}
+    F.db.Owner={updatedAt=GetServerTime(),got={[F.owned.track(first)]=1},equip={},wishlist={}}
+    assert(F.Loot.need(drop)==2,"an owner does not need it")
+    drop.winner="Owner"
+    assert(F.Loot.need(drop)==1,"giving the drop out keeps its colour")
+    assert(F.Loot.need({id=first,rows={C={}}})==nil and F.Loot.need({id=first})==nil)
+    F.me.wishlist,F.db.Owner,F.db.Wanter=unpack(saved,1,3)
+    F.refresh() advance(1)
+    print("Wish tint: Raid Browser rows by my priority, drops by the highest priority still needed OK")
+end
+testWishTint()
 local function testPlayerTip()
     local H,tip=F.hub,GameTooltip
     local saved={GetNumGuildMembers,GetGuildRosterInfo,GetPlayerInfoByGUID,UnitFactionGroup,tip.AddLine,tip.SetText,tip.SetOwner,tip.unit}

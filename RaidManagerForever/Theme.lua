@@ -92,7 +92,6 @@ local follows={
     {"softBorder","btnHoverBorder"},{"softText","textAccent"},
     {"goodBg","successBg"},{"goodBorder","successBorder"},{"goodText","success"},
     {"subtabText","textSecondary"},{"subtabBorder","btnBorder"},{"subtabActiveText","textAccent"},
-    {"markedBg","rowAltBg"},{"markedBorder","btnHoverBorder"},{"markedText","textPrimary"},
     {"p1OnBg","onBg"},{"p1OnBorder","onBorder"},{"p2OnBg","onBg"},{"p2OnBorder","onBorder"},
     {"p3OnBg","onBg"},{"p3OnBorder","onBorder"},
     {"myStaticBg","staticOwnBg"},{"myStaticBorder","staticOwnBorder"},
@@ -352,7 +351,6 @@ local variants={
     badActive={"dangerBorder","danger",text="textPrimary",button=true},
     item={"cardBg","cardBorder",text="textSecondary",button=true},
     itemSelected={"cardSelectedBg","cardSelectedBorder",text="textAccent",button=true},
-    itemMarked={"markedBg","markedBorder",text="markedText",button=true},
     nav={none=true,text="tabText",button=true},
     link={none=true,text="textAccent",button=true},
     tab={"tabBg","tabBg",text="tabText",button=true},
@@ -369,11 +367,12 @@ for name,c in pairs({
     slotEmpty={"slotEmptyBg","slotEmptyBorder"},whisper={"whisperBg","whisperBorder"},
     check={"checkBg","checkBorder"},checked={"checkedBg","checkedBorder"},
 }) do c.button=true variants[name]=c end
--- A My Character card whose worn item is already wished, tinted by that priority.
+-- Tinted by a wish priority: a My Character card whose worn item is wished, a
+-- wished row of Raid Browser and a drop somebody needs in Raid Loot.
 -- The guide's card stands out from the window under it in every skin.
 variants.guide={"guideBg","guideBorder"}
 for p=1,3 do
-    variants["wishP"..p]={"wishP"..p.."Bg","wishP"..p.."Border"}
+    variants["wishP"..p]={"wishP"..p.."Bg","wishP"..p.."Border",button=true}
     variants["prio"..p]={"p"..p.."OnBg","p"..p.."OnBorder",text="onText",button=true}
 end
 for _,size in ipairs({10,20,40}) do

@@ -156,11 +156,9 @@ for p=1,3 do
         function(s,x,y,w)
             button(s,x,y,36,U.color("P"..p,token),"prio"..p)
             button(s,x+40,y,36,U.color("P"..p,muted),"plain")
-            box(s,x+86,y,math.max(60,math.min(150,w-86)),22,"wishP"..p,T("Worn and wished"),token)
+            box(s,x+86,y,math.max(60,math.min(150,w-86)),22,"wishP"..p,T("Wished item"),token)
         end)
 end
-row("Wished item in a list",{{"markedBg","Fill"},{"markedBorder","Edge"},{"markedText","Text"}},
-    function(s,x,y,w) s:button(x,y,math.min(w,220),22,"[Netherwind Crown]",noop,"itemMarked",nil,true,M.fontSm,false,true) end)
 
 group("Classes")
 for _,def in ipairs({{"WARRIOR","Warrior"},{"MAGE","Mage"},{"HUNTER","Hunter"},{"ROGUE","Rogue"},{"DRUID","Druid"},
