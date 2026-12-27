@@ -28,7 +28,13 @@ local weapons = {
     HUNTER={0,1,2,3,6,7,8,10,13,15,18}, SHAMAN={0,1,4,5,10,13,15},
     PALADIN={0,1,4,5,6,7,8}, WARRIOR={0,1,2,3,4,5,6,7,8,10,13,15,16,18},
 }
+-- Bags, recipes and mounts: everybody may need them, wishlist priority plays no part.
+function L.free(id)
+    local _,_,_,_,_,kind,sub = C_Item.GetItemInfoInstant(id)
+    return kind==1 or kind==9 or (kind==15 and sub==5)
+end
 function L.unusable(id,class,self)
+    if L.free(id) then return false end
     if not armor[class] then return false end
     if tokens[id] then return not F.tierClasses[class].lookup[id] end
     local _,_,_,loc,_,kind,sub = C_Item.GetItemInfoInstant(id)
@@ -59,7 +65,7 @@ local function snapshot(s,name,class,id)
     local auto = L.unusable(id,class,s==F and name==F.name)
     -- For the quest head: which reward this player wants it for.
     local reward = F.questHead[id] and F.partner(record.wishlist,id) or nil
-    return {name=name,class=class,p=wish and wish.p,slot=slot,gear=gear(slot,equip),
+    return {name=name,class=class,p=not L.free(id) and wish and wish.p or nil,slot=slot,gear=gear(slot,equip),
         auto=auto,answer=auto and 4 or nil,updated=now(),reward=reward}
 end
 -- The highest wish priority among those who still need the drop, nil for nobody.
@@ -457,7 +463,9 @@ function L.cleanNote(value)
 end
 local function record(d,name,answer,auto,p,g,note)
     local r=d.rows[name]
-    if not r or not d.started or d.winner or not L.enabled(d.rules,answer) or (answer==1 and not p) then return end
+    if L.free(d.id) then p=nil end
+    if not r or not d.started or d.winner or not L.enabled(d.rules,answer)
+        or (answer==1 and not p and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
     -- Votes carry no reward: it comes from the voter's synced wishlist.
     if F.questHead[d.id] then
@@ -474,7 +482,7 @@ function L.vote(b,d,n,note)
     local s=F.preview or F
     if not L.canAnswer(b,d) then return end
     local row=snapshot(s,s.name,d.rows[s.name].class,d.id)
-    if row.auto or n<1 or n>4 or (n==1 and not row.p) or not L.enabled(d.rules,n) then return end
+    if row.auto or n<1 or n>4 or (n==1 and not row.p and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
     record(d,s.name,n,false,row.p,row.gear,note)
     if s==F then L.sendVotes(b,false) end
     return true
@@ -534,7 +542,7 @@ local function itemAt(i)
 end
 local function wearable(id)
     if not id or type(id)~="number" or id<=0 or id>=16777216 then return false end
-    if F.index[id] then return true end
+    if F.index[id] or L.free(id) then return true end
     local _,_,_,loc,_,kind=C_Item.GetItemInfoInstant(id)
     return loc and loc~="" and (kind==2 or kind==4)
 end
@@ -546,7 +554,7 @@ local function quality(id,link)
     n=select(3,C_Item.GetItemInfo(id)) or C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
     return F.readable(n) and type(n)=="number" and n or 0
 end
--- Gear that is not in the catalog counts from epic up: green and blue trash is nobody's concern.
+-- Gear, bags, recipes and mounts that are not in the catalog count from epic up: green and blue trash is nobody's concern.
 function L.track(id,link)
     return wearable(id) and (F.index[id]~=nil or quality(id,link)>=4)
 end

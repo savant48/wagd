@@ -876,7 +876,9 @@ local function paintCard(card)
     local wish=s.db[s.name].wishlist[d.id]
     local changed=L.cleanNote(card.edit:GetText())~=r.note
     local reward=F.questHead[d.id] and F.partner(s.db[s.name].wishlist,d.id)
+    local free=L.free(d.id)
     card.wish:SetText(changed and T("Choose an answer to save your note.") or
+        free and T("Everyone can Need this item") or
         (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.flb.name(reward) or "")
             or T("Need requires a wishlist priority")))
     local n=0
@@ -890,7 +892,7 @@ local function paintCard(card)
             b:SetSize(w,34)
             b.label:SetSize(w-8,34)
             x=x+w+8
-            enable(b,not r.auto and (i~=1 or wish))
+            enable(b,not r.auto and (i~=1 or wish or free))
             u.active(b,r.answer==i)
         end
     end

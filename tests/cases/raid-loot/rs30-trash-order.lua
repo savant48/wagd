@@ -50,7 +50,7 @@ local got for _, q in ipairs(S.boss(a).drops) do if q.id == 279494 then got = tr
 S.check("RS30-7", got, "an item received 16 minutes after the kill is recorded")
 -- tracked kinds
 local F = a.F
-local function t(id) return S.as(a, F.Loot.track, id) and true or false end
+local function t(id, colour) return S.as(a, F.Loot.track, id, "|c" .. (colour or "ffa335ee") .. "|Hitem:" .. id .. "|h[x]|h|r") and true or false end
 local old = C_Item.GetItemInfoInstant
 C_Item.GetItemInfoInstant = function(id)
     if id == 910001 then return id, "Recipe", "Plans", "INVTYPE_NON_EQUIP_IGNORE", 1, 9, 4 end
@@ -61,5 +61,20 @@ C_Item.GetItemInfoInstant = function(id)
     return old(id)
 end
 print("       tracked: recipe " .. tostring(t(910001)) .. ", quest " .. tostring(t(910002)) .. ", bag " .. tostring(t(910003)) .. ", mount " .. tostring(t(910004)) .. ", any armour " .. tostring(t(910005)) .. ", Onyxia's head " .. tostring(t(18422)))
-S.check("RS30-8", t(910001) and t(910003) and t(910004), "recipes, bags and mounts off a boss can be put to a vote")
+S.check("RS30-8", t(910001) and t(910003) and t(910004), "epic recipes, bags and mounts outside the catalog can be put to a vote")
+S.check("RS30-10", not t(910003, "ff1eff00") and not t(910002), "green bags and epic quest items outside the catalog stay out")
+-- Need on a bag and a recipe: open to everybody, without a wishlist priority.
+local plain = C_Item.GetItemInfoInstant
+C_Item.GetItemInfoInstant = function(id)
+    if id == 17966 then return id, "Container", "Bag", "INVTYPE_BAG", 1, 1, 0 end
+    if id == 18291 then return id, "Recipe", "Schematic", "INVTYPE_NON_EQUIP_IGNORE", 1, 9, 3 end
+    return plain(id)
+end
+S.tick(1) kill("Elder Tangleclaw", { 17966, 18291 }) S.start(a) S.tick(1)
+S.check("RS30-11", S.vote(b, 1, 1) == true and S.vote(c, 2, 1) == true, "Need on a bag and a recipe without a wishlist priority") S.tick(1)
+local bag, plan = S.boss(a).drops[1], S.boss(a).drops[2]
+S.check("RS30-12", bag.rows[N[2]].answer == 1 and not bag.rows[N[2]].p and plan.rows[N[3]].answer == 1, "and the leader has both answers")
+S.roll(a, 1) S.tick(1)
+S.check("RS30-13", S.boss(c).drops[1].rolled ~= nil and S.boss(c).drops[1].rows[N[2]].roll ~= nil, "the roll reaches the raid")
+C_Item.GetItemInfoInstant = plain
 S.check("RS30-9", t(18422), "the head of Onyxia can")

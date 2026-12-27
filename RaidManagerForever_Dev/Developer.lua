@@ -122,8 +122,8 @@ local function answerFor(d,mask,random)
     for i,r in ipairs(L.rows(d)) do
         if r.name~=F.preview.name and not r.auto then
             local answer=random and math.random(1,4) or i%4+1
-            if answer==1 and not r.p then answer=2 end
-            if not L.enabled(mask,answer) then answer=r.p and 1 or 4 end
+            if answer==1 and not r.p and not L.free(d.id) then answer=2 end
+            if not L.enabled(mask,answer) then answer=(r.p or L.free(d.id)) and 1 or 4 end
             L.recordSimVote(d,r.name,answer,r.p,r.gear,(random or i<=4) and notes[answer] or nil)
         end
     end

@@ -91,3 +91,4 @@
 | LOOT-47 | P2 | SB:rl39-event-raider | Два івенти з одним Raid ID | У кожного свої присутні |
 | LOOT-48 | P1 | Стенд:rs12, rs31 | З боса не впало нічого відстежуваного | Бос на івенті й у прогресі |
 | LOOT-49 | P1 | SB:rl40-data-size · Стенд:rs33 · Гра | Запис 40 людей, 10 босів по 4 речі; одразу після нього Start | Запис збирається в усіх, Start не чекає ✗ (B-10, D-6) |
+| LOOT-60 | P0 | SB:fl32-need-for-all · Стенд:rs30 · Гра | Master Loot; з боса падають Onyxia Hide Backpack, Gray Druid Moose Mount і рецепт, ні в кого їх немає у вішлісті; Start all | На картках «Everyone can Need this item», Need активна в усіх, Auto Pass немає; у колонці Wish «-», переможця Need визначає сам рол (із бонусом) |

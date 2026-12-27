@@ -405,6 +405,7 @@ local uk = {
     ["Give Loot"] = "Видати лут",
     ["Note   /   Choose an answer to save"] = "Нотатка   /   Збережіть вибором відповіді",
     ["Choose an answer to save your note."] = "Для збереження виберіть відповідь.",
+    ["Everyone can Need this item"] = "«Потрібно» можуть натиснути всі",
     ["Need requires a wishlist priority"] = "Для «Потрібно» задайте пріоритет",
     ["Loot Table"] = "Таблиця луту",
     ["Dismiss"] = "Закрити",
