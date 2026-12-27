@@ -1478,26 +1478,52 @@ local function testGear()
         end
         return out
     end
+    -- One scene per race and sex: the one asked for is found by its actor's tag.
+    local function actorOf(tag)
+        for _,actor in ipairs(actors()) do if actor.tag==tag then return actor end end
+    end
+    local function unitEvent()
+        for i=before+1,#frames do
+            local w=frames[i]
+            if w.scripts.OnEvent and w.events and w.events.NAME_PLATE_UNIT_ADDED then
+                return w.scripts.OnEvent(w,"PLAYER_TARGET_CHANGED")
+            end
+        end
+        error("the doll listens to no unit events")
+    end
+    -- A male viewer and nobody female around: grey, and said so. One's own
+    -- character already gives the male bodies of every race.
     sexes.player=2
     box:SetText("summ") advance(1)
-    assert(model:visible() and model.display==56 and shown("The model appears"),"no stand-in of that sex")
-    assert(#actors()==0,"no scene without a stand-in")
-    sexes.player=3
-    -- One's own character stands in when the sex matches: their race and items.
-    box:SetText("sum") advance(4)
-    local actor=actors()[1]
-    assert(#actors()==1 and actor.standIn=="player" and actor.race==4 and actor.parent:visible())
+    assert(model:visible() and model.display==56 and shown("Grey until you target a female"),"no stand-in of that sex")
+    assert(#actors()==8 and actorOf("Human2").standIn=="player" and not actorOf("NightElf3"),"own sex is captured")
+    -- A woman is targeted: the model is dressed without another click, in the
+    -- actor of that race and sex rather than the viewer's.
+    sexes.target=3
+    unitEvent() advance(4)
+    local actor=actorOf("NightElf3")
+    assert(#actors()==16 and actor and actor.standIn=="target" and actor.race==4 and actor.parent:visible())
     assert(table.concat(actor.tried,",")=="item:102,item:500 MAINHANDSLOT",table.concat(actor.tried,","))
-    assert(not model:visible() and shown("face and hair") and not shown("The model appears"))
+    assert(not model:visible() and shown("face and hair") and not shown("Grey until"))
     local loads=actor.loads
     a.refresh() advance(1)
     assert(actor.loads==loads,"nothing is loaded again for the same look")
-    -- Somebody else of that sex stands in when one's own character can't.
+    -- She walks away: her body is kept.
+    sexes.target=nil
     box:SetText("zzz") advance(1)
     assert(not actor.parent:visible(),"the scene goes away with the selection")
-    sexes.player,sexes.target=2,3
     box:SetText("summ") advance(4)
-    assert(#actors()==1 and actor.standIn=="target" and actor.parent:visible(),"one scene, reused")
+    assert(actor.loads==loads and actor.parent:visible(),"no stand-in is needed twice")
+    assert(table.concat(actor.tried,",")=="item:102,item:500 MAINHANDSLOT")
+    -- A body that never arrived is forgotten.
+    actor.IsLoaded=function() return false end
+    box:SetText("zzz") advance(1)
+    box:SetText("summ") advance(4)
+    assert(not actor.parent:visible() and model:visible() and shown("Grey until"),"lost body")
+    actor.IsLoaded=nil
+    sexes.target=3
+    unitEvent() advance(4)
+    assert(actor.parent:visible() and actor.loads==loads+1)
     -- A live unit still wins over the stand-in.
     names.raid2=seen
     box:SetText("rain") advance(1)
