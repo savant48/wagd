@@ -202,7 +202,7 @@ do
     assert(A.current()==id and select(2,A.current())=="event")
     local boss={name="Boss",at=GetServerTime(),wire=GetServerTime()}
     local function drop()
-        return {id=279493,copy=1,rows={[a.name]={name=a.name,answer=1},[b.name]={name=b.name,answer=2}}}
+        return {id=279493,copy=1,rows={[a.name]={name=a.name,answer=1,use=true},[b.name]={name=b.name,answer=2,use=true}}}
     end
     B.add(b.name,6,id) tick(2)
     local d=drop()
@@ -225,10 +225,35 @@ do
     assert(not g.db.BONUS.forged and A.balance(b.name,id)==6)
     b.Loot.run={raid="Barrow Deeps",bosses={{name="Boss",at=GetServerTime(),event=e,drops={}}}}
     active=b
-    d={id=279493,copy=2,rows={[a.name]={name=a.name,answer=1}}}
+    d={id=279493,copy=2,rows={[a.name]={name=a.name,answer=1,use=true}}}
     B.apply(boss,d)
     assert(d.rows[a.name].bonus==4) tick(3)
     assert(A.balance(a.name,id)==0 and B.balance(a.name,id)==0,"the spend of a Raider is accepted")
+    g.put("ROSTERS","@"..b.name,{role="Raid Leader"},"ROSTER_UPD") tick(2)
+
+    -- Points wait for the tick; a penalty takes the next Need by itself.
+    local function need(n,use)
+        local x={id=279493,copy=n,rows={[a.name]={name=a.name,answer=1,use=use}}}
+        A.apply(boss,x)
+        tick(3)
+        return x.rows[a.name].bonus
+    end
+    A.add(a.name,9,id) tick(2)
+    assert(not need(3) and A.balance(a.name,id)==9 and B.balance(a.name,id)==9,"no tick, nothing spent")
+    -- The raid leader's switches, for one player and for everybody.
+    assert(B.setOff(id,a.name,true)) tick(3)
+    assert(A.off(id,a.name) and not A.enabled(id,a.name) and A.enabled(id,b.name))
+    assert(not need(4,true) and A.balance(a.name,id)==9,"switched off for the player")
+    assert(A.setOff(id,a.name,false) and A.setOff(id,"*",true)) tick(3)
+    assert(not B.enabled(id,a.name) and not B.enabled(id,b.name))
+    assert(not need(5,true) and B.balance(a.name,id)==9,"switched off for everybody")
+    assert(B.setOff(id,"*",false)) tick(3)
+    assert(A.enabled(id,a.name) and A.balance(a.name,id)==9 and #A.history(a.name,id)==#B.history(a.name,id),"switches are not points")
+    assert(need(6,true)==9 and B.balance(a.name,id)==0)
+    A.add(a.name,-7,id) tick(2)
+    assert(need(7)==-7 and B.balance(a.name,id)==0,"a penalty needs no tick")
+    g.put("ROSTERS","@"..b.name,{role="Raider"},"ROSTER_UPD") tick(2)
+    assert(not B.setOff(id,"*",true) and A.enabled(id,a.name),"a Raider cannot switch")
     g.put("ROSTERS","@"..b.name,{role="Raid Leader"},"ROSTER_UPD") tick(2)
 
     -- Without an event: the only roster of a raid leader, a choice between several.

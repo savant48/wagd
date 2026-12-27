@@ -461,29 +461,45 @@ function L.cleanNote(value)
     end
     if note~="" then return note end
 end
-local function record(d,name,answer,auto,p,g,note)
+-- The bonus goes on one drop at a time: ticking it here takes it off the others.
+local function onlyHere(b,d,name)
+    local run=(F.preview or L).run
+    local bosses={b}
+    for _,boss in ipairs(run and run.bosses or {}) do
+        if boss~=b then bosses[#bosses+1]=boss end
+    end
+    for _,boss in ipairs(bosses) do
+        for _,other in ipairs(boss.drops) do
+            local r=other~=d and not other.rolled and other.rows[name]
+            if r then r.use=nil end
+        end
+    end
+end
+local function record(d,name,answer,auto,p,g,note,use)
     local r=d.rows[name]
     if L.free(d.id) then p=nil end
     if not r or not d.started or d.winner or not L.enabled(d.rules,answer)
         or (answer==1 and not p and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
+    use=answer==1 and not auto and use and true or nil
     -- Votes carry no reward: it comes from the voter's synced wishlist.
     if F.questHead[d.id] then
         local own=(F.preview or F).db[name]
         r.reward=own and F.partner(own.wishlist,d.id) or r.reward
     end
-    if r.reported and r.answer==answer and r.auto==auto and r.p==p and r.note==note
+    if r.reported and r.answer==answer and r.auto==auto and r.p==p and r.note==note and r.use==use
         and r.gear[1]==g[1] and r.gear[2]==g[2] then return end
     r.answer,r.auto,r.p,r.gear,r.reported,r.updated=answer,auto,p,g,true,now()
-    r.note=note
-    d.log[#d.log+1]={at=now(),player=name,answer=answer,auto=auto,p=p,gear=g,note=note}
+    r.note,r.use=note,use
+    d.log[#d.log+1]={at=now(),player=name,answer=answer,auto=auto,p=p,gear=g,note=note,use=use}
 end
-function L.vote(b,d,n,note)
+function L.vote(b,d,n,note,use)
     local s=F.preview or F
     if not L.canAnswer(b,d) then return end
     local row=snapshot(s,s.name,d.rows[s.name].class,d.id)
     if row.auto or n<1 or n>4 or (n==1 and not row.p and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
-    record(d,s.name,n,false,row.p,row.gear,note)
+    record(d,s.name,n,false,row.p,row.gear,note,use)
+    if use and n==1 then onlyHere(b,d,s.name) end
     if s==F then L.sendVotes(b,false) end
     return true
 end
@@ -530,7 +546,7 @@ local function publish(b,drops,mask,leader)
     end
 end
 -- Lets the optional Dev module answer for simulated raiders.
-function L.recordSimVote(d,name,answer,p,g,note) record(d,name,answer,false,p,g,note) end
+function L.recordSimVote(d,name,answer,p,g,note,use) record(d,name,answer,false,p,g,note,use) end
 local function source(slot)
     if not GetLootSourceInfo then return end
     local guid=GetLootSourceInfo(slot)
@@ -957,6 +973,8 @@ function L.start(b,selected)
         return
     end
     b.wire=b.wire or b.at
+    -- Before the cards: the voters' boxes need the roster whose balances count.
+    if not F.preview then F.bonus.share() end
     local function commit()
         for _,d in ipairs(drops) do
             if not L.canStart(b,d) then return false end
@@ -1031,7 +1049,7 @@ local function votePackets(b)
         local r=d.rows[F.name]
         if d.started and r and r.answer and not d.winner then
             local part=F.encode(d.id,4)..F.encode(numberOf(b,d),1)
-                ..F.encode((r.auto and 5 or r.answer)*4+(r.p or 0),1)
+                ..F.encode((r.auto and 5 or r.answer)*4+(r.p or 0)+(r.use and 32 or 0),1)
                 ..F.encode(r.gear[1],4)..F.encode(r.gear[2],4)
             if notes then
                 local data=packNote(r.note or "")
@@ -1163,12 +1181,15 @@ function L.receive(sender,packet)
         for _,entry in ipairs(entries) do
             local pos=entry.pos
             local id,n,code=F.decode(body,pos,4),F.decode(body,pos+4,1),F.decode(body,pos+5,1)
+            local use=code>=32
+            code=code%32
             local a,p=math.floor(code/4),code%4
             local d=findDrop(b,id,n)
             if d and d.rows[sender] and a>=1 and a<=5 then
                 local auto=a==5 or (tokens[id] and L.unusable(id,d.rows[sender].class)) or false
                 local g={F.decode(body,pos+6,4),F.decode(body,pos+10,4)}
-                record(d,sender,auto and 4 or a,auto,p>0 and p or nil,g,entry.note)
+                record(d,sender,auto and 4 or a,auto,p>0 and p or nil,g,entry.note,use)
+                if use and a==1 then onlyHere(b,d,sender) end
             end
         end
     end

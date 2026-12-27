@@ -3,6 +3,7 @@ local _,F=...
 -- with no time limit, until a roll they take part in with Need. What is kept is the journal
 -- of operations (the BONUS domain of the guild exchange), and a balance is its sum: a
 -- record is never changed, so copies from several clients merge without losing or doubling.
+-- The same domain holds the raid leader's switches (no points in them, only `off`).
 local G,L=F.guild,F.Loot
 local B={limit=999}
 F.bonus=B
@@ -68,7 +69,7 @@ end
 function B.balance(name,id)
     local sum=0
     for _,v in pairs(journal()) do
-        if v.player==name and v.roster==id then sum=sum+v.n end
+        if v.n and v.player==name and v.roster==id then sum=sum+v.n end
     end
     return clamp(sum)
 end
@@ -76,7 +77,7 @@ end
 function B.history(name,id)
     local list={}
     for key,v in pairs(journal()) do
-        if v.player==name and v.roster==id then list[#list+1]={key=key,op=v} end
+        if v.n and v.player==name and v.roster==id then list[#list+1]={key=key,op=v} end
     end
     table.sort(list,function(a,b)
         if a.op.at~=b.op.at then return a.op.at>b.op.at end
@@ -89,13 +90,54 @@ end
 function B.own(name)
     local list,sum={},{}
     for _,v in pairs(journal()) do
-        if v.player==name then sum[v.roster]=(sum[v.roster] or 0)+v.n end
+        if v.n and v.player==name then sum[v.roster]=(sum[v.roster] or 0)+v.n end
     end
     for id,r in pairs(rosters()) do
         if live(id) and (sum[id] or 0)~=0 then list[#list+1]={id=id,name=r.name,balance=clamp(sum[id])} end
     end
     table.sort(list,function(a,b) return a.name<b.name end)
     return list
+end
+
+-- The raid leader's switches: "*" for everybody, a name for one player.
+local function switch(id,name) return "w:"..tostring(id)..":"..name end
+function B.off(id,name)
+    local v=journal()[switch(id,name or "*")]
+    return v and v.off or false
+end
+function B.enabled(id,name) return not B.off(id) and not B.off(id,name) end
+function B.setOff(id,name,off)
+    name,off=name or "*",off and true or false
+    if not B.manages(id) then return end
+    if B.off(id,name)==off then return true end
+    local key,v=switch(id,name),{roster=id,player=name,off=off,at=now()}
+    local s=preview()
+    if s then v.by=me() s.ops[key]=v
+    elseif not G.key or not G.put("BONUS",key,v,"BONUS_ADD") then return end
+    F.refresh()
+    return true
+end
+
+-- The key names the roll, so the same one is never written twice.
+local function spent(id,boss,d,name)
+    return "s:"..id..":"..(boss.wire or boss.at)..":"..d.id..":"..(d.copy or d.index or 1)..":"..name
+end
+-- What a player has for the next Need roll of this raid: the balance (nil while the roster
+-- is unknown) and whether the raid leader lets it count. A roll already heard of but not
+-- yet in the journal is taken off.
+function B.ready(name)
+    if not B.available() then return end
+    local id=B.current()
+    if not id then return end
+    local n=B.balance(name,id)
+    local run=(F.preview or L).run
+    for _,boss in ipairs(run and run.bosses or {}) do
+        for _,d in ipairs(boss.drops) do
+            local r=d.rows[name]
+            if d.rolled and r and r.bonus and not journal()[spent(id,boss,d,name)] then n=n-r.bonus end
+        end
+    end
+    return n,B.enabled(id,name)
 end
 
 local function write(key,op)
@@ -235,7 +277,8 @@ function B.add(name,value,id)
     return true
 end
 
--- Before the roll of a drop: every Need takes what the player has in the raid's roster.
+-- Before the roll of a drop: a Need takes the player's penalty by itself and the points
+-- only when the player ticked the box, unless the raid leader switched the bonus off.
 function B.apply(boss,d)
     if not B.available() then return end
     B.migrate()
@@ -250,11 +293,10 @@ function B.apply(boss,d)
         return
     end
     for name,r in pairs(d.rows) do
-        if r.answer==1 and not r.auto then
+        if r.answer==1 and not r.auto and B.enabled(id,name) then
             local n=B.balance(name,id)
-            -- The key names the roll, so the same one is never written twice.
-            local key="s:"..id..":"..(boss.wire or boss.at)..":"..d.id..":"..(d.copy or d.index or 1)..":"..name
-            if n~=0 and write(key,{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
+            if (n<0 or n>0 and r.use)
+                and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
         end
     end
     if not F.preview then remember(id,why) end

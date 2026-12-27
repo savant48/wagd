@@ -7,7 +7,7 @@ local colors={"answerNeed","answerUpgrade","answerOffspec","answerPass"}
 local win,menu,selected,confirm,archive
 local ballot,notice,sync,dock,host
 local cards={}
-local tableW,tableH,voteW,voteH,gap=968,608,448,144,10
+local tableW,tableH,voteW,voteH,gap=968,608,448,172,10
 
 -- Reserve space for Dev and choose the card grid with the largest readable scale.
 local function arrange()
@@ -204,6 +204,7 @@ local function noteButton(parent,x,y,action)
     end
     return b
 end
+local function plain(n) return n>0 and "+"..n or tostring(n) end
 local function signed(n) return n>0 and color("+"..n,"live") or color(tostring(n),"balanceDown") end
 -- The history names its item in plain text: no box, hover light or press, as
 -- nothing opens from here. Only the tooltip and Shift-click remain.
@@ -301,7 +302,13 @@ local function buildTableBody(win,state)
             row.letter:SetShown(r.note~=nil)
         end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
-        row.bonus:SetText(r.bonus and signed(r.bonus) or "")
+        local bonus=r.bonus and signed(r.bonus) or ""
+        -- Before the roll: what this Need is going to take, dimmed.
+        if not r.bonus and state==L and r.answer==1 and not r.auto and state.drop.started and not state.drop.rolled then
+            local n,on=F.bonus.ready(r.name)
+            if on and (n<0 or n>0 and r.use) then bonus=color(plain(n),muted) end
+        end
+        row.bonus:SetText(bonus)
         row.total:SetText(r.roll and tostring(L.total(r)) or "")
         row:EnableMouse(not not (state.pick or state==L and L.leader(L.boss) and not L.drop.winner))
         u.active(row,(state==L and selected or state.selected)==r.name or won)
@@ -545,6 +552,15 @@ function L.openEvent(run,attendance,event)
     state.select(run)
 end
 
+-- A small checkbox in the colours of the settings pages.
+local function tickBox(parent,x,y,fn) return button(parent,x,y,18,18,"",fn) end
+local function tick(box,on,ok)
+    u.style(box,on and "checked" or "check")
+    if on then F.hub.symbol(box,15,1,1,16,"checkMark") end
+    if box.glyph then box.glyph:SetShown(on and true or false) end
+    box:SetEnabled(not not ok)
+    box:SetAlpha(ok and 1 or .45)
+end
 -- /rmf roll: the balances of one roster, apart from the loot table. A raid leader or an
 -- officer gives points; anyone else sees their own balance in each roster.
 local bonus
@@ -580,14 +596,14 @@ local function history(row)
 end
 local paintBonus
 local function buildBonus()
-    local w=window("RaidManagerForeverBonusWindow",500,564)
+    local w=window("RaidManagerForeverBonusWindow",500,592)
     L.bonusWindow=w
     w:SetPoint("CENTER")
     w:SetClampedToScreen(true)
     w:SetScript("OnDragStart",function() w:StartMoving() end)
     w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
     text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
-    text(w,16,42,470,20,"Kept per roster until a Need roll uses it.","GameFontHighlightSmall")
+    text(w,16,42,470,20,"Per roster. Points go to the Need roll the player ticks.","GameFontHighlightSmall")
     w.rosterCaption=text(w,16,70,90,28,color("ROSTER",muted),"GameFontHighlightSmall")
     w.roster=button(w,110,70,374,28,"",function()
         w.picking=not w.picking
@@ -595,8 +611,16 @@ local function buildBonus()
     end)
     w.status=text(w,16,102,468,34,"","GameFontHighlightSmall")
     w.status:SetWordWrap(true)
-    w.who=text(w,28,140,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
-    w.sum=text(w,226,140,80,20,color("BALANCE",muted),"GameFontHighlightSmall")
+    local function all()
+        local id=shownRoster()
+        if id then B.setOff(id,"*",not B.off(id)) paintBonus() end
+    end
+    w.all=tickBox(w,28,139,all)
+    w.allLabel=button(w,50,138,300,20,T("Roll bonus counts for this roster"),all)
+    u.style(w.allLabel,"nav")
+    w.allLabel.label:SetJustifyH("LEFT")
+    w.who=text(w,28,168,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
+    w.sum=text(w,226,168,80,20,color("BALANCE",muted),"GameFontHighlightSmall")
     -- Typed numbers belong to players, not to the pooled rows.
     local typed={}
     local function add(row,sign)
@@ -608,8 +632,13 @@ local function buildBonus()
         if not B.add(name,sign*n,row.entry.roster) then typed[name]=tostring(n) end
         L.refresh()
     end
-    w.rows=u.list(w,16,164,468,350,9,function(row,_,h)
-        row.player=text(row,12,0,190,h)
+    w.rows=u.list(w,16,192,468,350,9,function(row,_,h)
+        row.on=tickBox(row,10,(h-18)/2,function()
+            local e=row.entry
+            B.setOff(e.roster,e.name,not B.off(e.roster,e.name))
+            paintBonus()
+        end)
+        row.player=text(row,36,0,168,h)
         row.balance=text(row,210,0,60,h)
         local box=u.panel(row,278,3,70,h-6)
         u.style(box,"input")
@@ -637,9 +666,12 @@ local function buildBonus()
         local n=e.balance
         row.balance:SetText(not n and color("—",muted) or n==0 and color("0",muted) or signed(n))
         row.field:SetText(typed[e.name] or "")
-        for _,v in ipairs({row.box,row.plus,row.minus}) do v:SetShown(e.edit or false) end
+        for _,v in ipairs({row.box,row.plus,row.minus,row.on}) do v:SetShown(e.edit or false) end
+        if e.edit then tick(row.on,not B.off(e.roster,e.name),not B.off(e.roster)) end
+        row.player:ClearAllPoints()
+        row.player:SetPoint("TOPLEFT",row,"TOPLEFT",e.edit and 36 or 12,0)
     end)
-    w.picker=u.list(w,16,140,468,374,10,function(row,_,h)
+    w.picker=u.list(w,16,140,468,402,11,function(row,_,h)
         row.title=text(row,12,0,440,h)
         row:SetScript("OnClick",function()
             local id=row.entry.id
@@ -651,9 +683,9 @@ local function buildBonus()
         row.title:SetText(B.rosterName(e.id) or "")
         u.active(row,e.on)
     end)
-    w.empty=text(w,32,210,436,60,"","GameFontHighlight","CENTER")
+    w.empty=text(w,32,238,436,60,"","GameFontHighlight","CENTER")
     w.empty:SetWordWrap(true)
-    w.old=button(w,16,524,468,28,"",function()
+    w.old=button(w,16,552,468,28,"",function()
         B.migrate(shownRoster())
         paintBonus()
     end)
@@ -688,7 +720,8 @@ paintBonus=function()
     local list={}
     if not manager then
         for _,v in ipairs(B.own((F.preview or F).name)) do
-            list[#list+1]={name=(F.preview or F).name,label=v.name,roster=v.id,balance=v.balance}
+            local label=B.enabled(v.id,(F.preview or F).name) and v.name or v.name.."   "..color(T("off"),muted)
+            list[#list+1]={name=(F.preview or F).name,label=label,roster=v.id,balance=v.balance}
         end
     else
         local names={}
@@ -718,6 +751,10 @@ paintBonus=function()
     local picking=bonus.picking
     local choices={}
     for i,rosterID in ipairs(managed) do choices[i]={id=rosterID,on=rosterID==id} end
+    local switches=not picking and can and true or false
+    bonus.all:SetShown(switches)
+    bonus.allLabel:SetShown(switches)
+    if switches then tick(bonus.all,not B.off(id),true) end
     bonus.who:SetShown(not picking)
     bonus.sum:SetShown(not picking)
     bonus.who:SetText(color(T(manager and "PLAYER" or "ROSTER"),muted))
@@ -731,7 +768,8 @@ paintBonus=function()
     bonus.old:SetShown(old>0 and can and not picking or false)
     bonus.old.label:SetText(T("Move old balances to this roster (players: %d)"):format(old))
 end
-L.refreshBonus=function() paintBonus() end
+-- Balances and switches also show on the cards and in the table.
+L.refreshBonus=function() paintBonus() L.refresh() end
 function L.openBonus()
     B=F.bonus
     if not B.available() then F.say("Roll bonuses need a guild.") return end
@@ -790,6 +828,17 @@ local function showEditor(card,open)
     if open then card.edit:SetFocus() else card.edit:ClearFocus() end
 end
 
+local function toggleBonus(card)
+    if not card.mayUse then return end
+    card.use=not card.use
+    -- The bonus goes on one item only.
+    if card.use then
+        for _,other in ipairs(cards) do
+            if other~=card then other.use=nil end
+        end
+    end
+    L.refresh()
+end
 local function buildCard(index)
     local name="RaidManagerForeverLootVote"..(index==1 and "" or index)
     local card=window(name,voteW,voteH)
@@ -830,12 +879,16 @@ local function buildCard(index)
     card.actions={}
     for i,label in ipairs(L.labels) do
         card.actions[i]=button(card,0,0,100,34,label,function()
-            if L.vote(ballot,card.drop,i,edit:GetText()) then
+            if L.vote(ballot,card.drop,i,edit:GetText(),card.use and card.mayUse) then
                 card:Hide()
                 L.refresh()
             end
         end)
     end
+    card.box=tickBox(card,12,141,function() toggleBonus(card) end)
+    card.boxLabel=button(card,34,140,402,20,"",function() toggleBonus(card) end)
+    u.style(card.boxLabel,"nav")
+    card.boxLabel.label:SetJustifyH("LEFT")
     card:SetScript("OnHide",function()
         if card:IsShown() then return end
         showEditor(card,false)
@@ -860,6 +913,7 @@ local function showCard(d)
         cards[#cards+1]=free
     end
     free.drop=d
+    free.use=row.use
     showEditor(free,false)
     free.edit:SetText(row.note or "")
     free.letter:update(nil,row.note)
@@ -877,7 +931,27 @@ local function paintCard(card)
     local changed=L.cleanNote(card.edit:GetText())~=r.note
     local reward=F.questHead[d.id] and F.partner(s.db[s.name].wishlist,d.id)
     local free=L.free(d.id)
-    card.wish:SetText(changed and T("Choose an answer to save your note.") or
+    local points,on=F.bonus.ready(s.name)
+    card.mayUse=on and points>0 and not r.auto or false
+    if not card.mayUse then card.use=nil end
+    tick(card.box,card.use,card.mayUse)
+    local label
+    if not points then label=T("Use my bonus roll (the roster of this raid is not known)")
+    elseif not on then label=T("Roll bonus is switched off by the raid leader")
+    elseif points<0 then label=T("Penalty %s goes to your next Need roll"):format(plain(points))
+    elseif points==0 then label=T("Use my bonus roll (no points)")
+    else
+        label=T("Use my bonus roll %s (with Need)"):format(plain(points))
+        for _,other in ipairs(ballot.drops) do
+            local mine=other~=d and not other.rolled and not card.use and other.rows[s.name]
+            if mine and mine.use then label=T("Bonus %s is on %s"):format(plain(points),(u.item(other.id))) end
+        end
+    end
+    card.boxLabel.label:SetText(color(label,card.mayUse and "e2e8f0" or points and points<0 and "balanceDown" or muted))
+    card.boxLabel:SetEnabled(card.mayUse)
+    local moved=r.reported and not card.use~=not r.use
+    card.wish:SetText(moved and T("Choose an answer to save your bonus choice.") or
+        changed and T("Choose an answer to save your note.") or
         free and T("Everyone can Need this item") or
         (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.flb.name(reward) or "")
             or T("Need requires a wishlist priority")))

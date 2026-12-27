@@ -88,6 +88,12 @@ expect(F.bonus.balance(who, "test:2") == 0, "the other roster has its own balanc
 expect(#sentPackets("BONUS_ADD") >= 3, "the operations go to the guild")
 expect(#sentRaid("B") > 0, "the raid hears which roster counts")
 saveScene("05-balances")
+-- The raid leader switches the bonus off, for one player and for everybody.
+click("Roll bonus counts for this roster") wait(.3)
+expect(F.bonus.off("test:1") and not F.bonus.enabled("test:1", who), "off for everybody")
+saveScene("05b-off")
+click("Roll bonus counts for this roster") wait(.3)
+expect(F.bonus.enabled("test:1", who), "and on again")
 window:Hide()
 
 bossDies(3001, "Chillhowl")
@@ -98,7 +104,8 @@ click("Start all")
 wait(1)
 local run = F.Loot.run
 local b = run.bosses[1]
-voteFrom(who, b.wire, { { 279493, 1, 1, 1 } })
+-- 33: priority 1 and the "use my bonus" box (32).
+voteFrom(who, b.wire, { { 279493, 1, 1, 33 } })
 wait(.5)
 click("Roll")
 wait(.5)

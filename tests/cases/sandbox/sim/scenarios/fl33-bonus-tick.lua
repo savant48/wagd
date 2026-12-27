@@ -1,0 +1,38 @@
+-- LOOT-61: the "use my bonus roll" box on the vote cards: off by default, one item only,
+-- no points no box, a penalty applies by itself, the raid leader's switch.
+openAddon()
+slash("/rmf")
+local F, W = addon(), rmfWorld
+local L, me = F.Loot, W.me
+local raid = raidOf(5, { master = me })
+enterRaid("Onyxia's Lair", 249)
+lockout("Onyxia's Lair", 249, 4712)
+expect(F.guild.put("ROSTERS", "test:1", { owner = me, core = { me }, bench = {}, size = 40, name = "Evening" }, "ROSTER_UPD"), "roster")
+F.bonus.add(me, 15, "test:1")
+bossDies(1084, "Onyxia")
+openLoot({ 17966, 18291 })
+click("Loot Table") wait(.3) click("Start all") wait(.5)
+local b = L.run.bosses[1]
+local one, two = G.RaidManagerForeverLootVote, G.RaidManagerForeverLootVote2
+expectText("Use my bonus roll +15 (with Need)")
+expect(not one.use and not two.use, "off by default")
+click(one.box) wait(.3)
+expect(one.use, "ticked")
+saveScene("01-ticked")
+click(two.box) wait(.3)
+expect(two.use and not one.use, "one item only")
+click(one.box) wait(.3)
+click(one.actions[1]) wait(.5)
+expect(b.drops[1].rows[me].use == true, "the tick goes with Need")
+expectText("Bonus +15 is on")
+saveScene("02-other-card")
+F.bonus.setOff("test:1", me, true) wait(.5)
+expectText("Roll bonus is switched off by the raid leader")
+saveScene("03-off")
+F.bonus.setOff("test:1", me, false)
+F.bonus.add(me, -25, "test:1") wait(.5)
+expectText("Penalty -10 goes to your next Need roll")
+saveScene("04-penalty")
+F.bonus.add(me, 10, "test:1") wait(.5)
+expectText("Use my bonus roll (no points)")
+noErrors()
