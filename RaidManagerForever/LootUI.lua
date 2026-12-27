@@ -957,7 +957,8 @@ local function paintCard(card)
         changed and T("Choose an answer to save your note.") or
         free and T("Everyone can Need this item") or
         (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.flb.name(reward) or "")
-            or T("Need requires a wishlist priority")))
+            ..(wish.p~=1 and "   /   "..T("Need is for P1") or "")
+            or T("Need requires P1 on your wishlist")))
     local n=0
     for i=1,4 do if L.enabled(d.rules,i) then n=n+1 end end
     local x,w=12,math.floor((voteW-16)/n)-8
@@ -969,7 +970,7 @@ local function paintCard(card)
             b:SetSize(w,34)
             b.label:SetSize(w-8,34)
             x=x+w+8
-            enable(b,not r.auto and (i~=1 or wish or free))
+            enable(b,not r.auto and (i~=1 or free or wish and wish.p==1))
             u.active(b,r.answer==i)
         end
     end

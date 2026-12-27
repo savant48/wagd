@@ -487,7 +487,7 @@ local function record(d,name,answer,auto,p,g,note,use)
     local r=d.rows[name]
     if L.free(d.id) then p=nil end
     if not r or not d.started or d.winner or not L.enabled(d.rules,answer)
-        or (answer==1 and not p and not L.free(d.id)) then return end
+        or (answer==1 and p~=1 and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
     use=answer<4 and not auto and use and true or nil
     -- Votes carry no reward: it comes from the voter's synced wishlist.
@@ -505,7 +505,7 @@ function L.vote(b,d,n,note,use)
     local s=F.preview or F
     if not L.canAnswer(b,d) then return end
     local row=snapshot(s,s.name,d.rows[s.name].class,d.id)
-    if row.auto or n<1 or n>4 or (n==1 and not row.p and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
+    if row.auto or n<1 or n>4 or (n==1 and row.p~=1 and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
     record(d,s.name,n,false,row.p,row.gear,note,use)
     if use and n<4 then onlyHere(b,d,s.name) end
     if s==F then L.sendVotes(b,false) end

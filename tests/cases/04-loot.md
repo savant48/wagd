@@ -10,7 +10,7 @@
 | LOOT-02 | P0 | SB:fl10-loot-dev · Lua:smoke/testRaidLoot | Random 3 → Kill boss → Loot Table | Бос, три дропи, кандидати з Wish; у симуляції напис SIMULATION |
 | LOOT-03 | P0 | SB:fl10-loot-dev · Lua:smoke/testVoteGrid | Start item, Start all; Re-roll / Simulate votes | Лічильник відповідей росте, порядок: відповідь → P → рол → ім'я |
 | LOOT-04 | P0 | SB:fl10-loot-dev · Lua:smoke | Award loot, Undo award | Отримане видно в списку, скасування повертає стан |
-| LOOT-05 | P0 | SB:fl10-loot-dev · Lua:smoke | View as: Raider; предмет без побажання | Need неактивна з «Need requires a wishlist priority», решта працює |
+| LOOT-05 | P0 | SB:fl10-loot-dev · Lua:smoke | View as: Raider; предмет без побажання | Need неактивна з «Need requires P1 on your wishlist», з P2/P3 — «Need is for P1», решта працює |
 | LOOT-06 | P0 | SB:fl10-loot-dev · Lua:smoke/testDeveloper | Exit test | Симуляція зникла, у мережу про лут нічого не пішло, справжня історія ціла |
 | LOOT-07 | P1 | SB · Lua:smoke/testVoteGrid | 10+ дропів, 40 гравців, вузький екран; X і Dismiss | Картки в межах екрана, закрите можна відкрити через Loot Table |
 | LOOT-08 | P2 | SB · Lua:smoke | Два однакові токени (+ Copy) | Окремі рядки дропа з окремими відповідями й отримувачами |

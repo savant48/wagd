@@ -22,8 +22,9 @@ saveScene("01-forty-start")
 local b = L.run.bosses[1]
 expect(#L.rows(b.drops[1]) == 40, "every raider has a row")
 for i = 2, 40 do
-    local a = i <= 3 and 1 or i % 3 + 2
-    voteFrom(raid[i], b.wire, { { 18422, 1, a, a == 1 and i - 1 or nil, 17068, 0 }, { 18205, 1, 4 } })
+    -- Need is for P1 only: the P2 player answers Upgrade.
+    local a = i == 2 and 1 or i == 3 and 2 or i % 3 + 2
+    voteFrom(raid[i], b.wire, { { 18422, 1, a, i <= 3 and i - 1 or nil, 17068, 0 }, { 18205, 1, 4 } })
 end
 wait(.5)
 click("Roll") wait(.5)
