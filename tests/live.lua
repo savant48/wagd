@@ -240,21 +240,44 @@ do
     end
     A.add(a.name,9,id) tick(2)
     assert(not need(3) and A.balance(a.name,id)==9 and B.balance(a.name,id)==9,"no tick, nothing spent")
-    -- The raid leader's switches, for one player and for everybody.
-    assert(B.setOff(id,a.name,true)) tick(3)
-    assert(A.off(id,a.name) and not A.enabled(id,a.name) and A.enabled(id,b.name))
-    assert(not need(4,true) and A.balance(a.name,id)==9,"switched off for the player")
-    assert(A.setOff(id,a.name,false) and A.setOff(id,"*",true)) tick(3)
-    assert(not B.enabled(id,a.name) and not B.enabled(id,b.name))
-    assert(not need(5,true) and B.balance(a.name,id)==9,"switched off for everybody")
-    assert(B.setOff(id,"*",false)) tick(3)
-    assert(A.enabled(id,a.name) and A.balance(a.name,id)==9 and #A.history(a.name,id)==#B.history(a.name,id),"switches are not points")
-    assert(need(6,true)==9 and B.balance(a.name,id)==0)
+    -- Only the highest answer given spends points or takes a penalty; other ticks come off.
+    local function two(n,mine,theirs)
+        local x={id=279493,copy=n,rows={[a.name]={name=a.name,answer=mine,use=true},[b.name]={name=b.name,answer=theirs}}}
+        A.apply(boss,x)
+        tick(3)
+        return x.rows[a.name]
+    end
+    local row=two(4,2,1)
+    assert(not row.bonus and not row.use and A.balance(a.name,id)==9,"Upgrade below a Need spends nothing")
+    row=two(5,3,2)
+    assert(not row.bonus and not row.use and A.balance(a.name,id)==9,"nor Offspec below an Upgrade")
+    row=two(6,2,4)
+    assert(row.bonus==9 and row.use and B.balance(a.name,id)==0,"Upgrade with nobody above spends the points")
     A.add(a.name,-7,id) tick(2)
-    assert(need(7)==-7 and B.balance(a.name,id)==0,"a penalty needs no tick")
-    g.put("ROSTERS","@"..b.name,{role="Raider"},"ROSTER_UPD") tick(2)
-    assert(not B.setOff(id,"*",true) and A.enabled(id,a.name),"a Raider cannot switch")
-    g.put("ROSTERS","@"..b.name,{role="Raid Leader"},"ROSTER_UPD") tick(2)
+    row=two(7,3,1)
+    assert(not row.bonus and A.balance(a.name,id)==-7,"a penalty waits below a higher answer")
+    row=two(8,3,4)
+    assert(row.bonus==-7 and B.balance(a.name,id)==0,"and takes an Offspec nobody outranks")
+    A.add(a.name,9,id) tick(2)
+    -- The raid leader's switches, for one player and for everybody: only the raid hears them.
+    local ra,rb=a.raiding,b.raiding
+    a.raiding,b.raiding=function() return true end,function() return true end
+    assert(A.setOff(a.name,true)) tick(3)
+    assert(A.off(a.name) and not A.enabled(a.name) and A.enabled(b.name))
+    assert(not need(9,true) and A.balance(a.name,id)==9,"switched off for the player")
+    assert(A.setOff(a.name,false) and A.setOff("*",true)) tick(3)
+    assert(not A.enabled(a.name) and not A.enabled(b.name))
+    assert(not need(10,true) and A.balance(a.name,id)==9,"switched off for everybody")
+    A.reset()
+    assert(A.enabled(a.name),"leaving the raid forgets the switches")
+    A.hearOff(b.name,"0"..a.name,true)
+    assert(not A.enabled(a.name))
+    A.hearOff(b.name,"reset",false)
+    assert(not A.enabled(a.name),"only the group leader resets")
+    A.hearOff(b.name,"reset",true)
+    assert(A.enabled(a.name))
+    for _,v in pairs(a.guild.db.BONUS) do assert(v.n) end
+    a.raiding,b.raiding=ra,rb
 
     -- Without an event: the only roster of a raid leader, a choice between several.
     b.Loot.run=nil

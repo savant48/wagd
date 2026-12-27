@@ -3,7 +3,6 @@ local _,F=...
 -- with no time limit, until a roll they take part in with Need. What is kept is the journal
 -- of operations (the BONUS domain of the guild exchange), and a balance is its sum: a
 -- record is never changed, so copies from several clients merge without losing or doubling.
--- The same domain holds the raid leader's switches (no points in them, only `off`).
 local G,L=F.guild,F.Loot
 local B={limit=999}
 F.bonus=B
@@ -69,7 +68,7 @@ end
 function B.balance(name,id)
     local sum=0
     for _,v in pairs(journal()) do
-        if v.n and v.player==name and v.roster==id then sum=sum+v.n end
+        if v.player==name and v.roster==id then sum=sum+v.n end
     end
     return clamp(sum)
 end
@@ -77,7 +76,7 @@ end
 function B.history(name,id)
     local list={}
     for key,v in pairs(journal()) do
-        if v.n and v.player==name and v.roster==id then list[#list+1]={key=key,op=v} end
+        if v.player==name and v.roster==id then list[#list+1]={key=key,op=v} end
     end
     table.sort(list,function(a,b)
         if a.op.at~=b.op.at then return a.op.at>b.op.at end
@@ -90,7 +89,7 @@ end
 function B.own(name)
     local list,sum={},{}
     for _,v in pairs(journal()) do
-        if v.n and v.player==name then sum[v.roster]=(sum[v.roster] or 0)+v.n end
+        if v.player==name then sum[v.roster]=(sum[v.roster] or 0)+v.n end
     end
     for id,r in pairs(rosters()) do
         if live(id) and (sum[id] or 0)~=0 then list[#list+1]={id=id,name=r.name,balance=clamp(sum[id])} end
@@ -99,23 +98,39 @@ function B.own(name)
     return list
 end
 
--- The raid leader's switches: "*" for everybody, a name for one player.
-local function switch(id,name) return "w:"..tostring(id)..":"..name end
-function B.off(id,name)
-    local v=journal()[switch(id,name or "*")]
-    return v and v.off or false
-end
-function B.enabled(id,name) return not B.off(id) and not B.off(id,name) end
-function B.setOff(id,name,off)
-    name,off=name or "*",off and true or false
-    if not B.manages(id) then return end
-    if B.off(id,name)==off then return true end
-    local key,v=switch(id,name),{roster=id,player=name,off=off,at=now()}
+-- The raid leader's switches: "*" for everybody, a name for one player. They last for this
+-- raid only: nothing is saved, the raid is told, and leaving it forgets them.
+local switches={}
+local function offs()
     local s=preview()
-    if s then v.by=me() s.ops[key]=v
-    elseif not G.key or not G.put("BONUS",key,v,"BONUS_ADD") then return end
+    if s then s.off=s.off or {} return s.off end
+    return switches
+end
+function B.off(name) return offs()[name or "*"] or false end
+function B.enabled(name) return not B.off() and not B.off(name) end
+function B.reset() switches={} end
+local function tell(name)
+    L.say("O:"..now()..":"..(offs()[name] and "0" or "1")..name)
+end
+function B.setOff(name,off)
+    name=name or "*"
+    if not F.preview and not F.raiding() or not B.manages(B.current()) then return end
+    offs()[name]=off and true or nil
+    if not F.preview then tell(name) end
     F.refresh()
     return true
+end
+-- A switch flipped by someone else in the raid; "reset" comes before the leader's whole list.
+function B.hearOff(sender,body,leads)
+    if body~="reset" then
+        local on,name=body:match("^([01])(.+)$")
+        if not on then return end
+        body=nil
+        local r=live(B.current())
+        if not (leads or r and G.canWrite(r.owner,G.validTeam(r.team),sender)) then return end
+        switches[name]=on=="0" or nil
+    elseif leads then switches={} else return end
+    L.refresh()
 end
 
 -- The key names the roll, so the same one is never written twice.
@@ -137,7 +152,7 @@ function B.ready(name)
             if d.rolled and r and r.bonus and not journal()[spent(id,boss,d,name)] then n=n-r.bonus end
         end
     end
-    return n,B.enabled(id,name)
+    return n,B.enabled(name)
 end
 
 local function write(key,op)
@@ -256,6 +271,11 @@ function B.share()
     if id and B.manages(id) then
         shared=GetTime()
         announce(id)
+        -- The group leader's switches are the ones that count: later comers get them too.
+        if UnitIsGroupLeader("player") and F.raiding() then
+            L.say("O:"..now()..":reset")
+            for name in pairs(switches) do tell(name) end
+        end
     end
 end
 
@@ -277,15 +297,17 @@ function B.add(name,value,id)
     return true
 end
 
--- Before the roll of a drop: a Need takes the player's penalty by itself and the points
--- only when the player ticked the box, unless the raid leader switched the bonus off.
+-- Before the roll of a drop. Only the highest answer given competes for the item (Need, else
+-- Upgrade, else Offspec): its players lose a penalty by themselves and spend their points if
+-- they ticked the box. Everybody else keeps both, and the tick comes off.
 function B.apply(boss,d)
     if not B.available() then return end
     B.migrate()
     local id,why=B.current()
+    local top=L.top(d)
     if not id then
         for name,r in pairs(d.rows) do
-            if r.answer==1 and not r.auto and #B.own(name)>0 then
+            if r.answer==top and not r.auto and #B.own(name)>0 then
                 F.say("Roll bonuses were not added: choose the roster of this raid in /rmf roll.")
                 return
             end
@@ -293,11 +315,12 @@ function B.apply(boss,d)
         return
     end
     for name,r in pairs(d.rows) do
-        if r.answer==1 and not r.auto and B.enabled(id,name) then
+        if r.answer==top and not r.auto and B.enabled(name) then
             local n=B.balance(name,id)
             if (n<0 or n>0 and r.use)
                 and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
         end
+        if not (r.bonus and r.bonus>0) then r.use=nil end
     end
     if not F.preview then remember(id,why) end
 end

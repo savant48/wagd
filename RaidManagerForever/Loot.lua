@@ -80,6 +80,14 @@ function L.need(drop)
     return best
 end
 function L.total(row) return row.roll and row.roll+(row.bonus or 0) end
+-- The highest answer that competes for the drop: 1 Need, 2 Upgrade, 3 Offspec.
+function L.top(drop)
+    local top
+    for _,r in pairs(drop.rows) do
+        if r.answer and r.answer<4 and not r.auto and (not top or r.answer<top) then top=r.answer end
+    end
+    return top
+end
 function L.rows(drop)
     local rows = {}
     for _,row in pairs(drop.rows) do rows[#rows+1]=row end
@@ -481,7 +489,7 @@ local function record(d,name,answer,auto,p,g,note,use)
     if not r or not d.started or d.winner or not L.enabled(d.rules,answer)
         or (answer==1 and not p and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
-    use=answer==1 and not auto and use and true or nil
+    use=answer<4 and not auto and use and true or nil
     -- Votes carry no reward: it comes from the voter's synced wishlist.
     if F.questHead[d.id] then
         local own=(F.preview or F).db[name]
@@ -499,7 +507,7 @@ function L.vote(b,d,n,note,use)
     local row=snapshot(s,s.name,d.rows[s.name].class,d.id)
     if row.auto or n<1 or n>4 or (n==1 and not row.p and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
     record(d,s.name,n,false,row.p,row.gear,note,use)
-    if use and n==1 then onlyHere(b,d,s.name) end
+    if use and n<4 then onlyHere(b,d,s.name) end
     if s==F then L.sendVotes(b,false) end
     return true
 end
@@ -1099,7 +1107,7 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQB]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBO]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
@@ -1116,6 +1124,9 @@ function L.receive(sender,packet)
     end
     if kind=="B" then
         return F.bonus.hear(sender,body,leader)
+    end
+    if kind=="O" then
+        return F.bonus.hearOff(sender,body,leader)
     end
     if kind=="T" then
         local id,to=body:match("^(%d+):(.+)$")
@@ -1157,7 +1168,10 @@ function L.receive(sender,packet)
         for i,name in ipairs(names) do
             local roll=tonumber(rolls:sub(i*2-1,i*2))
             d.rows[name].roll=roll==0 and 100 or roll
-            d.rows[name].bonus=bonuses[name]
+            local r=d.rows[name]
+            r.bonus=bonuses[name]
+            -- A tick that took nothing comes off: the points are still the player's.
+            if not (r.bonus and r.bonus>0) then r.use=nil end
         end
         d.rolled,d.roller=now(),sender
     elseif kind=="V" or kind=="N" then
@@ -1189,7 +1203,7 @@ function L.receive(sender,packet)
                 local auto=a==5 or (tokens[id] and L.unusable(id,d.rows[sender].class)) or false
                 local g={F.decode(body,pos+6,4),F.decode(body,pos+10,4)}
                 record(d,sender,auto and 4 or a,auto,p>0 and p or nil,g,entry.note,use)
-                if use and a==1 then onlyHere(b,d,sender) end
+                if use and a<4 then onlyHere(b,d,sender) end
             end
         end
     end
@@ -1220,7 +1234,7 @@ L.events={
     end,
     PLAYER_LOGOUT=function() if L.run then L.run.left,L.run.loggedOut=now(),true end end,
     GROUP_ROSTER_UPDATE=function()
-        if not F.raiding() then detach() elseif not L.run then L.resolve(false) end
+        if not F.raiding() then detach() F.bonus.reset() elseif not L.run then L.resolve(false) end
     end,
     UPDATE_INSTANCE_INFO=update, ZONE_CHANGED_NEW_AREA=update,
     BOSS_KILL=kill,

@@ -304,7 +304,8 @@ local function buildTableBody(win,state)
         row.roll:SetText(r.roll and tostring(r.roll) or "")
         local bonus=r.bonus and signed(r.bonus) or ""
         -- Before the roll: what this Need is going to take, dimmed.
-        if not r.bonus and state==L and r.answer==1 and not r.auto and state.drop.started and not state.drop.rolled then
+        if not r.bonus and state==L and r.answer and r.answer==L.top(state.drop) and not r.auto
+            and state.drop.started and not state.drop.rolled then
             local n,on=F.bonus.ready(r.name)
             if on and (n<0 or n>0 and r.use) then bonus=color(plain(n),muted) end
         end
@@ -603,7 +604,7 @@ local function buildBonus()
     w:SetScript("OnDragStart",function() w:StartMoving() end)
     w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
     text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
-    text(w,16,42,470,20,"Per roster. Points go to the Need roll the player ticks.","GameFontHighlightSmall")
+    text(w,16,42,470,20,"Per roster. The player ticks points; the highest answer spends them.","GameFontHighlightSmall")
     w.rosterCaption=text(w,16,70,90,28,color("ROSTER",muted),"GameFontHighlightSmall")
     w.roster=button(w,110,70,374,28,"",function()
         w.picking=not w.picking
@@ -612,11 +613,10 @@ local function buildBonus()
     w.status=text(w,16,102,468,34,"","GameFontHighlightSmall")
     w.status:SetWordWrap(true)
     local function all()
-        local id=shownRoster()
-        if id then B.setOff(id,"*",not B.off(id)) paintBonus() end
+        B.setOff("*",not B.off()) paintBonus()
     end
     w.all=tickBox(w,28,139,all)
-    w.allLabel=button(w,50,138,300,20,T("Roll bonus counts for this roster"),all)
+    w.allLabel=button(w,50,138,300,20,T("Roll bonus counts in this raid"),all)
     u.style(w.allLabel,"nav")
     w.allLabel.label:SetJustifyH("LEFT")
     w.who=text(w,28,168,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
@@ -635,7 +635,7 @@ local function buildBonus()
     w.rows=u.list(w,16,192,468,350,9,function(row,_,h)
         row.on=tickBox(row,10,(h-18)/2,function()
             local e=row.entry
-            B.setOff(e.roster,e.name,not B.off(e.roster,e.name))
+            B.setOff(e.name,not B.off(e.name))
             paintBonus()
         end)
         row.player=text(row,36,0,168,h)
@@ -666,10 +666,13 @@ local function buildBonus()
         local n=e.balance
         row.balance:SetText(not n and color("—",muted) or n==0 and color("0",muted) or signed(n))
         row.field:SetText(typed[e.name] or "")
-        for _,v in ipairs({row.box,row.plus,row.minus,row.on}) do v:SetShown(e.edit or false) end
-        if e.edit then tick(row.on,not B.off(e.roster,e.name),not B.off(e.roster)) end
+        for _,v in ipairs({row.box,row.plus,row.minus}) do v:SetShown(e.edit or false) end
+        -- The switches are about the raid: outside one there is nothing to switch.
+        local switch=e.edit and (F.preview or F.raiding()) and true or false
+        row.on:SetShown(switch)
+        if switch then tick(row.on,not B.off(e.name),not B.off()) end
         row.player:ClearAllPoints()
-        row.player:SetPoint("TOPLEFT",row,"TOPLEFT",e.edit and 36 or 12,0)
+        row.player:SetPoint("TOPLEFT",row,"TOPLEFT",switch and 36 or 12,0)
     end)
     w.picker=u.list(w,16,140,468,402,11,function(row,_,h)
         row.title=text(row,12,0,440,h)
@@ -720,7 +723,7 @@ paintBonus=function()
     local list={}
     if not manager then
         for _,v in ipairs(B.own((F.preview or F).name)) do
-            local label=B.enabled(v.id,(F.preview or F).name) and v.name or v.name.."   "..color(T("off"),muted)
+            local label=B.enabled((F.preview or F).name) and v.name or v.name.."   "..color(T("off"),muted)
             list[#list+1]={name=(F.preview or F).name,label=label,roster=v.id,balance=v.balance}
         end
     else
@@ -751,10 +754,10 @@ paintBonus=function()
     local picking=bonus.picking
     local choices={}
     for i,rosterID in ipairs(managed) do choices[i]={id=rosterID,on=rosterID==id} end
-    local switches=not picking and can and true or false
+    local switches=not picking and can and (F.preview or F.raiding()) and true or false
     bonus.all:SetShown(switches)
     bonus.allLabel:SetShown(switches)
-    if switches then tick(bonus.all,not B.off(id),true) end
+    if switches then tick(bonus.all,not B.off(),true) end
     bonus.who:SetShown(not picking)
     bonus.sum:SetShown(not picking)
     bonus.who:SetText(color(T(manager and "PLAYER" or "ROSTER"),muted))
@@ -938,10 +941,10 @@ local function paintCard(card)
     local label
     if not points then label=T("Use my bonus roll (the roster of this raid is not known)")
     elseif not on then label=T("Roll bonus is switched off by the raid leader")
-    elseif points<0 then label=T("Penalty %s goes to your next Need roll"):format(plain(points))
+    elseif points<0 then label=T("Penalty %s applies when nobody answers higher than you"):format(plain(points))
     elseif points==0 then label=T("Use my bonus roll (no points)")
     else
-        label=T("Use my bonus roll %s (with Need)"):format(plain(points))
+        label=T("Use my bonus roll %s"):format(plain(points))
         for _,other in ipairs(ballot.drops) do
             local mine=other~=d and not other.rolled and not card.use and other.rows[s.name]
             if mine and mine.use then label=T("Bonus %s is on %s"):format(plain(points),(u.item(other.id))) end

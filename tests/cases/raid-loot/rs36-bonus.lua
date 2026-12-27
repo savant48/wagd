@@ -32,3 +32,33 @@ S.check("RS36-5", S.boss(b).drops[1].rows[N[3]].bonus == -10 and ready(c) == 0, 
 S.roll(a, 2) S.tick(2)
 S.check("RS36-6", row(2, b).bonus == 15 and not row(2, c).bonus and ready(b) == 0, "the ticked item takes the points, once")
 C_Item.GetItemInfoInstant = plain
+
+-- A second boss: the highest answer spends, the rest keep; then the raid leader's switches.
+S.as(a, function() local id = a.F.bonus.current() a.F.bonus.add(N[2], 8, id) a.F.bonus.add(N[3], 9, id) end)
+S.tick(30)
+C_Item.GetItemInfoInstant = function(id)
+    if id == 17966 then return id, "Container", "Bag", "INVTYPE_BAG", 1, 1, 0 end
+    if id == 18291 then return id, "Recipe", "Schematic", "INVTYPE_NON_EQUIP_IGNORE", 1, 9, 3 end
+    return plain(id)
+end
+S.kill(3002, "Elder Tangleclaw", 4711) S.open(a, { 17966, 18291 }) S.tick(1) S.start(a) S.tick(2)
+vote(b, 1, 2, true) vote(c, 1, 1) S.tick(1)
+S.roll(a, 1) S.tick(2)
+S.check("RS36-7", not row(1, b).bonus and not row(1, b).use and ready(b) == 8, "a ticked Upgrade below a Need keeps the points")
+S.check("RS36-8", not S.boss(b).drops[1].rows[N[2]].use, "and the raider's tick comes off")
+vote(b, 2, 2, true) vote(c, 2, 3, true) S.tick(1)
+S.roll(a, 2) S.tick(2)
+S.check("RS36-9", row(2, b).bonus == 8 and not row(2, c).bonus and ready(b) == 0 and ready(c) == 9, "with no Need the Upgrade spends, the Offspec does not")
+local function off(x, name) return S.as(x, x.F.bonus.off, name) end
+S.as(a, a.F.bonus.setOff, N[3], true) S.tick(3)
+S.check("RS36-10", off(b, N[3]) and off(c, N[3]) and not off(c, N[2]), "a player's switch reaches the raid")
+S.as(a, a.F.bonus.setOff, "*", true) S.tick(3)
+S.check("RS36-11", off(c) and off(b), "so does the switch for everybody")
+S.as(c, c.F.bonus.reset)
+S.tick(10) S.kill(3003, "Well of Sorrow", 4711) S.open(a, { 17966 }) S.tick(1) S.start(a) S.tick(3)
+S.check("RS36-12", off(c) and off(c, N[3]), "who lost them gets them again with the next vote")
+vote(c, 1, 1, true) S.tick(1) S.roll(a, 1) S.tick(2)
+S.check("RS36-13", not row(1, c).bonus and ready(c) == 9, "switched off: nothing is spent")
+S.leave(g, N[3]) S.tick(3)
+S.check("RS36-14", not off(c) and not off(c, N[3]), "leaving the raid forgets them")
+C_Item.GetItemInfoInstant = plain

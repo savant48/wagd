@@ -188,12 +188,9 @@ local function allowed(d,k,v,n,old,relayed)
     if not G.members[n] and not kept or old and old.deleted and not v.deleted then return false end
     if d=="DEBTS" then return F.usury.allowed(k,v,n,old) end
     if d=="BONUS" then
-        -- One operation of the roll bonus journal, never changed afterwards, or one of the
-        -- raid leader's switches, which has `off` instead of points (Bonus.lua).
-        if type(v.roster)~="string" or type(v.player)~="string" or type(v.at)~="number" then return false end
-        if v.off~=nil then
-            if type(v.off)~="boolean" or v.n~=nil or v.item~=nil or k~="w:"..v.roster..":"..v.player then return false end
-        elseif type(v.n)~="number" or v.n==0 or v.n%1~=0 or math.abs(v.n)>2*F.bonus.limit then return false end
+        -- One operation of the roll bonus journal, never changed afterwards (Bonus.lua).
+        if type(v.roster)~="string" or type(v.player)~="string" or type(v.at)~="number"
+            or type(v.n)~="number" or v.n==0 or v.n%1~=0 or math.abs(v.n)>2*F.bonus.limit then return false end
         if old and (old.roster~=v.roster or old.player~=v.player or old.n~=v.n) then return false end
         if v.item~=nil then
             -- Spent by a roll: written by whoever rolls, the Master Looter without rights too.
