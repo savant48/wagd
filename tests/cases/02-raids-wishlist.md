@@ -48,6 +48,7 @@
 
 | ID | П | Де | Кроки й дані | Очікувано |
 | --- | --- | --- | --- | --- |
+| FLB-00 | P1 | SB:fl28-priority-info · Lua:flb · Гра | Кожна підвкладка Raids & Wishlist, соло й у рейді, обидві мови, вікно 980×500: наведи й клацни кружечок «i» | Кружечок у правому куті, лівіше Share in Chat і Import FLB, нічого не налазить; тултіп пояснює P1, P2, P3; у тестовому перегляді кружечка немає |
 | FLB-01 | P0 | SB:fl13-flb · Lua:flb | Без FLB | Кнопки Import FLB і секції в Settings немає, решта працює |
 | FLB-02 | P0 | SB:fl13-flb · Lua:flb | Зі справжнім FLB (`RMF_FLB`), Import FLB | Прев'ю зі списком, приростом і підсумком P1/P2/P3; вішліст не змінено до Apply Import |
 | FLB-03 | P0 | Lua:flb · SB | Apply Import: Fill empty; Replace all | Fill empty не чіпає ручні побажання; Replace all питає другим кліком; одна зміна, один обмін |

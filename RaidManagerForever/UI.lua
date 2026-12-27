@@ -1738,6 +1738,22 @@ local function build(pause)
     end)
     win.import:SetScript("OnLeave",function() GameTooltip:Hide() end)
     win.import:Hide()
+    -- What P1, P2 and P3 mean, in the right corner of every raid page.
+    local infoSize=24
+    local function explain(self)
+        GameTooltip:SetOwner(self,"ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText(T("Wishlist priorities"),1,.82,0)
+        for p,meaning in ipairs({"Absolute best in slot","An upgrade",
+            "Would not say no: not necessarily an upgrade, or off-spec"}) do
+            GameTooltip:AddLine(priority(p).."  "..T(meaning),1,1,1,true)
+        end
+        GameTooltip:Show()
+    end
+    win.info=button(area,960,0,infoSize,infoSize,"i",function() explain(win.info) end)
+    style(win.info,"info")
+    font(win.info.label,M.fontMd,true)
+    win.info:SetScript("OnEnter",explain)
+    win.info:SetScript("OnLeave",function() GameTooltip:Hide() end)
     style(panel(area,0,29,984,1),"divider")
     for i=1,5 do
         pages[i]=panel(area,0,37,984,raidPageHeight)
@@ -1759,25 +1775,46 @@ local function build(pause)
     buildSets(pages[4])
     step()
     F.gear.build(pages[5])
-    -- Import FLB is as wide as its caption and stays on the right edge, so the
-    -- proportional layout leaves it alone.
+    -- The corner keeps fixed gaps between its buttons, which the proportional
+    -- layout cannot do: moveImport places them.
     for i=#placements,1,-1 do
         local f=placements[i].frame
-        if f==win.import or f==win.import.label then table.remove(placements,i) end
+        if f==win.import or f==win.import.label or f==win.info or f==win.info.label
+            or f==win.share or f==win.share.label then table.remove(placements,i) end
     end
     placements,raidLists=nil,nil
+    -- From the right: the info circle, Share in Chat while it is shown, Import FLB.
     function win.moveImport(areaW)
         local ratio=(areaW or F.hub.body.w or 984)/984
-        local label=win.import.label
-        label:ClearAllPoints()
-        place(label,0,0,1000,M.btnH)
-        local width=math.ceil(label:GetStringWidth())+24
-        -- Share in Chat owns the corner while it is shown.
-        local right=win.share:IsShown() and 772*ratio or 984*ratio
-        win.import:ClearAllPoints()
-        place(win.import,right-width,0,width,M.btnH)
-        label:ClearAllPoints()
-        place(label,0,0,width,M.btnH)
+        local right=984*ratio
+        local function put(frame,x,y,w,h)
+            frame:ClearAllPoints()
+            place(frame,x,y,w,h)
+        end
+        -- A preview has its own button in this corner.
+        win.info:SetShown(test==nil)
+        if not test then
+            right=right-infoSize
+            put(win.info,right,(M.btnH-infoSize)/2,infoSize,infoSize)
+            put(win.info.label,0,0,infoSize,infoSize)
+            right=right-6
+        end
+        -- As wide as the caption needs, so that the row never reaches the subtabs.
+        local function fit(b,left,pad)
+            put(b.label,0,0,1000,M.btnH)
+            local width=math.ceil(b.label:GetStringWidth())+left+pad
+            put(b,right-width,0,width,M.btnH)
+            put(b.label,left,0,width-left,M.btnH)
+            right=right-width-6
+        end
+        if win.share:IsShown() then
+            put(win.share.label,27,0,1000,M.btnH)
+            local width=math.ceil(win.share.label:GetStringWidth())+37
+            put(win.share,right-width,0,width,M.btnH)
+            put(win.share.label,27,0,width-30,M.btnH)
+            right=right-width-6
+        end
+        fit(win.import,0,24)
     end
     local sized
     function F.resizeRaids(w,h)

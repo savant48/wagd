@@ -449,17 +449,28 @@ do
         F.instanceGroup=function() return false end
         F.refresh() advance(1)
     end
-    local function onEdge()
-        return math.abs(win.import.relativeTo+win.import.width-F.hub.body.w)<=1
+    -- The info circle holds the corner, Import FLB stands 6 to its left.
+    local function onEdge(w)
+        w=w or F.hub.body.w
+        return win.info:visible() and math.abs(win.info.relativeTo+win.info.width-w)<=1
+            and math.abs(win.import.relativeTo+win.import.width+6-win.info.relativeTo)<=1
     end
     regroup(false)
     assert(not win.share:visible() and onEdge())
     assert(win.import.width==math.ceil(win.import.label:GetStringWidth())+24)
     F.resizeRaids(1100,600)
-    assert(math.abs(win.import.relativeTo+win.import.width-1100)<=1)
+    assert(onEdge(1100))
     F.resizeRaids(F.hub.body.w,F.hub.body.h)
     regroup(true)
     assert(win.share:visible() and win.import.relativeTo+win.import.width<=win.share.relativeTo)
+    assert(win.share.relativeTo+win.share.width<=win.info.relativeTo)
+    -- The circle explains the three priorities on hover.
+    local said,add={},GameTooltip.AddLine
+    GameTooltip.AddLine=function(_,line) said[#said+1]=line end
+    win.info.scripts.OnEnter(win.info)
+    GameTooltip.AddLine=add
+    assert(#said==3 and said[1]:find("P1",1,true) and said[1]:find("best in slot",1,true))
+    assert(said[2]:find("upgrade",1,true) and said[3]:find("off-spec",1,true))
     IsInGroup,F.instanceGroup=grouped,instance
     F.refresh() advance(1)
 end

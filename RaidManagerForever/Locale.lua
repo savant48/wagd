@@ -811,6 +811,10 @@ for key,value in pairs({
 }) do uk[key]=value end
 -- The first-time guide (Guide.lua).
 for key,value in pairs({
+    ["Wishlist priorities"]="Пріоритети вішліста",
+    ["Absolute best in slot"]="Абсолютний BiS",
+    ["An upgrade"]="Апгрейд",
+    ["Would not say no: not necessarily an upgrade, or off-spec"]="Не відмовлюся: не обов’язково апгрейд, або офспек",
     ["Show guide"]="Показати гайд",
     ["Quick tour"]="Короткий гайд по вікну",
     ["Skip"]="Пропустити",
@@ -819,7 +823,7 @@ for key,value in pairs({
     ["Welcome to RaidManagerForever"]="Вітаємо в RaidManagerForever",
     ["Rosters, calendar, wishlists and raid loot for your guild. Take a one-minute tour?"]="Ростери, календар, вішлісти й рейдовий лут вашої гільдії. Пройти гайд на хвилину?",
     ["Your role"]="Ваша роль",
-    ["Click your name to pick your main and off spec."]="Натисніть на своє ім’я, щоб вибрати основну й другу роль.",
+    ["Click your name to pick your main and off spec."]="Натисніть на своє ім’я, щоб вибрати основну роль і offspec.",
     ["Browse raid loot and mark what you want: P1, P2, P3. Demand shows who wants what."]="Переглядайте лут рейдів і позначайте бажане: P1, P2, P3. «Попит» показує, хто що хоче.",
     ["Raid groups and everyone in the guild, with their roles."]="Рейдові склади й усі гільдійці з їхніми ролями.",
     ["Raid events: sign up here. After the raid it keeps who got what."]="Рейдові події: записуйтесь тут. Після рейду тут видно, хто що отримав.",
