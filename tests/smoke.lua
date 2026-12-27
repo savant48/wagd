@@ -870,14 +870,16 @@ local function testRaidResize()
     assert(#rows()<9)
     F.resizeRaids(984,820)
     local gaps={}
+    -- The slot column is as wide as its words; rows share its right edge.
+    local function edge(row) return x(row.slot)+row.slot.width end
     for _,width in ipairs({700,984,1500}) do
         F.resizeRaids(width,820)
         local row=rows()[11] -- a row created by resizing stretches like the first ones
         local first=rows()[1]
-        assert(row.width==first.width and x(row.slot)==x(first.slot) and x(row.levels[1].parent)==x(first.levels[1].parent))
+        assert(row.width==first.width and edge(row)==edge(first) and x(row.levels[1].parent)==x(first.levels[1].parent))
         assert(x(row.title)-x(row.pic)==41 and x(row.source)-x(row.pic)==41)
         assert(x(first.title)-x(first.pic)==41 and row.pic.width==30)
-        gaps[#gaps+1]=x(row.slot)
+        gaps[#gaps+1]=edge(row)
     end
     assert(gaps[1]<gaps[2] and gaps[2]<gaps[3])
     click("Set Priority")
@@ -3882,6 +3884,38 @@ local function testBrowserControls()
         assert(n==select("#",...),"rows shown: "..n)
         for _,id in ipairs({...}) do assert(set[id],"missing row "..id) end
     end
+    -- A row names the type beside its slot; cloaks and jewellery have none.
+    local function row(id)
+        for _,w in ipairs(rows()) do if w.id==id then return w end end
+    end
+    local function slotText(id) return (row(id).slot.value:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end
+    local function named_as(id,want) assert(slotText(id):find("^"..want.."   ilvl %d+$"),slotText(id)) end
+    local function slotOnly(id) assert(not slotText(id):find("·",1,true),slotText(id)) end
+    F.refresh() advance(1)
+    local wishes=F.me.wishlist
+    F.me.wishlist={}
+    F.refresh() advance(1)
+    named_as(cloth,"Chest · Cloth")
+    named_as(plate,"Head · Plate")
+    named_as(sword,"One%-hand · Sword")
+    slotOnly(cloak) slotOnly(ring)
+    for _,case in ipairs({{"INVTYPE_2HWEAPON",2,8,"Two%-hand · Sword"},{"INVTYPE_WEAPONMAINHAND",2,15,"Main hand · Dagger"},
+        {"INVTYPE_WEAPON",2,0,"One%-hand · Axe"},{"INVTYPE_RANGEDRIGHT",2,19,"Ranged · Wand"},{"INVTYPE_RANGED",2,2,"Ranged · Bow"},
+        {"INVTYPE_RANGEDRIGHT",2,3,"Ranged · Gun"},{"INVTYPE_RELIC",4,9,"Ranged · Totem"},{"INVTYPE_RELIC",4,8,"Ranged · Idol"},
+        {"INVTYPE_RELIC",4,7,"Ranged · Libram"},{"INVTYPE_SHIELD",4,6,"Off hand · Shield"}}) do
+        data[sword]=case
+        F.refresh() advance(1)
+        named_as(sword,case[4])
+    end
+    for _,case in ipairs({{"INVTYPE_HOLDABLE",4,0},{"INVTYPE_TRINKET",4,0},{"INVTYPE_NECK",4,0}}) do
+        data[sword]=case
+        F.refresh() advance(1)
+        slotOnly(sword)
+    end
+    data[sword]={"INVTYPE_WEAPON",2,7}
+    F.me.wishlist=wishes
+    F.refresh() advance(1)
+
     pick(typeButton,"Cloth")
     assert(caption(typeButton)=="Cloth" and entry("Cloth").variant=="on" and entry("Plate").variant=="plain")
     only(cloth) -- cloaks, rings and weapons have no armour type
@@ -3946,6 +3980,11 @@ local function testBrowserControls()
         assert(r.gain.relativeTo+r.gain.width<=bar.relativeTo)
         assert(r.source.relativeTo+r.source.width<=r.slot.relativeTo+.5)
         assert(r.slot.relativeTo+r.slot.width<=bar.relativeTo)
+        assert(r.title.relativeTo+r.title.width<=r.slot.relativeTo+.5)
+        -- Narrow rows put the type and the item level on two lines.
+        local two=r.slotBelow.value~=""
+        assert(two==(width==552),"two lines only when narrow")
+        if two then assert(not r.slot.value:find("ilvl") and r.slotBelow.value:find("ilvl")) end
         for p=1,2 do
             assert(r.levels[p].relativeTo+r.levels[p].width<=r.levels[p+1].relativeTo)
         end

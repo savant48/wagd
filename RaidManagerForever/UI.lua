@@ -345,6 +345,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
             placements=previous
         end
         function entry.layout(ratio,delta)
+            area.raidRatio=ratio
             local width=w*ratio
             local height=fixedHeight and h or h+delta
             visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
@@ -613,6 +614,19 @@ end
 -- Armour types cover body armour only: cloaks and jewellery have no useful type.
 local armorTypes={"Cloth","Leather","Mail","Plate"}
 local armorSlots={HEAD=true,SHOULDER=true,CHEST=true,WRIST=true,HANDS=true,WAIST=true,LEGS=true,FEET=true}
+-- The type named beside a browser row's slot, by the client's item subclass.
+local weaponTypes={[0]="Axe",[1]="Axe",[2]="Bow",[3]="Gun",[4]="Mace",[5]="Mace",[6]="Polearm",
+    [7]="Sword",[8]="Sword",[9]="Warglaive",[10]="Staff",[13]="Fist weapon",[15]="Dagger",[16]="Thrown",
+    [18]="Crossbow",[19]="Wand",[20]="Fishing pole"}
+local offArmorTypes={[6]="Shield",[7]="Libram",[8]="Idol",[9]="Totem",[10]="Sigil"}
+-- nil for jewellery, cloaks, off-hand frills and anything the client cannot describe.
+local function typeName(id)
+    local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(id)
+    if class==2 then return weaponTypes[subclass] end
+    if class~=4 then return end
+    if armorSlots[F.kind(id)] then return armorTypes[subclass] end
+    return offArmorTypes[subclass]
+end
 -- A one-hander fits either hand, so both hand filters list it.
 local slotOptions={}
 for _,slot in ipairs({"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LEGS","FEET",
@@ -853,6 +867,43 @@ local function buildBrowser(page)
         end
         render()
     end
+    -- The slot, type and item level sit at the right edge, as wide as they read.
+    -- Where that would squeeze the stats, they take two lines and the badge joins the second.
+    local function placeCaption(row,slot,level,plus)
+        local shift=((row:GetParent().raidRatio or 1)-1)*row.designWidth
+        local right=562+shift
+        local function measure(line,value)
+            line:SetSize(1000,18)
+            line:SetText(value)
+            return math.ceil(line:GetStringWidth())+2
+        end
+        local function put(line,x,y,width)
+            line:SetSize(math.max(1,math.floor(width+.5)),18)
+            line:SetPoint("TOPLEFT",math.floor(x+.5),-y)
+        end
+        local function fit(width) return math.max(1,right-width-52) end
+        local one=level~="" and slot.."   "..level or slot
+        local width=measure(row.slot,one)
+        local stacked=level~="" and fit(width)<220
+        if stacked then
+            local below=(plus and plus.."   " or "")..level
+            width=math.max(measure(row.slot,slot),measure(row.slotBelow,below))
+            row.slot:SetText(color(slot,muted))
+            row.slotBelow:SetText((plus and color(plus,"4ade80").."   " or "")..color(level,muted))
+            row.gain:SetText("")
+            put(row.slot,right-width,2,width)
+            put(row.slotBelow,right-width,20,width)
+        else
+            row.gain:SetText(plus and color(plus,"4ade80") or "")
+            row.slot:SetText(plus and "" or color(one,muted))
+            row.slotBelow:SetText(plus and color(one,muted) or "")
+            put(row.slot,right-width,11,width)
+            put(row.slotBelow,right-width,20,width)
+        end
+        put(row.source,48,20,fit(width))
+        -- Beside a badge the title only has to clear the badge.
+        put(row.title,48,2,(plus and not stacked) and fit(48) or fit(width))
+    end
     local items = list(page,282,60,690,422,9,function(row,w,h)
         -- At narrow widths the right-hand controls keep their size and follow the
         -- row's right edge ("shift"), and the texts before them shrink ("stretch").
@@ -862,11 +913,13 @@ local function buildBrowser(page)
         row.pic:SetTexCoord(.07,.93,.07,.93)
         F.ThemeManager.mask(row,row.pic)
         pin(row.pic)
+        row.designWidth=w
         row.title = stretch(pin(text(row,48,2,462,18)))
         font(row.title,12,true)
         row.source = stretch(pin(text(row,48,20,406,18,"","GameFontHighlightSmall")))
         row.gain = shift(text(row,514,2,48,18,"","GameFontHighlightSmall","RIGHT"))
         -- The slot is centred on its own and moves down to make room for a badge.
+        -- placeCaption sizes these two, the title and the stats on every draw.
         row.slot = shift(text(row,458,11,104,18,"","GameFontHighlightSmall","RIGHT"))
         row.slotBelow = shift(text(row,458,20,104,18,"","GameFontHighlightSmall","RIGHT"))
         local bar=shift(panel(row,570,(h-36)/2,112,36))
@@ -903,16 +956,16 @@ local function buildBrowser(page)
         local slot = F.slotName(wish and wish.slot or F.slot(id))
         if F.kind(id)=="TWO" then slot="Two-hand" end
         if F.kind(id)=="ONE" and not wish then slot="One-hand" end
-        local caption=color(slot..(info and info[2]~="" and "   ilvl "..info[2] or ""),muted)
+        local kind=typeName(id)
+        if kind then slot=slot.." · "..kind end
+        local level=info and info[2]~="" and "ilvl "..info[2] or ""
         for p,b in ipairs(row.levels) do
             local on=wish~=nil and wish.p==p
             active(b,on)
             b.label:SetText(on and priority(p) or color("P"..p,muted))
         end
         local plus=F.flb.badges() and F.flb.upgrade(id)
-        row.gain:SetText(plus and color(("+%.1f"):format(plus),"4ade80") or "")
-        row.slot:SetText(plus and "" or caption)
-        row.slotBelow:SetText(plus and caption or "")
+        placeCaption(row,slot,level,plus and ("+%.1f"):format(plus))
         style(row,wish and "itemMarked" or "item")
     end,nil,42)
     page.render = function()
