@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.16
+- Raid Loot: a repeated kill event, however late, no longer adds the boss a second time.
+- Cyrillic in notes and comments no longer depends on the language settings of the computer.
+
 ## 1.4.15
 - The roll bonus is now kept per roster and never expires. The raid's roster comes from the calendar event, or the raid leader picks it in `/rmf roll`.
 - Players spend their points themselves: a “Use my bonus roll” box on the vote card, on one item. A penalty applies by itself.
