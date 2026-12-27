@@ -326,7 +326,7 @@ local function notify()
     F.notify.set("team",keys,{title="Team",icon="Interface\\Icons\\INV_BannerPVP_02",persist=true,
         lines=function() return lines or {} end,
         open=function()
-            if not F.mainVisible() then F.toggle() end
+            if not F.mainVisible() then F.toggle(true) end
             H.flush()
             H.teamWindow()
         end})

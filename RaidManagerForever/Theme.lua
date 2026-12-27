@@ -115,6 +115,8 @@ for name,c in pairs({
     check={"141926","333f5c"},checked={"d4af37","fff0b3"},
 }) do variants[name]={fixed=c,button=true} end
 -- A My Character card whose worn item is already wished, tinted by that priority.
+-- The guide's card stands out from the window under it in every skin.
+variants.guide={fixed={"4a3818","ffd75e"}}
 for name,c in pairs({wishP1={"2b2310","8a6d24"},wishP2={"10222f","2f6480"},wishP3={"11251a","2f7048"}}) do
     variants[name]={fixed=c}
 end

@@ -225,7 +225,7 @@ C_Item={GetItemInfoInstant=function(id) return id,nil,nil,"" end,
 UnitIsConnected=UnitIsConnected or function() return true end
 local F={}
 local addon="RaidManagerForever"
-RaidManagerForeverDB={language="en"}
+RaidManagerForeverDB={language="en",guideSeen=true}
 for file in io.lines(addon.."/"..addon..".toc") do
     file=file:gsub("\r","")
     if file:match("%.lua$") then assert(loadfile(addon.."/"..file))(addon,F) end
@@ -2597,6 +2597,80 @@ local function testHeader()
     print("header: guild name, content-sized player plate and long name at minimum width OK")
 end
 testHeader()
+local function testGuide()
+    local H,Q,db=F.hub,F.guide,RaidManagerForeverDB
+    local lang,section=F.language,H.section
+    local function card()
+        local seen={}
+        local c=Q.card()
+        for _,l in ipairs(c.pool.label or {}) do if l:visible() then seen[#seen+1]=tostring(l.value) end end
+        return table.concat(seen,"|")
+    end
+    -- Opening to show a page of its own never starts the guide.
+    db.guideSeen=nil
+    F.toggle(true)
+    assert(not Q.active())
+    F.toggle()
+    -- The first opening does; closing the window remembers nothing.
+    F.toggle()
+    assert(Q.active() and card():find("Welcome",1,true))
+    F.toggle()
+    assert(not Q.active() and not db.guideSeen)
+    F.toggle()
+    assert(Q.active())
+    -- Skip: remembered.
+    click("Skip")
+    assert(not Q.active() and db.guideSeen==true)
+    F.toggle() F.toggle()
+    assert(not Q.active())
+    -- The whole tour, from the command.
+    H.go(9)
+    SlashCmdList.RAIDMANAGERFOREVER("guide")
+    click("Show me")
+    local pages={H.section}
+    for i=1,6 do
+        assert(card():find(i.." / 7",1,true),card())
+        click("Next")
+        pages[#pages+1]=H.section
+    end
+    assert(table.concat(pages,",")=="7,7,1,2,3,4,9",table.concat(pages,","))
+    click("Back")
+    assert(H.section==4 and card():find("6 / 7",1,true))
+    click("Next")
+    db.guideSeen=nil
+    click("Done")
+    assert(not Q.active() and db.guideSeen==true and H.section==9)
+    -- Escape skips.
+    Q.open()
+    assert(H.dismiss() and not Q.active() and F.mainVisible())
+    -- It holds nothing: the player goes where they like and the card stays on its step,
+    -- and a language picked in Settings is its language at once.
+    db.guideSeen=nil
+    Q.open() click("Show me")
+    H.go(2)
+    assert(Q.active() and H.section==2 and card():find("1 / 7",1,true))
+    H.go(7)
+    H.setLanguage("uk")
+    assert(Q.active() and card():find("Налаштування",1,true),card())
+    H.setLanguage("en")
+    assert(card():find("Settings",1,true))
+    Q.stop()
+    assert(not db.guideSeen)
+    -- Hidden tabs: the step about them is left out.
+    local settings=F.guild.settings
+    local hidden=settings.hiddenTabs
+    settings.hiddenTabs={PROFS=true,BANK=true,DEBTS=true,LFG=true}
+    H.draw()
+    Q.open() click("Show me")
+    assert(card():find("1 / 6",1,true),card())
+    settings.hiddenTabs=hidden
+    Q.stop()
+    F.language,db.language,db.guideSeen=lang,lang,true
+    H.go(section)
+    H.win:Hide()
+    print("guide: first opening, skip, walk, Escape, free navigation, hidden tabs and language OK")
+end
+testGuide()
 local function testGuildHub()
     local H=F.hub
     assert(SLASH_RAIDMANAGERFOREVER1=="/rmf")
@@ -4523,3 +4597,15 @@ local function testOwned()
     print("Received items: tracked gear only, provisional in instances, trades, witnesses and the tick OK")
 end
 testOwned()
+-- Last: it logs in again on empty saved data.
+-- A new install is English and stays so after the next login; an older one that never chose keeps Ukrainian.
+do
+    local saved,me,lang=RaidManagerForeverDB,F.me,F.language
+    local function login() F.me=nil event("PLAYER_LOGIN") return F.language end
+    RaidManagerForeverDB={guideSeen=true}
+    assert(login()=="en" and login()=="en" and RaidManagerForeverDB.language=="en")
+    RaidManagerForeverDB={guideSeen=true,playerDB={}}
+    assert(login()=="uk" and RaidManagerForeverDB.language=="uk")
+    RaidManagerForeverDB,F.me,F.language=saved,me,lang
+    print("default language: English for a new install, Ukrainian kept for an old one OK")
+end

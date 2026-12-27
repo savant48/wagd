@@ -255,6 +255,7 @@ F.commands = {
     {"lootsettings", "Loot buttons (raid leader)"},
     {"roll", "Roll bonus (raid leader)"},
     {"summon", "Warlock summons"},
+    {"guide", "Quick tour"},
     {"errors", "Error log"},
     {"dev", "Dev simulator", dev=true},
 }
@@ -692,7 +693,10 @@ function events.PLAYER_LOGIN()
         return
     end
     RaidManagerForeverDB = RaidManagerForeverDB or {}
-    F.language = RaidManagerForeverDB.language == "en" and "en" or "uk"
+    -- English by default. Who played before that and never chose keeps the Ukrainian they had.
+    -- Saved at once: the next login has a playerDB and must not take a new player for an old one.
+    RaidManagerForeverDB.language = RaidManagerForeverDB.language or RaidManagerForeverDB.playerDB and "uk" or "en"
+    F.language = RaidManagerForeverDB.language == "uk" and "uk" or "en"
     RaidManagerForeverDB.playerDB = RaidManagerForeverDB.playerDB or {}
     local _,class=UnitClass("player")
     F.migrateLocalName(RaidManagerForeverDB,name,class)
@@ -722,6 +726,7 @@ function events.PLAYER_LOGIN()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
         elseif cmd=="summon" then F.summon.toggle()
+        elseif cmd=="guide" then F.guide.open()
         else F.toggle() end
     end
     F.createMinimapButton()

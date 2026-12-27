@@ -1821,7 +1821,7 @@ local function build(pause)
     win:SetScript("OnHide",function()
         F.hub.close()
         -- Also fires when the whole interface is hidden; the window stays open then.
-        if not win:IsShown() then F.hub.cancel() escape:Hide() end
+        if not win:IsShown() then F.hub.cancel() F.guide.stop() escape:Hide() end
         dialog:Hide()
         GameTooltip:Hide()
         F.Loot.showSurface(true)
@@ -1952,15 +1952,17 @@ end
 -- Opened from the loot table, Settings returns to it when the window closes.
 function F.openSettings(fromLoot)
     if dialog then dialog:Hide() end
-    if not F.mainVisible() then F.toggle() end
+    if not F.mainVisible() then F.toggle(true) end
     if fromLoot then backToLoot=true end
     F.hub.go(7)
 end
-function F.toggle()
+-- "quiet": the caller opens the window to show a page of its own, not the first-time guide.
+function F.toggle(quiet)
     if F.mainVisible() then win:Hide() return end
     ensure()
     local section=F.hub.section
     if section~=1 then reopen(section) else selectTab(tab) end
+    if not quiet then F.guide.firstOpen() end
 end
 
 -- The optional wish/gear preview is only entered by an explicit Test views click.

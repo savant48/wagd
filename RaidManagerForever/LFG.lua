@@ -586,7 +586,7 @@ end
 
 -- Tab -----------------------------------------------------------------------------------
 function LFG.open()
-    if not F.mainVisible() then F.toggle() end
+    if not F.mainVisible() then F.toggle(true) end
     H.go(SECTION)
 end
 local function stepper(s,x,y,r)

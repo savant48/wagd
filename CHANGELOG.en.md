@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.8
+- A guide on the first opening of the window: settings, your role and the tabs in a few words. Again with `/rmf guide` or “Show guide” in Settings.
+- New players see the addon in English; Ukrainian is in Settings.
+
 ## 1.4.7
 - Raid summon: raiders ask a warlock for a summon, warlocks see the queue (`/rmf summon`).
 

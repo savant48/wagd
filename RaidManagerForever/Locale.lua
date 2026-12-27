@@ -809,6 +809,26 @@ for key,value in pairs({
     ["%s is already summoning %s."]="%s уже сумонить %s.",
     ["Summoning %s: 2 players are needed to click the portal."]="Сумоню %s: треба 2 гравці, щоб клікнути портал.",
 }) do uk[key]=value end
+-- The first-time guide (Guide.lua).
+for key,value in pairs({
+    ["Show guide"]="Показати гайд",
+    ["Quick tour"]="Короткий гайд по вікну",
+    ["Skip"]="Пропустити",
+    ["Show me"]="Показати",
+    ["Next"]="Далі",
+    ["Welcome to RaidManagerForever"]="Вітаємо в RaidManagerForever",
+    ["Rosters, calendar, wishlists and raid loot for your guild. Take a one-minute tour?"]="Ростери, календар, вішлісти й рейдовий лут вашої гільдії. Пройти гайд на хвилину?",
+    ["Your role"]="Ваша роль",
+    ["Click your name to pick your main and off spec."]="Натисніть на своє ім’я, щоб вибрати основну й другу роль.",
+    ["Browse raid loot and mark what you want: P1, P2, P3. Demand shows who wants what."]="Переглядайте лут рейдів і позначайте бажане: P1, P2, P3. «Попит» показує, хто що хоче.",
+    ["Raid groups and everyone in the guild, with their roles."]="Рейдові склади й усі гільдійці з їхніми ролями.",
+    ["Raid events: sign up here. After the raid it keeps who got what."]="Рейдові події: записуйтесь тут. Після рейду тут видно, хто що отримав.",
+    ["Language, theme, scale and font are at the top. Tabs you do not need can be hidden below."]="Зверху мова, тема, масштаб і шрифт. Нижче можна сховати зайві вкладки.",
+    ["More tools"]="Ще інструменти",
+    ["Professions, guild bank, debts and group finder."]="Професії, банк гільдії, борги й пошук групи.",
+    ["Loot during raids"]="Лут під час рейду",
+    ["Loot voting opens in its own window: /rmf loot. To see this tour again: /rmf guide or Settings."]="Голосування за лут відкривається в окремому вікні: /rmf loot. Гайд ще раз: /rmf guide або «Налаштування».",
+}) do uk[key]=value end
 function F.T(key)
     if F.language=="uk" and uk[key] then return uk[key] end
     return en[key] or key

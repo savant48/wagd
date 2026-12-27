@@ -143,7 +143,7 @@ function Y.notify()
             return list
         end,
         open=function()
-            if not F.mainVisible() then F.toggle() end
+            if not F.mainVisible() then F.toggle(true) end
             H.go(6)
         end})
 end

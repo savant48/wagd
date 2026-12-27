@@ -988,6 +988,14 @@ local function captureHotkey(pending)
     end)
 end
 -- The scrollable part of Settings. Returns the height it needs.
+function H.setLanguage(lang)
+    if F.language==lang then return end
+    F.language,RaidManagerForeverDB.language=lang,lang
+    F.relabel()
+    H.draw()
+    F.refresh()
+    if F.shop then F.shop.refresh() end
+end
 local function settingsPage(s,view)
     local G=F.guild
     local L=F.Loot
@@ -997,14 +1005,10 @@ local function settingsPage(s,view)
     local pick=math.min(164,math.floor((w-8)/2))
     for i,lang in ipairs({"uk","en"}) do
         s:button((i-1)*(pick+8),y+18,pick,M.btnH,i==1 and "Українська" or "English",function()
-            if F.language==lang then return end
-            F.language,RaidManagerForeverDB.language=lang,lang
-            F.relabel()
-            H.draw()
-            F.refresh()
-            if F.shop then F.shop.refresh() end
+            H.setLanguage(lang)
         end,F.language==lang and "on" or "plain")
     end
+    s:button(w-150,y+18,150,M.btnH,T("Show guide"),function() F.guide.open() end,"soft")
     y=y+48
     if F.ThemeManager.allowSwitch then
         heading(s,0,y,w,"Appearance")
@@ -1565,6 +1569,9 @@ function H.draw()
     local rx=px+10+nameW+12
     s:button(rx,y+4,M.roleW,M.roleH,H.main,rolePicker,roleStyles[H.main],nil,false,M.fontXs,true)
     if H.off then s:button(rx+M.roleW+8,y+4,M.roleW,M.roleH,H.off,rolePicker,roleStyles.off,nil,false,M.fontXs,true) end
+    -- What the guide can ring.
+    local anchors={role={x=px,y=y,w=plateW,h=M.btnH}}
+    H.anchors=anchors
     if G.active() then
         H.indicator=s:button(w-495,y,131,M.btnH,"",nil,"soft",0,true)
         H.indicator.enter=function()
@@ -1607,6 +1614,7 @@ function H.draw()
         if not H.tabShown(i) then return end
         local b=s:button(6,navY,navW,M.btnLgH,H.navTitle(i,title),function() H.go(i) end,
             H.section==i and "tabActive" or "tab",icon,true,12)
+        anchors[i]={x=6,y=navY,w=navW,h=M.btnLgH}
         navY=navY+34
         return b
     end
@@ -1631,12 +1639,14 @@ function H.draw()
     end
     if G.active() and G.key then H.teamSwitch(s,6,h-39-52,navW) end
     s:button(6,h-39,navW,M.btnLgH,T("Settings"),F.openSettings,H.section==7 and "tabActive" or "tab",6,true)
+    anchors.settings={x=6,y=h-39,w=navW,h=M.btnLgH}
     if not G.active() and H.section>1 and H.section~=7 and H.section~=9 then s:label(12,h-64,144,24,T("Demo data"),muted,11) end
     H.raids:SetShown(H.section==1)
     H.body.frame:SetShown(H.section~=1)
     H.redraw()
     if H.section==1 and F.raidsShown then F.raidsShown() end
     drawChat()
+    if F.guide then F.guide.draw() end
 end
 function H.build(win)
     H.win=win

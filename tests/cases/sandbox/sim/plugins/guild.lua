@@ -163,6 +163,8 @@ plugins.addSteps(function(steps)
     -- Opens the window in English, whatever the language was.
     function steps.openAddon(section)
         steps.wait(1)
+        -- The first-time guide would cover the window; fl27-guide walks through it itself.
+        if G.RaidManagerForeverDB then G.RaidManagerForeverDB.guideSeen = true end
         if not (G.RaidManagerForeverWindow and G.RaidManagerForeverWindow:IsShown()) then steps.slash("/rmf") end
         steps.wait(1)
         if steps.addon().language ~= "en" then
