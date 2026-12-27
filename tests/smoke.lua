@@ -3847,10 +3847,11 @@ local function testBrowserControls()
     -- The shared stub calls every widget 1360 wide; the captions need their real width.
     for _,b in ipairs({typeButton,slotButton}) do b.label.GetWidth=function(self) return self.width end end
     local function caption(b) return b.label.value end
-    -- A menu entry: the tickable ones carry a box, "All" shares the menu with them.
+    -- A menu entry: the closed buttons may read the same, so they are left out.
     local function entry(value)
         for _,w in ipairs(frames) do
-            if w.box and w:visible() and w.label.value==value then return w end
+            if w~=typeButton and w~=slotButton and w.label and w.scripts.OnClick
+                and w:visible() and w.label.value==value then return w end
         end
     end
     local function menuOf(b) return b==typeButton and "Cloth" or "Head" end
@@ -3882,8 +3883,7 @@ local function testBrowserControls()
         for _,id in ipairs({...}) do assert(set[id],"missing row "..id) end
     end
     pick(typeButton,"Cloth")
-    assert(caption(typeButton)=="Cloth" and entry("Cloth").variant=="on" and entry("Cloth").box.variant=="checked")
-    assert(entry("Plate").box.variant=="check")
+    assert(caption(typeButton)=="Cloth" and entry("Cloth").variant=="on" and entry("Plate").variant=="plain")
     only(cloth) -- cloaks, rings and weapons have no armour type
     assert(said("Loading..."))
     loaded=true
@@ -3893,10 +3893,10 @@ local function testBrowserControls()
     -- Two types at once.
     pick(typeButton,"Plate")
     only(cloth,late,plate)
-    assert(caption(typeButton)=="Cloth, Plate" and entry("Cloth").box.variant=="checked")
+    assert(caption(typeButton)=="Cloth, Plate" and entry("Cloth").variant=="on" and entry("Plate").variant=="on")
     pick(typeButton,"Cloth")
     only(plate)
-    assert(caption(typeButton)=="Plate" and entry("Cloth").box.variant=="check")
+    assert(caption(typeButton)=="Plate" and entry("Cloth").variant=="plain")
     -- Unticking the last one is the same as "All".
     pick(typeButton,"Plate")
     assert(caption(typeButton)=="All types" and select(2,shown())>=6)

@@ -39,7 +39,7 @@ wait(1)
 shot("ukrainian")
 F.language = "en"
 F.relabel()
--- The narrowest page: ticks and names must not overlap.
+-- The narrowest page: the names must fit.
 F.resizeRaids(552, 426)
 F.refresh()
 if not find("Mail") then click("Cloth, Leather") end

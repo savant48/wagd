@@ -734,7 +734,7 @@ local function buildBrowser(page)
         F.hub.symbol(b,11,132,7,10,gold)
         return b,function(m) menu=m end
     end
-    -- Picking a value ticks it and leaves the menu open; "All" clears and closes.
+    -- Picking a value lights it up and leaves the menu open; "All" clears and closes.
     local function filterMenu(x,columns,width,options,choose)
         local rows=math.ceil(#options/columns)
         local menu=panel(page,x,57,columns*width+8,rows*24+8)
@@ -743,21 +743,12 @@ local function buildBrowser(page)
         style(menu,"popup")
         menu.buttons={}
         for i,option in ipairs(options) do
-            local b=button(menu,4+math.floor((i-1)/rows)*width,4+((i-1)%rows)*24,width-2,22,
+            menu.buttons[i]=button(menu,4+math.floor((i-1)/rows)*width,4+((i-1)%rows)*24,width-2,22,
                 option.label,function()
                     if option.value==nil then menu:Hide() end
                     choose(option.value)
                     render()
                 end)
-            b.label:ClearAllPoints()
-            -- Pinned: the tick and the text keep their offsets in a narrowed window.
-            pin(place(b.label,24,0,width-30,22))
-            b.label:SetJustifyH("LEFT")
-            if option.value~=nil then
-                b.box=pin(panel(b,5,4,14,14))
-                b.box:EnableMouse(false)
-            end
-            menu.buttons[i]=b
         end
         menu:Hide()
         menus[#menus+1]=menu
@@ -766,12 +757,8 @@ local function buildBrowser(page)
     local function paintMenu(menu,choices,set)
         for i,b in ipairs(menu.buttons) do
             local value=choices[i].value
-            local on=value~=nil and set~=nil and set[value]==true
-            active(b,on or value==nil and set==nil)
-            if b.box then
-                style(b.box,on and "checked" or "check")
-                F.hub.symbol(b.box,15,1,1,12,"0b0e16"):SetShown(on)
-            end
+            if value==nil then active(b,set==nil)
+            else active(b,set~=nil and set[value]==true) end
         end
     end
     -- The picked names in menu order; what does not fit becomes "+N".
