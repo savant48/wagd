@@ -54,19 +54,22 @@ local function away()
 end
 local function check(key, part, scene)
     local b = cell(key, part)
+    -- The list by profession has no reagent box: the pane beside it lists them.
+    local boxed = key == "personal"
+    local function shows() return (box() and box():IsShown()) and true or false end
     local text = math.min(b.label:GetStringWidth(), b.label:GetWidth())
     local pad = b.label:GetLeft() - b:GetLeft()
     expect(text > 20, part .. ": no text width " .. text)
     hover(at(b, pad + 8))
     wait(.3)
     expect(G.GameTooltip:IsShown(), part .. ": no game tooltip on the name")
-    expect(box() and box():IsShown(), part .. ": no reagent box on the name")
+    expect(shows() == boxed, part .. ": the reagent box on the name")
     saveScene(scene .. "-name")
     if b:GetWidth() - pad - text > 8 then
         hover(at(b, pad + text + 5))
         wait(.3)
         expect(not G.GameTooltip:IsShown(), part .. ": game tooltip right of the text " .. text .. "/" .. b:GetWidth())
-        expect(box():IsShown(), part .. ": no reagent box right of the text")
+        expect(shows() == boxed, part .. ": the reagent box right of the text")
         saveScene(scene .. "-empty")
         -- The simulator takes the offsets of IsMouseOver unscaled: stay clear of the very end.
         hover(at(b, pad + text - 30))
@@ -75,7 +78,7 @@ local function check(key, part, scene)
     end
     hover(at(b, pad / 2))
     wait(.3)
-    expect(not G.GameTooltip:IsShown() and box():IsShown(), part .. ": left of the text")
+    expect(not G.GameTooltip:IsShown() and shows() == boxed, part .. ": left of the text")
     away()
 end
 -- First as with the module switched off.

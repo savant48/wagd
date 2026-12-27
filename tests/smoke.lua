@@ -4206,7 +4206,7 @@ local function testProfessionFilters()
     assert(cell,"no cell by profession")
     itemTip=nil
     cell.enter()
-    assert(tip:IsShown() and not itemTip and not GameTooltip:IsShown())
+    assert(not tip:IsShown() and not itemTip and not GameTooltip:IsShown(),"no reagent box in this list")
     cell.label.IsMouseOver=function() return true end
     watcher.scripts.OnUpdate(watcher,.1)
     assert(itemTip==9001 and GameTooltip.owner==cell)

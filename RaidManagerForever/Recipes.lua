@@ -345,16 +345,17 @@ local function reagentTip()
 end
 
 -- The item tooltip belongs to the name in the cell. The reagent box belongs to the
--- whole cell, and only without the Shopping module: its cart button has them.
+-- whole cell, where "reagents" asks for it and only without the Shopping module,
+-- whose cart button has them.
 local watcher
-function R.hover(owner,id,name)
+function R.hover(owner,id,name,reagents)
     local over=onName(owner)
     if over then itemTip(owner,id,name) else GameTooltip:Hide() end
     if not watcher then
         watcher=CreateFrame("Frame","RaidManagerForeverRecipeHover",UIParent)
         watcher:SetScript("OnUpdate",follow)
     end
-    local box=not F.shop and reagentTip()~=nil
+    local box=reagents and not F.shop and reagentTip()~=nil
     shown={owner=owner,id=id,name=name,over=over,box=box}
     watcher:Show()
     if box then fill() follow()
