@@ -70,7 +70,7 @@ C_Item.GetItemInfoInstant = function(id)
     if id == 18291 then return id, "Recipe", "Schematic", "INVTYPE_NON_EQUIP_IGNORE", 1, 9, 3 end
     return plain(id)
 end
-S.tick(1) kill("Elder Tangleclaw", { 17966, 18291 }) S.start(a) S.tick(1)
+S.tick(1) kill("Umbrinoth", { 17966, 18291 }) S.start(a) S.tick(1)
 S.check("RS30-11", S.vote(b, 1, 1) == true and S.vote(c, 2, 1) == true, "Need on a bag and a recipe without a wishlist priority") S.tick(1)
 local bag, plan = S.boss(a).drops[1], S.boss(a).drops[2]
 S.check("RS30-12", bag.rows[N[2]].answer == 1 and not bag.rows[N[2]].p and plan.rows[N[3]].answer == 1, "and the leader has both answers")

@@ -309,6 +309,11 @@ local function kill(id,title)
         F.refresh()
         return
     end
+    -- A boss dies once per raid lock: a repeated event, however late, changes nothing.
+    -- Until the lock has its ID only the same outing is certain.
+    for _,boss in ipairs(run.bosses) do
+        if (boss.id==id or boss.name==title) and (run.lockID or now()-boss.at<6*3600) then return end
+    end
     local boss=newBoss(run,F,id,title)
     L.bindings={}
     if not F.preview then L.select(run,boss) L.closeVote() end
@@ -461,7 +466,9 @@ end
 L.noteBytes=150
 function L.cleanNote(value)
     if not F.readable(value) or type(value)~="string" then return end
-    local note=value:gsub("%c"," "):gsub("|","/"):match("^%s*(.-)%s*$")
+    -- Spelled out: %c and %s follow the machine's locale, which can count bytes inside
+    -- Cyrillic letters as control characters or spaces and break the note.
+    local note=value:gsub("[%z\1-\31\127]"," "):gsub("|","/"):match("^ *(.-) *$")
     if #note>L.noteBytes then
         local stop=L.noteBytes+1
         while stop>1 and note:byte(stop)>=128 and note:byte(stop)<192 do stop=stop-1 end

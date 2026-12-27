@@ -239,7 +239,7 @@ local function save()
     if not draft.who then F.say("Choose a borrower.") return end
     if sp>99 or amount<100 or amount>MAX_AMOUNT then F.say("Enter a valid amount.") return end
     if not G.active() then H.demo() return end
-    local comment=cut((draft.comment:gsub("[|%c]","")),120)
+    local comment=cut((draft.comment:gsub("[|%z\1-\31\127]","")),120)
     if not Y.create(draft.who,amount,comment) then return end
     H.close()
     H.refreshNav()

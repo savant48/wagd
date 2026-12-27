@@ -46,7 +46,9 @@ S.check("RS35-5", (S.boss(b).drops[2].rows[N[3]].answer or S.boss(b).drops[1].ro
 S.kill(bossNo, "Khalith the Dreadspinner", 4711) S.tick(1)
 S.check("RS35-6", #a.F.Loot.run.bosses == 2, "a repeated kill event within 30 s adds no boss")
 S.tick(40) S.event(a, "BOSS_KILL", bossNo, "Khalith the Dreadspinner") S.tick(1)
-S.check("RS35-7", #a.F.Loot.run.bosses == 2, "nor 40 s later (artificial: the game is not known to repeat it so late)")
+S.check("RS35-7", #a.F.Loot.run.bosses == 2, "nor 40 s later")
+S.tick(1200) S.kill(bossNo, "Khalith the Dreadspinner", 4711) S.tick(1)
+S.check("RS35-11", #a.F.Loot.run.bosses == 2 and #b.F.Loot.run.bosses == 2, "nor 20 minutes later, at anybody")
 -- R before the last answer; the old boss's P after the next kill
 kill("Amethrax", { 279494 }) S.start(a) S.tick(1) local old = last("P").text:sub(3)
 kill("Well of Sorrow", { 279495 }) S.start(a) S.tick(1) inject(b, N[1], old)

@@ -206,7 +206,7 @@ local function rebuild()
 end
 -- "|" would start a colour code, ";" separates the parts of an exported theme.
 local function cleanName(name)
-    name=tostring(name or ""):gsub("[|;%c]",""):match("^%s*(.-)%s*$")
+    name=tostring(name or ""):gsub("[|;%z\1-\31\127]",""):match("^%s*(.-)%s*$")
     -- At most 32 bytes, never half a letter.
     if #name>32 then
         local cut=32

@@ -34,6 +34,8 @@ kill("Chillhowl", many(6)) S.start(a) S.tick(3)
 for i = 1, 6 do S.vote(b, i, 2, ("я"):rep(75)) end S.tick(20)
 local ok = true for i = 1, 6 do local r = S.boss(a).drops[i].rows[N[2]] ok = ok and r.answer == 2 and r.note == ("я"):rep(75) end
 S.check("RS33-3", ok, "six answers with 150 byte notes arrive whole")
+local function clean(t) return S.as(a, a.F.Loot.cleanNote, t) end
+S.check("RS33-7", clean("ясР") == "ясР" and clean("  Р А ") == "Р А" and clean("a\tb\n") == "a b", "a Cyrillic note survives whatever the locale of the machine")
 local m, n = 0, 0 for _, x in ipairs(S.log) do if x.tag == "FWL1" and x.from == N[2] then n = n + 1 if #x.text > m then m = #x.text end end end
 print("       longest FWL1 of the raider " .. m .. ", packets " .. n)
 S.roll(a, 1) S.tick(1)
