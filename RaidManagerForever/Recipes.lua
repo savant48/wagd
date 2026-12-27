@@ -63,7 +63,7 @@ local function loaded()
     redraw=true
     C_Timer.After(.15,function()
         redraw=nil
-        if shown then fill() end
+        if shown and shown.box then fill() end
         if H.section==4 and F.mainVisible() then H.filter() end
         if F.shop then F.shop.refresh() end
     end)
@@ -314,9 +314,9 @@ local function follow()
     if over~=shown.over then
         shown.over=over
         if over then itemTip(owner,shown.id,shown.name) else GameTooltip:Hide() end
-        dock()
+        if shown.box then dock() end
     end
-    if not over then return end
+    if not over or not shown.box then return end
     local button,main=rect(owner),rect(GameTooltip)
     if not button or not main then return end
     local others={}
@@ -341,22 +341,29 @@ local function reagentTip()
     if not made.AddDoubleLine then return end
     tip=made
     tip:SetClampedToScreen(true)
-    tip:SetScript("OnUpdate",follow)
     return tip
 end
 
--- The reagent box belongs to the whole cell, the item tooltip to the name in it.
-function R.hover(owner,id,name)
+-- The item tooltip belongs to the name in the cell. The reagent box belongs to the
+-- whole cell, where "reagents" asks for it and only without the Shopping module,
+-- whose cart button has them.
+local watcher
+function R.hover(owner,id,name,reagents)
     local over=onName(owner)
     if over then itemTip(owner,id,name) else GameTooltip:Hide() end
-    if reagentTip() then
-        shown={owner=owner,id=id,name=name,over=over}
-        fill()
-        follow()
+    if not watcher then
+        watcher=CreateFrame("Frame","RaidManagerForeverRecipeHover",UIParent)
+        watcher:SetScript("OnUpdate",follow)
     end
+    local box=reagents and not F.shop and reagentTip()~=nil
+    shown={owner=owner,id=id,name=name,over=over,box=box}
+    watcher:Show()
+    if box then fill() follow()
+    elseif tip then tip:Hide() end
 end
 function R.leave()
     shown=nil
+    if watcher then watcher:Hide() end
     if tip then tip:Hide() end
     GameTooltip:Hide()
 end

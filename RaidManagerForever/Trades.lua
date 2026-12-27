@@ -110,9 +110,9 @@ local function linkRecipe(id)
     local link=not item and C_Spell.GetSpellLink and C_Spell.GetSpellLink(id)
     if (item or link) and ChatFrameUtil and ChatFrameUtil.LinkItem then ChatFrameUtil.LinkItem(item,link) end
 end
--- Reagents over the cell, the item tooltip over its name, Shift+click to link; a plain
--- click runs "click".
-local function recipeButton(b,name,id,click)
+-- The item tooltip over the name, Shift+click to link; a plain click runs "click".
+-- "reagents": the cell may show the reagent box; a list with a reagent pane beside it does not.
+local function recipeButton(b,name,id,click,reagents)
     b.action=function()
         if IsShiftKeyDown() then
             if id then linkRecipe(id) end
@@ -120,7 +120,7 @@ local function recipeButton(b,name,id,click)
     end
     b:EnableMouse(true)
     b.recipe=id
-    b.enter=function() R.hover(b,id,name) end
+    b.enter=function() R.hover(b,id,name,reagents) end
     b:SetScript("OnLeave",R.leave)
 end
 local function resetFilters()
@@ -307,7 +307,7 @@ local function byPlayer(s)
                 local room=F.shop and 28 or 0
                 local b=book:button(x,y,wide-room,30,R.paint(r.name,r.quality),nil,{"nav",white},nil,true,12)
                 b.label:SetWordWrap(true)
-                recipeButton(b,r.name,r.id)
+                recipeButton(b,r.name,r.id,nil,true)
                 if F.shop then F.shop.addButton(book,x+wide-27,y+3,24,r.id,r.name) end
             end
         end

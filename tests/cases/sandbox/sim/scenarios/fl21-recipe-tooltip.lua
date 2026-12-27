@@ -1,4 +1,5 @@
--- FL-21: a recipe cell shows the reagent box anywhere on it, the game tooltip only on the written name; both views, a long name, the smallest window. PROF-13.
+-- FL-21: without the Shopping module a recipe cell shows the reagent box anywhere on it; with it the reagents are only
+-- on the cart button. The game tooltip only on the written name; both views, a long name, the smallest window. PROF-13.
 wait(3)
 local sim = require("sim")
 local F = addon()
@@ -53,19 +54,22 @@ local function away()
 end
 local function check(key, part, scene)
     local b = cell(key, part)
+    -- The list by profession has no reagent box: the pane beside it lists them.
+    local boxed = key == "personal"
+    local function shows() return (box() and box():IsShown()) and true or false end
     local text = math.min(b.label:GetStringWidth(), b.label:GetWidth())
     local pad = b.label:GetLeft() - b:GetLeft()
     expect(text > 20, part .. ": no text width " .. text)
     hover(at(b, pad + 8))
     wait(.3)
     expect(G.GameTooltip:IsShown(), part .. ": no game tooltip on the name")
-    expect(box() and box():IsShown(), part .. ": no reagent box on the name")
+    expect(shows() == boxed, part .. ": the reagent box on the name")
     saveScene(scene .. "-name")
     if b:GetWidth() - pad - text > 8 then
         hover(at(b, pad + text + 5))
         wait(.3)
         expect(not G.GameTooltip:IsShown(), part .. ": game tooltip right of the text " .. text .. "/" .. b:GetWidth())
-        expect(box():IsShown(), part .. ": no reagent box right of the text")
+        expect(shows() == boxed, part .. ": the reagent box right of the text")
         saveScene(scene .. "-empty")
         -- The simulator takes the offsets of IsMouseOver unscaled: stay clear of the very end.
         hover(at(b, pad + text - 30))
@@ -74,9 +78,12 @@ local function check(key, part, scene)
     end
     hover(at(b, pad / 2))
     wait(.3)
-    expect(not G.GameTooltip:IsShown() and box():IsShown(), part .. ": left of the text")
+    expect(not G.GameTooltip:IsShown() and shows() == boxed, part .. ": left of the text")
     away()
 end
+-- First as with the module switched off.
+local shop = F.shop
+F.shop = nil
 click("By player")
 wait(1)
 click("Drunk Wolf")
@@ -100,4 +107,46 @@ wait(1)
 click("Drunk Wolf")
 wait(1)
 check("personal", "Lion", "small-player")
+-- With the module: no reagent box on a cell, the cart button's tooltip has the reagents.
+F.shop = shop
+H.redraw()
+wait(1)
+local function said()
+    local out = {}
+    for i = 1, G.GameTooltip:NumLines() do out[#out + 1] = G["GameTooltipTextLeft" .. i]:GetText() end
+    return table.concat(out, " | ")
+end
+local function bare(key, scene)
+    local b = cell(key, "Lion")
+    local pad = b.label:GetLeft() - b:GetLeft()
+    hover(at(b, pad + 8))
+    wait(.3)
+    expect(G.GameTooltip:IsShown() and not box():IsShown(), scene .. ": the name")
+    saveScene(scene .. "-name")
+    hover(at(b, pad / 2))
+    wait(.3)
+    expect(not G.GameTooltip:IsShown() and not box():IsShown(), scene .. ": off the name")
+    away()
+end
+local function cart(surface, scene)
+    for _, b in ipairs(surface.pool.button) do
+        if b:IsVisible() and b.picture and b.picture:IsShown() and b:GetWidth() < 29 and b:GetHeight() < 29 then
+            hover(b)
+            wait(.3)
+            expect(G.GameTooltip:IsShown() and said():find("Add to Cart", 1, true) and said():find("Reagents", 1, true), scene .. ": " .. said())
+            saveScene(scene)
+            away()
+            return
+        end
+    end
+    expect(false, "no cart button: " .. scene)
+end
+bare("personal", "cart-player")
+cart(H.body.scrolls.personal, "cart-player-button")
+click("By profession")
+wait(1)
+click("Alchemy")
+wait(1)
+bare("crafts", "cart-profession")
+cart(H.body, "cart-profession-button")
 noErrors()

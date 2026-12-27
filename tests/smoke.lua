@@ -4145,16 +4145,17 @@ local function testProfessionFilters()
     itemTip=nil
     plate.enter()
     local tip=assert(RaidManagerForeverReagentTooltip)
+    local watcher=assert(RaidManagerForeverRecipeHover)
     assert(tip:IsShown() and #lines>0 and not itemTip and not GameTooltip:IsShown())
     assert(tip.relativeTo==plate,"by the cell")
     -- The name counts as wide as its drawn text, not its field.
     assert(past==plate.label:GetStringWidth()-plate.label:GetWidth(),past)
     -- Onto the name and back off it without leaving the cell.
     onText=true
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(itemTip==9001 and GameTooltip:IsShown() and tip.relativeTo==GameTooltip)
     onText=false
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(not GameTooltip:IsShown() and tip:IsShown() and tip.relativeTo==plate)
     plate.scripts.OnLeave(plate)
     assert(not tip:IsShown())
@@ -4167,7 +4168,7 @@ local function testProfessionFilters()
     assert(text:find("Makes ×2–3",1,true),text)
     -- Placed clear of the item tooltip once both rectangles are known.
     plate.rect,GameTooltip.rect={100,500,150,30},{258,300,300,230}
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(tip.point=="BOTTOMLEFT" and tip.relativeTo==UIParent)
     plate.rect,GameTooltip.rect=nil,nil
     -- It goes away with the item tooltip.
@@ -4177,7 +4178,7 @@ local function testProfessionFilters()
     assert(linked==9001)
     plate.enter()
     GameTooltip.shown=false
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(not tip:IsShown(),"hidden with the item tooltip")
 
     -- No data at all, and no API at all: a plain line, never an error.
@@ -4205,9 +4206,9 @@ local function testProfessionFilters()
     assert(cell,"no cell by profession")
     itemTip=nil
     cell.enter()
-    assert(tip:IsShown() and not itemTip and not GameTooltip:IsShown())
+    assert(not tip:IsShown() and not itemTip and not GameTooltip:IsShown(),"no reagent box in this list")
     cell.label.IsMouseOver=function() return true end
-    tip.scripts.OnUpdate(tip,.1)
+    watcher.scripts.OnUpdate(watcher,.1)
     assert(itemTip==9001 and GameTooltip.owner==cell)
     cell.scripts.OnLeave(cell)
     cell.label.IsMouseOver=nil
@@ -4294,6 +4295,24 @@ local function testProfessionFilters()
     local _,named=cells():gsub("Iron","")
     assert(#carts(book)==named and named>0,"one button per recipe")
     assert(#carts(H.body)==1,"the button that shows the list")
+    -- With the module a cell has no reagent box, on the name or off it: the cart button has them.
+    local function noBox(surface)
+        local cell
+        for _,b in ipairs(surface.pool.button) do if b:IsShown() and b.recipe then cell=b break end end
+        assert(cell,"no recipe cell")
+        for _,over in ipairs({false,true}) do
+            cell.label.IsMouseOver=function() return over end
+            cell.enter()
+            assert(not RaidManagerForeverReagentTooltip:IsShown(),"reagents with the module")
+            assert((GameTooltip:IsShown() and true or false)==over)
+            cell.scripts.OnLeave(cell)
+        end
+        cell.label.IsMouseOver=nil
+    end
+    noBox(book)
+    click("By profession")
+    noBox(H.body.scrolls.crafts)
+    click("By player")
     local add=carts(book)[1]
     add.enter()
     assert(GameTooltip:IsShown() and itemTip and #lines>0)
