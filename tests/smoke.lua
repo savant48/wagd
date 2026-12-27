@@ -42,7 +42,11 @@ function methods:SetUnit(unit) self.unit,self.display=unit,nil end
 function methods:SetDisplayInfo(id) self.display,self.unit=id,nil end
 -- ModelScene and its player actor.
 methods.TransitionToModelSceneID,methods.EnableMouseWheel,methods.SetAllPoints=noop,noop,noop
-function methods:GetPlayerActor() self.actor=self.actor or widget(self) return self.actor end
+function methods:GetPlayerActor(_,_,race,sex)
+    self.actor=self.actor or widget(self)
+    self.actor.tag=race and race..sex
+    return self.actor
+end
 function methods:SetModelByUnit(unit,_,_,_,_,_,race)
     self.standIn,self.race,self.tried=unit,race,{}
     self.loads=(self.loads or 0)+1

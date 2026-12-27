@@ -76,7 +76,9 @@ end
 -- The last resort: the untextured base display of the race and sex.
 local bodies={Human={49,50},Orc={51,52},Dwarf={53,54},NightElf={55,56},
     Scourge={57,58},Tauren={59,60},Gnome={1563,1564},Troll={1478,1479}}
-local raceIDs={Human=1,Orc=2,Dwarf=3,NightElf=4,Scourge=5,Tauren=6,Gnome=7,Troll=8}
+local races={"Human","Orc","Dwarf","NightElf","Scourge","Tauren","Gnome","Troll"}
+local raceIDs={}
+for id,race in ipairs(races) do raceIDs[race]=id end
 
 -- The client textures a body only from a player it can see, but can redraw that
 -- one as another race. The sex stays, so the stand-in must have the same one.
@@ -104,53 +106,96 @@ local hands={[16]="MAINHANDSLOT",[17]="SECONDARYHANDSLOT"}
 -- Enum.ItemTryOnReason.DataPending: the item's data was not loaded yet.
 local PENDING=3
 
--- One scene for the tab, made the first time it is needed. It holds the selected
--- player only: their race, sex and worn items, with a face that is not theirs.
+-- A scene per race and sex, made when first needed and kept: its actor keeps the
+-- body it was loaded with, so the unit it was copied from may walk away. A body
+-- holds worn items only, with a face that is not the player's.
 local function dresser()
-    local scene,actor,drawn,items,broken
-    local token,loaded=0,0
-    local function dress(mine)
-        if mine~=token or not scene:IsVisible() then return end
-        pcall(actor.Undress,actor)
-        for _,item in ipairs(items) do
-            local ok,result=pcall(actor.TryOn,actor,"item:"..item.id,item.hand)
+    local looks,captured={},{}
+    local host,current,drawn,broken
+    local token=0
+    local function dress(look)
+        if not (look.items and look.scene:IsVisible()) then return end
+        pcall(look.actor.Undress,look.actor)
+        for _,item in ipairs(look.items) do
+            local ok,result=pcall(look.actor.TryOn,look.actor,"item:"..item.id,item.hand)
             if ok and result==PENDING and C_Item and C_Item.RequestLoadItemDataByID then
                 C_Item.RequestLoadItemDataByID(item.id)
             end
         end
     end
-    -- A client that can't give a scene is asked once, not on every draw.
-    local function create(model)
-        if broken then return false end
-        broken=true
-        local ok,frame=pcall(CreateFrame,"ModelScene",nil,model:GetParent(),"ModelSceneMixinTemplate")
-        if not (ok and frame and frame.TransitionToModelSceneID) then return false end
+    local function create(race,sex)
+        local ok,frame=pcall(CreateFrame,"ModelScene",nil,host:GetParent(),"ModelSceneMixinTemplate")
+        if not (ok and frame and frame.TransitionToModelSceneID) then return end
         frame:Hide()
-        frame:SetAllPoints(model)
-        frame:SetFrameLevel(model:GetFrameLevel())
+        frame:SetAllPoints(host)
+        frame:SetFrameLevel(host:GetFrameLevel())
         frame:EnableMouse(false)
         frame:EnableMouseWheel(false)
         -- 596 is the dressing room's scene: immediately, discarding the camera.
-        if not pcall(frame.TransitionToModelSceneID,frame,596,1,1,true) then return false end
-        local found,player=pcall(frame.GetPlayerActor,frame)
-        if not (found and player and player.SetModelByUnit) then return false end
-        scene,actor,broken=frame,player,nil
-        return true
+        if not pcall(frame.TransitionToModelSceneID,frame,596,1,1,true) then return end
+        -- The scene has an actor per race and sex, each with its own scale. Left to
+        -- itself it gives the viewer's, which cuts a tall race down to its legs.
+        local found,actor=pcall(frame.GetPlayerActor,frame,nil,false,race,sex)
+        if not (found and actor and actor.SetModelByUnit) then return end
+        return {scene=frame,actor=actor,race=race}
+    end
+    -- A client that can't give a scene is asked once, not on every draw.
+    local function get(race,sex)
+        local key=race..sex
+        if not (looks[key] or broken) then
+            looks[key]=create(race,sex)
+            broken=not looks[key]
+        end
+        return looks[key]
+    end
+    -- The stand-in loads in its own clothes: dress when it arrives.
+    local function load(look,unit)
+        local actor=look.actor
+        local ok,result=pcall(actor.SetModelByUnit,actor,unit,nil,nil,nil,true,nil,raceIDs[look.race])
+        look.ready=ok and result~=false
+        look.arrived=false
+        if look.ready and actor.SetOnModelLoadedCallback then
+            actor:SetOnModelLoadedCallback(function()
+                if look.arrived then return end
+                look.arrived=true
+                dress(look)
+            end)
+        end
+        return look.ready
+    end
+    local function lost(look)
+        return look.actor.IsLoaded and not look.actor:IsLoaded()
     end
     local D={}
+    function D.attach(model) host=model end
     function D.reset() drawn=nil end
     function D.hide()
         drawn=nil
         token=token+1
-        if scene then scene:Hide() end
+        if current then current.scene:Hide() current=nil end
     end
-    function D.show(model,name)
+    -- The first player of a sex to be near gives the bodies of all eight races, so
+    -- nobody has to stay near for the next player looked at.
+    function D.capture()
+        if not host then return end
+        for sex=2,3 do
+            local unit=not captured[sex] and standIn(sex)
+            if unit then
+                local all=true
+                for _,race in ipairs(races) do
+                    local look=get(race,sex)
+                    if not (look and (look.ready or load(look,unit))) then all=false end
+                end
+                captured[sex]=all
+            end
+        end
+    end
+    function D.show(name)
         local race,sex=identity(name)
-        local raceID=race and raceIDs[race]
         local record=R.record(name)
         local equip=record and record.equip or F.db[name] and worn(F.db[name].equip)
-        if not (raceID and sex and equip) then return false end
-        local list,key={},{name,raceID,sex}
+        if not (host and race and raceIDs[race] and sex and equip) then return false end
+        local list,key={},{name,race,sex}
         for _,slot in ipairs(visible) do
             local id=equip[slot] or 0
             if id~=0 then list[#list+1]={id=id,hand=hands[slot]} end
@@ -158,25 +203,30 @@ local function dresser()
         end
         key=table.concat(key,":")
         if key==drawn then return true end
-        local unit=standIn(sex)
-        if not unit or not (scene or create(model)) then return false end
-        token=token+1
-        local mine=token
-        items=list
-        scene:Show()
-        local ok,result=pcall(actor.SetModelByUnit,actor,unit,nil,nil,nil,true,nil,raceID)
-        if not ok or result==false then return false end
-        drawn=key
-        -- The stand-in loads in its own clothes: dress when it arrives, and again
-        -- shortly after for a model or an item that was late.
-        if actor.SetOnModelLoadedCallback then
-            actor:SetOnModelLoadedCallback(function()
-                if loaded==token then return end
-                loaded=token
-                dress(token)
-            end)
+        local look=get(race,sex)
+        if not look then return false end
+        -- A body made long ago may be gone; anyone of that sex gives it again.
+        if not look.ready or lost(look) then
+            local unit=standIn(sex)
+            if unit then load(look,unit) end
+            if not look.ready then return false end
         end
-        for _,delay in ipairs({0.2,1,3}) do C_Timer.After(delay,function() dress(mine) end) end
+        D.hide()
+        current,drawn=look,key
+        look.items=list
+        look.scene:Show()
+        local mine=token
+        dress(look)
+        -- Again shortly after, for a model or an item that was late.
+        for _,delay in ipairs({0.2,1,3}) do C_Timer.After(delay,function()
+            if mine~=token then return end
+            dress(look)
+            -- The body never arrived: forget it and draw what there is.
+            if delay==3 and lost(look) then
+                look.ready,drawn=false,nil
+                D.redraw()
+            end
+        end) end
         return true
     end
     return D
@@ -228,8 +278,8 @@ function R.build(page)
 
     -- A live model needs no note; the dressed stand-in and the bare body say
     -- what is not real about them.
-    local drawn,note,line
-    local dressed=dresser()
+    local drawn,note,line,waiting
+    local dressed,doll=dresser()
     local function draw(model,name)
         if not note then
             note=panel(model:GetParent(),0,0,116,66)
@@ -241,14 +291,18 @@ function R.build(page)
             line:SetWordWrap(true)
         end
         local unit=F.hub.unitOf(name)
-        if not unit and dressed.show(model,name) then
+        dressed.attach(model)
+        waiting=false
+        if not unit and dressed.show(name) then
             model:Hide()
             drawn=nil
             F.caption(line,"The face and hair are not this player's.")
             note:Show()
+            dressed.capture()
             return
         end
         dressed.hide()
+        dressed.capture()
         local race,sex
         if not unit then race,sex=identity(name) end
         local body=race and bodies[race] and bodies[race][sex and sex-1]
@@ -258,13 +312,29 @@ function R.build(page)
             if unit then model:SetUnit(unit) else model:SetDisplayInfo(body) end
         end
         drawn=key
-        if not unit then F.caption(line,"The model appears when a player of the same sex is near you.") end
+        if not unit then
+            waiting=true
+            local _,needed=identity(name)
+            if needed and standIn(needed) then needed=nil end
+            F.caption(line,needed==2 and "Grey until you target a male player once."
+                or needed==3 and "Grey until you target a female player once."
+                or "The model appears when a player of the same sex is near you.")
+        end
         note:SetShown(not unit)
     end
-    local doll=panel(page,250,0,734,488)
+    doll=panel(page,250,0,734,488)
+    function dressed.redraw() if doll:IsVisible() then doll.render() end end
     ui.paperDoll(doll,{name=function() return selected end,draw=draw,center=.17,compact=200})
     doll:SetScript("OnShow",function() drawn=nil dressed.reset() end)
     doll.resize(734,488)
+    -- A player of a missing sex may turn up at any moment: redraw without a new click.
+    for _,event in ipairs({"PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT","PLAYER_FOCUS_CHANGED",
+        "GROUP_ROSTER_UPDATE","NAME_PLATE_UNIT_ADDED"}) do doll:RegisterEvent(event) end
+    doll:SetScript("OnEvent",function()
+        if not doll:IsVisible() then return end
+        dressed.capture()
+        if waiting then doll.render() end
+    end)
     page.resize=function(w,h) doll.resize(734*w/984,h) end
 
     local shownQuery
