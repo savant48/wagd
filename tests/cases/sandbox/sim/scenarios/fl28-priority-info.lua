@@ -1,4 +1,4 @@
--- FL-28: the info circle on the raid pages, alone and in a raid, both languages, the smallest window. Case WISH info.
+-- FL-28: the info button on the raid pages, alone and in a raid, both languages, the smallest window. Case WISH info.
 openAddon("Raids & Wishlist")
 local win = G.RaidManagerForeverWindow
 local function tip(name)
@@ -10,7 +10,7 @@ local function tip(name)
     expectText("P1")
     b:GetScript("OnLeave")(b)
 end
-expect(win.info:IsVisible(), "the info circle is shown")
+expect(win.info:IsVisible(), "the info button is shown")
 tip("solo-en")
 formRaid({ "Test Hero", "Lyra Dawnwhisper", "Drunk Wolf" })
 wait(3)

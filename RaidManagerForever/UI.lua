@@ -1739,7 +1739,7 @@ local function build(pause)
     win.import:SetScript("OnLeave",function() GameTooltip:Hide() end)
     win.import:Hide()
     -- What P1, P2 and P3 mean, in the right corner of every raid page.
-    local infoSize=24
+    local infoSize=M.btnH
     local function explain(self)
         GameTooltip:SetOwner(self,"ANCHOR_BOTTOMLEFT")
         GameTooltip:SetText(T("Wishlist priorities"),1,.82,0)
@@ -1750,8 +1750,8 @@ local function build(pause)
         GameTooltip:Show()
     end
     win.info=button(area,960,0,infoSize,infoSize,"i",function() explain(win.info) end)
-    style(win.info,"info")
-    font(win.info.label,M.fontMd,true)
+    font(win.info.label,18,true)
+    tint(win.info.label,gold)
     win.info:SetScript("OnEnter",explain)
     win.info:SetScript("OnLeave",function() GameTooltip:Hide() end)
     style(panel(area,0,29,984,1),"divider")
@@ -1783,7 +1783,7 @@ local function build(pause)
             or f==win.share or f==win.share.label then table.remove(placements,i) end
     end
     placements,raidLists=nil,nil
-    -- From the right: the info circle, Share in Chat while it is shown, Import FLB.
+    -- From the right: the info button, Share in Chat while it is shown, Import FLB.
     function win.moveImport(areaW)
         local ratio=(areaW or F.hub.body.w or 984)/984
         local right=984*ratio
@@ -1795,7 +1795,7 @@ local function build(pause)
         win.info:SetShown(test==nil)
         if not test then
             right=right-infoSize
-            put(win.info,right,(M.btnH-infoSize)/2,infoSize,infoSize)
+            put(win.info,right,0,infoSize,infoSize)
             put(win.info.label,0,0,infoSize,infoSize)
             right=right-6
         end

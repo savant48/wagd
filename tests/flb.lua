@@ -449,7 +449,7 @@ do
         F.instanceGroup=function() return false end
         F.refresh() advance(1)
     end
-    -- The info circle holds the corner, Import FLB stands 6 to its left.
+    -- The info button holds the corner, Import FLB stands 6 to its left.
     local function onEdge(w)
         w=w or F.hub.body.w
         return win.info:visible() and math.abs(win.info.relativeTo+win.info.width-w)<=1
@@ -464,7 +464,7 @@ do
     regroup(true)
     assert(win.share:visible() and win.import.relativeTo+win.import.width<=win.share.relativeTo)
     assert(win.share.relativeTo+win.share.width<=win.info.relativeTo)
-    -- The circle explains the three priorities on hover.
+    -- The button explains the three priorities on hover.
     local said,add={},GameTooltip.AddLine
     GameTooltip.AddLine=function(_,line) said[#said+1]=line end
     win.info.scripts.OnEnter(win.info)

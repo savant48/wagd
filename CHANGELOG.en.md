@@ -2,7 +2,7 @@
 
 ## 1.4.8
 - A guide on the first opening of the window: settings, your role and the tabs in a few words. Again with `/rmf guide` or “Show guide” in Settings.
-- The round “i” on the raid pages explains what P1, P2 and P3 mean.
+- The “i” button on the raid pages explains what P1, P2 and P3 mean.
 - New players see the addon in English; Ukrainian is in Settings.
 
 ## 1.4.7

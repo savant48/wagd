@@ -84,8 +84,6 @@ local variants={
     shade={"windowBg","windowBg"},
     accentLine={"tabAccentBar","tabAccentBar"},
     chromeless={none=true},
-    -- A round button: a disc of the edge colour under a smaller one of the fill.
-    info={"btnBgTop","btnHoverBorder",text="textAccent",button=true,circle=true,round=99},
 
     plain={"btnBgTop","btnBorder",bottom="btnBgBottom",text="btnText",button=true},
     soft={"btnBgTop","btnHoverBorder",bottom="btnBgBottom",text="textAccent",button=true},
@@ -236,8 +234,6 @@ function Shape:layout()
     local f,i=self.host,self.inset
     local r=math.max(0,(f.round or 0)-i)
     if r<2 then r=0 end
-    -- There is no ring texture above six; only a circle has a larger radius, and it draws none.
-    if self.ring then r=math.min(r,6) end
     self.r=r
     local set=f.roundCorners
     local rounded={}
@@ -398,9 +394,7 @@ function M.skin(f,variant,mark)
         f.edges=M.shape(f,"BORDER",0,true)
     end
     f.bg:SetShown(not v.none)
-    f.edges:SetShown(not v.none and not v.circle)
-    if v.circle and not f.core then f.core=M.shape(f,"BORDER",1) end
-    if f.core then f.core:SetShown(v.circle or false) end
+    f.edges:SetShown(not v.none)
     local disabled=v.button and f.IsEnabled and f:IsEnabled()==false
     if not v.none then
         local top,edge,bottom
@@ -410,7 +404,6 @@ function M.skin(f,variant,mark)
         if mark then edge=t[marks[mark]] end
         f.bg:color(top,bottom,v.alpha and t[v.alpha] or 1)
         f.edges:color(edge,edge,1)
-        if v.circle then f.bg:color(edge,edge,1) f.core:color(top,bottom,1) end
     end
 
     -- Decorations are created when a skin first needs them and hidden otherwise.
@@ -456,7 +449,7 @@ function M.skin(f,variant,mark)
         f.hover:SetColorTexture(r,g,b,.11)
         r,g,b=rgb(t.textAccent)
         f.press:SetColorTexture(r,g,b,.14)
-        local glows=not v.none and not v.circle and not disabled
+        local glows=not v.none and not disabled
         if glows and not f.glow then f.glow=M.shape(f,"HIGHLIGHT",0,true) end
         if f.glow then
             f.glow:SetShown(glows and true or false)
