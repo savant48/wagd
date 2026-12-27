@@ -8,7 +8,7 @@
 | --- | --- |
 | [Locale.lua](../RaidManagerForever/Locale.lua) | Українські підписи, `F.T`, `F.caption`, оновлення підписів через `F.relabel`. Ключ — англійський напис; де одне слово має два значення, один із них отримує власний ключ: «Back» — кнопка повернення («Назад»), `slot_back` — слот плаща (назви слотів лишаються англійськими: «Back»). До гравця інтерфейс звертається на «ви». Назву слота для екрана бери через `F.slotName(slot)` (у `text`/`button` передавай `F.slotKey(slot)`); `F.labels` не перекладається, його пише CSV-експорт |
 | [LootData.lua](../RaidManagerForever/LootData.lua) | Рейди, боси, ID дропів, підказки слотів, токени та класові варіанти Tier 1; голови Оніксії та нагороди за квест (окремо від каталогу) |
-| [Catalog.lua](../RaidManagerForever/Catalog.lua) | Англійські назви предметів, рівень і характеристики для браузера та експорту |
+| [Catalog.lua](../RaidManagerForever/Catalog.lua) | Англійські назви предметів, рівень і характеристики для браузера та експорту. Характеристики — усі числові з `gearData` сторінок лут-таблиць wowtbc.gg (`/page-data/warcraftforever/loot-tables/raids/<рейд>/page-data.json`, поля `primary_stats`, `secondary_stats`), через два пробіли, без обмеження кількості; текстові `equip_N`, `onhit_N`, `use_N` не зберігаються |
 | [Samples.lua](../RaidManagerForever/Samples.lua) | Приклади складу, подій, луту, професій і банку для демонстраційного UI |
 | [Loot.lua](../RaidManagerForever/Loot.lua) | `F.Loot`, історія КД, збір дропів, учасники, голосування, нотатки, рол і видача |
 | [Core.lua](../RaidManagerForever/Core.lua) | Вхід у гру, команди, міграція імен, склад групи, вішліст, Tier 1, інспекція і події отримання |

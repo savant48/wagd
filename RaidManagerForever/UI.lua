@@ -301,9 +301,22 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     local step = rowStep or math.floor((h-30)/count)
     local visible=count
     local rows, data, offset = {}, {}, 0
+    local baseStep, listHeight = step, h
     local pages
     local footer = text(area,35,h-26,w-70,24,"","GameFontHighlightSmall","CENTER")
+    -- Optional area.rowStep(row,data): the height the entries need at this width.
+    local function reflow()
+        step = math.max(baseStep,area.rowStep(rows[1],data))
+        for i,row in ipairs(rows) do
+            row.listHeight=step-2
+            row:SetHeight(step-2)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT",0,-(i-1)*step)
+        end
+        visible = math.max(1,math.min(#rows,math.floor((listHeight-28)/step)))
+    end
     local function paint()
+        if area.rowStep then reflow() end
         offset = math.min(math.max(offset,0),math.max(0,#data-visible))
         for i,row in ipairs(rows) do
             local entry = i<=visible and data[offset+i]
@@ -344,7 +357,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
             if fixedHeight then return end
             local previous=placements
             placements=geometry
-            for i=#rows+1,math.floor((h+delta-28)/step) do addRow(i) end
+            for i=#rows+1,math.floor((h+delta-28)/baseStep) do addRow(i) end
             placements=previous
         end
         function entry.layout(ratio,delta)
@@ -353,6 +366,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
             local height=fixedHeight and h or h+delta
             visible=math.max(1,math.min(#rows,math.floor((height-28)/step)))
             area:SetHeight(height)
+            listHeight=height
             for _,b in ipairs({prev,nextPage}) do
                 b:ClearAllPoints()
                 place(b,b==prev and 0 or width-30,height-24,30,M.btnH)
@@ -874,40 +888,98 @@ local function buildBrowser(page)
     end
     -- The slot, type and item level sit at the right edge, as wide as they read.
     -- Where that would squeeze the stats, they take two lines and the badge joins the second.
-    local function placeCaption(row,slot,level,plus)
-        local shift=((row:GetParent().raidRatio or 1)-1)*row.designWidth
-        local right=562+shift
-        local function measure(line,value)
-            line:SetSize(1000,18)
-            line:SetText(value)
-            return math.ceil(line:GetStringWidth())+2
+    -- Every stat is shown: what does not fit one line wraps between stats, and where two
+    -- lines are not enough the row grows and the slot moves under the name.
+    local statLine=13
+    local function measure(line,value)
+        line:SetSize(1000,18)
+        line:SetText(value)
+        return math.ceil(line:GetStringWidth())+2
+    end
+    local function wrapStats(line,stats,width)
+        local lines={}
+        for stat in (stats.."  "):gmatch("(.-)  ") do
+            local last=lines[#lines]
+            if last and measure(line,last.."  "..stat)<=width then lines[#lines]=last.."  "..stat
+            else lines[#lines+1]=stat end
         end
-        local function put(line,x,y,width)
-            line:SetSize(math.max(1,math.floor(width+.5)),18)
-            line:SetPoint("TOPLEFT",math.floor(x+.5),-y)
-        end
+        return lines
+    end
+    local function rowCaption(row,id,plus)
+        local wish,info=F.me.wishlist[id],F.englishItems[id]
+        local slot = F.slotName(wish and wish.slot or F.slot(id))
+        if F.kind(id)=="TWO" then slot="Two-hand" end
+        if F.kind(id)=="ONE" and not wish then slot="One-hand" end
+        local kind=typeName(id)
+        if kind then slot=slot.." · "..kind end
+        local level=info and info[2]~="" and "ilvl "..info[2] or ""
+        local right=562+((row:GetParent().raidRatio or 1)-1)*row.designWidth
         local function fit(width) return math.max(1,right-width-52) end
-        local one=level~="" and slot.."   "..level or slot
-        local width=measure(row.slot,one)
-        local stacked=level~="" and fit(width)<220
-        if stacked then
+        local c={slot=slot,level=level,plus=plus,right=right,height=0}
+        c.one=level~="" and slot.."   "..level or slot
+        c.width=measure(row.slot,c.one)
+        c.stacked=level~="" and fit(c.width)<220
+        if c.stacked then
             local below=(plus and plus.."   " or "")..level
-            width=math.max(measure(row.slot,slot),measure(row.slotBelow,below))
-            row.slot:SetText(color(slot,muted))
+            c.width=math.max(measure(row.slot,slot),measure(row.slotBelow,below))
+        end
+        c.statWidth,c.titleWidth=fit(c.width),(plus and not c.stacked) and fit(48) or fit(c.width)
+        -- A search names the sources instead of the stats, on one line as before.
+        local stats=query=="" and not F.questHead[id] and info and info[3] or ""
+        -- Measured on a line of the same font that is written again below: the stats keep theirs.
+        if stats~="" and measure(row.slotBelow,stats)>c.statWidth then
+            c.lines=wrapStats(row.slotBelow,stats,c.statWidth)
+            if #c.lines>2 then
+                c.tall,c.statWidth,c.titleWidth=true,fit(0),fit(0)
+                c.lines=wrapStats(row.slotBelow,stats,c.statWidth)
+                c.height=31+#c.lines*statLine+3
+            end
+        end
+        return c
+    end
+    local function placeCaption(row,c)
+        local right,width,plus,level=c.right,c.width,c.plus,c.level
+        -- A row grown for another item's stats keeps its own content in the middle.
+        local rowHeight=row.listHeight or 40
+        local down=c.tall and 0 or math.floor((rowHeight-40)/2)
+        local function put(line,x,y,w,h)
+            line:SetSize(math.max(1,math.floor(w+.5)),h or 18)
+            line:SetPoint("TOPLEFT",math.floor(x+.5),-(y+down))
+        end
+        put(row.gain,right-48,2,48)
+        row.slot:SetJustifyH(c.tall and "LEFT" or "RIGHT")
+        if c.tall then
+            row.gain:SetText("")
+            row.slotBelow:SetText("")
+            row.slot:SetText((plus and color(plus,"gain").."   " or "")..color(c.one,muted))
+            put(row.slot,48,16,c.titleWidth,14)
+        elseif c.stacked then
+            row.slot:SetText(color(c.slot,muted))
             row.slotBelow:SetText((plus and color(plus,"gain").."   " or "")..color(level,muted))
             row.gain:SetText("")
             put(row.slot,right-width,2,width)
             put(row.slotBelow,right-width,20,width)
         else
             row.gain:SetText(plus and color(plus,"gain") or "")
-            row.slot:SetText(plus and "" or color(one,muted))
-            row.slotBelow:SetText(plus and color(one,muted) or "")
+            row.slot:SetText(plus and "" or color(c.one,muted))
+            row.slotBelow:SetText(plus and color(c.one,muted) or "")
             put(row.slot,right-width,11,width)
             put(row.slotBelow,right-width,20,width)
         end
-        put(row.source,48,20,fit(width))
+        if c.lines then
+            local text={}
+            for i,value in ipairs(c.lines) do text[i]=color(value,"statText") end
+            row.source:SetText(table.concat(text,"\n"))
+            put(row.source,48,c.tall and 31 or 14,c.statWidth,#text*statLine)
+        else
+            put(row.source,48,20,c.statWidth)
+        end
         -- Beside a badge the title only has to clear the badge.
-        put(row.title,48,2,(plus and not stacked) and fit(48) or fit(width))
+        put(row.title,48,c.lines and 1 or 2,c.titleWidth,c.lines and 14 or 18)
+        -- The icon and the priority buttons stay in the middle of a grown row.
+        row.pic:SetPoint("TOPLEFT",7,-math.floor((rowHeight-30)/2))
+        local bar=row.levels[1]:GetParent()
+        bar:SetPoint("TOPLEFT",math.floor(right+8.5),-math.floor((rowHeight-36)/2))
     end
     local items = list(page,282,60,690,422,9,function(row,w,h)
         -- At narrow widths the right-hand controls keep their size and follow the
@@ -922,6 +994,7 @@ local function buildBrowser(page)
         row.title = stretch(pin(text(row,48,2,462,18)))
         font(row.title,12,true)
         row.source = stretch(pin(text(row,48,20,406,18,"","GameFontHighlightSmall")))
+        row.source:SetWordWrap(true) -- long stats take more lines, broken in caption
         row.gain = shift(text(row,514,2,48,18,"","GameFontHighlightSmall","RIGHT"))
         -- The slot is centred on its own and moves down to make room for a badge.
         -- placeCaption sizes these two, the title and the stats on every draw.
@@ -958,12 +1031,6 @@ local function buildBrowser(page)
             local state=F.pairState(F,F.name,id,reward)
             row.source:SetText(color(F.flb.name(reward)..(state and "   /   "..T(pairText[state]) or ""),gold))
         end
-        local slot = F.slotName(wish and wish.slot or F.slot(id))
-        if F.kind(id)=="TWO" then slot="Two-hand" end
-        if F.kind(id)=="ONE" and not wish then slot="One-hand" end
-        local kind=typeName(id)
-        if kind then slot=slot.." · "..kind end
-        local level=info and info[2]~="" and "ilvl "..info[2] or ""
         for p,b in ipairs(row.levels) do
             local on=wish~=nil and wish.p==p
             active(b,on)
@@ -971,9 +1038,20 @@ local function buildBrowser(page)
             b.label:SetText(on and priority(p) or color("P"..p,muted))
         end
         local plus=F.flb.badges() and F.flb.upgrade(id)
-        placeCaption(row,slot,level,plus and ("+%.1f"):format(plus))
+        placeCaption(row,rowCaption(row,id,plus and ("+%.1f"):format(plus)))
         style(row,wish and "wishP"..wish.p or "item")
     end,nil,42)
+    -- One height for the whole list: that of its longest stats at this width.
+    items.rowStep=function(row,entries)
+        local height=0
+        if query=="" then
+            for _,id in ipairs(entries) do
+                local plus=F.flb.badges() and F.flb.upgrade(id)
+                height=math.max(height,rowCaption(row,id,plus and ("+%.1f"):format(plus)).height)
+            end
+        end
+        return height+2
+    end
     page.render = function()
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
         local searching = query ~= ""

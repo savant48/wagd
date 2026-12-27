@@ -2764,6 +2764,9 @@ local function testGuildHub()
     local H=F.hub
     assert(SLASH_RAIDMANAGERFOREVER1=="/rmf")
     for _,id in ipairs(F.catalog) do assert(F.englishItems[id],id) end
+    -- The catalog once kept only the first four stats of an item.
+    assert(F.englishItems[228166][3]=="+22 Sta  +23 Int  +18 Spi  +98 Spell Dmg  +98 Healing  +1 Crit  +5 Spell Penetration")
+    assert(F.englishItems[278929][3]=="+14 Sta  +28 Int  +19 Spi  +10 Spell Dmg  +29 Healing")
     SlashCmdList.RAIDMANAGERFOREVER("settings")
     assert(H.section==7 and H.body.frame:visible() and not H.overlay.frame:visible())
     assert(not H.dock.frame:visible() and not H.handles.split:visible())
@@ -4088,29 +4091,62 @@ local function testBrowserControls()
     all(typeButton)
 
     -- At the minimum width nothing in a row or in the filter line overlaps.
-    for _,width in ipairs({552,F.hub.body.w}) do
+    local long="+22 Sta  +23 Int  +18 Spi  +98 Spell Dmg  +98 Healing  +1 Crit  +5 Spell Penetration"
+    local first=rows()[1].id
+    local info=F.englishItems[first]
+    local oldStats=info[3]
+    info[3]=long
+    local function plain(line) return (line.value:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end
+    -- Every stat is written, broken only between two of them.
+    local function allStats(r)
+        local value=plain(r.source)
+        assert((value:gsub("\n","  "))==long,value)
+        for one in (value.."\n"):gmatch("(.-)\n") do assert(#one*5<=r.source.width,one) end
+        return select(2,value:gsub("\n",""))+1
+    end
+    for _,width in ipairs({552,700,F.hub.body.w}) do
         F.resizeRaids(width,426) advance(1)
-        local r=assert(rows()[1])
+        local r=assert(row(first))
         local bar=r.levels[1].parent
+        local lines=allStats(r)
+        -- Stats keep their colour, on one line or several.
+        for _,other in ipairs(rows()) do assert(other.source.value:find("^|c"),other.source.value) end
+        local tall=r.height>40
+        assert(tall==(width==552),"the row grows only when two lines are not enough")
+        assert(lines>=(tall and 3 or width==700 and 2 or 1))
         assert(bar.width==112 and bar.relativeTo+bar.width<=r.width)
         -- Square buttons with the same small margin above and below as between them.
-        assert(r.height==40 and bar.height==36 and r.levels[1].height==36 and r.levels[1].width==36)
-        assert(r.pic.height==30 and r.pic.relative==-5 and bar.relative==-2)
-        assert(r.title.relativeTo+r.title.width<=r.gain.relativeTo)
+        assert(bar.height==36 and r.levels[1].height==36 and r.levels[1].width==36)
+        assert(r.pic.height==30 and r.pic.relative==-math.floor((r.height-30)/2))
+        assert(bar.relative==-math.floor((r.height-36)/2))
+        assert(r.title.relativeTo+r.title.width<=bar.relativeTo)
         assert(r.gain.relativeTo+r.gain.width<=bar.relativeTo)
-        assert(r.source.relativeTo+r.source.width<=r.slot.relativeTo+.5)
+        assert(r.source.relativeTo+r.source.width<=bar.relativeTo)
         assert(r.slot.relativeTo+r.slot.width<=bar.relativeTo)
-        assert(r.title.relativeTo+r.title.width<=r.slot.relativeTo+.5)
+        assert(-r.source.relative+r.source.height<=r.height,"the stats stay inside the row")
+        assert(-r.title.relative+r.title.height<=-(tall and r.slot or r.source).relative+1,"title over the line below")
         -- Narrow rows put the type and the item level on two lines.
         local two=r.slotBelow.value~=""
-        assert(two==(width==552),"two lines only when narrow")
+        assert(two==(width==700),"two lines only when narrow")
         if two then assert(not r.slot.value:find("ilvl") and r.slotBelow.value:find("ilvl")) end
+        if tall then
+            -- A grown row moves them under the name, above the stats.
+            assert(r.slot.value:find("ilvl") and -r.slot.relative+r.slot.height<=-r.source.relative)
+        else
+            assert(r.source.relativeTo+r.source.width<=r.slot.relativeTo+.5)
+            assert(r.title.relativeTo+r.title.width<=r.slot.relativeTo+.5)
+        end
         for p=1,2 do
             assert(r.levels[p].relativeTo+r.levels[p].width<=r.levels[p+1].relativeTo)
+        end
+        -- One height for the list, and every row stays above the page buttons.
+        for _,other in ipairs(rows()) do
+            assert(other.height==r.height and -other.relative+other.height<=r.parent.height-28+2)
         end
         local types,slots=named("All types"),named("All slots")
         assert(types.relativeTo+types.width<=slots.relativeTo)
     end
+    info[3]=oldStats
     F.resizeRaids(F.hub.body.w,F.hub.body.h)
 
     F.hub.close()
