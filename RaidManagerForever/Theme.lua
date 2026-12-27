@@ -97,7 +97,6 @@ local variants={
     badActive={"dangerBorder","danger",text="textPrimary",button=true},
     item={"cardBg","cardBorder",text="textSecondary",button=true},
     itemSelected={"cardSelectedBg","cardSelectedBorder",text="textAccent",button=true},
-    itemMarked={"rowAltBg","btnHoverBorder",text="textPrimary",button=true},
     nav={none=true,text="tabText",button=true},
     link={none=true,text="textAccent",button=true},
     tab={"tabBg","tabBg",text="tabText",button=true},
@@ -114,11 +113,12 @@ for name,c in pairs({
     slotEmpty={"0e131e","1b2233"},whisper={"1b1628","734471"},
     check={"141926","333f5c"},checked={"d4af37","fff0b3"},
 }) do variants[name]={fixed=c,button=true} end
--- A My Character card whose worn item is already wished, tinted by that priority.
+-- Tinted by a wish priority: a My Character card whose worn item is wished, a
+-- wished row of Raid Browser and a drop somebody needs in Raid Loot.
 -- The guide's card stands out from the window under it in every skin.
 variants.guide={fixed={"4a3818","ffd75e"}}
 for name,c in pairs({wishP1={"2b2310","8a6d24"},wishP2={"10222f","2f6480"},wishP3={"11251a","2f7048"}}) do
-    variants[name]={fixed=c}
+    variants[name]={fixed=c,button=true}
 end
 -- Roster columns are tinted by class: a dark fill under a brighter edge.
 for class,hex in pairs({MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
