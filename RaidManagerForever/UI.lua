@@ -628,11 +628,17 @@ end
 F.slotOptions=slotOptions
 -- Filters read the client's item data. An item it cannot describe yet is requested
 -- and left out until the next refresh; nothing is remembered about it.
-local function filterItems(ids,armor,slot)
-    if not armor and not slot then return ids,false end
+-- "armor" and "slots" are sets of the picked values, nil when nothing is picked:
+-- an item passes with any of the picked types and any of the picked slots.
+local function filterItems(ids,armor,slots)
+    if not armor and not slots then return ids,false end
     local results,pending={},false
     for _,id in ipairs(ids) do
-        local match=not slot or slot.kinds[F.kind(id)]
+        local match=not slots
+        if slots then
+            local kind=F.kind(id)
+            for slot in pairs(slots) do match=match or slot.kinds[kind] end
+        end
         if match and armor then
             local _,_,_,_,_,class,subclass=C_Item.GetItemInfoInstant(id)
             if not class then
@@ -641,7 +647,7 @@ local function filterItems(ids,armor,slot)
                 match=false
             else
                 -- Item class 4 is armour; subclasses 1-4 follow armorTypes.
-                match=class==4 and subclass==armor and armorSlots[F.kind(id)]
+                match=class==4 and armor[subclass] and armorSlots[F.kind(id)]
             end
         end
         if match then results[#results+1]=id end
@@ -652,6 +658,14 @@ end
 local function buildBrowser(page)
     local previous, query, results = nil, "", {}
     local armor, slotFilter, previousArmor, previousSlot
+    -- A new set per click, so that a changed filter is a changed value.
+    local function flip(set,value)
+        if value==nil then return nil end
+        local copy={}
+        for key in pairs(set or {}) do copy[key]=true end
+        copy[value]=not copy[value] or nil
+        return next(copy) and copy
+    end
     local panelY=26
     local frame=panel(page,270,panelY,714,raidPageHeight-panelY)
     frame:SetFrameLevel(page:GetFrameLevel())
@@ -720,6 +734,7 @@ local function buildBrowser(page)
         F.hub.symbol(b,11,132,7,10,gold)
         return b,function(m) menu=m end
     end
+    -- Picking a value ticks it and leaves the menu open; "All" clears and closes.
     local function filterMenu(x,columns,width,options,choose)
         local rows=math.ceil(#options/columns)
         local menu=panel(page,x,57,columns*width+8,rows*24+8)
@@ -728,16 +743,50 @@ local function buildBrowser(page)
         style(menu,"popup")
         menu.buttons={}
         for i,option in ipairs(options) do
-            menu.buttons[i]=button(menu,4+math.floor((i-1)/rows)*width,4+((i-1)%rows)*24,width-2,22,
+            local b=button(menu,4+math.floor((i-1)/rows)*width,4+((i-1)%rows)*24,width-2,22,
                 option.label,function()
-                    menu:Hide()
+                    if option.value==nil then menu:Hide() end
                     choose(option.value)
                     render()
                 end)
+            b.label:ClearAllPoints()
+            -- Pinned: the tick and the text keep their offsets in a narrowed window.
+            pin(place(b.label,24,0,width-30,22))
+            b.label:SetJustifyH("LEFT")
+            if option.value~=nil then
+                b.box=pin(panel(b,5,4,14,14))
+                b.box:EnableMouse(false)
+            end
+            menu.buttons[i]=b
         end
         menu:Hide()
         menus[#menus+1]=menu
         return menu
+    end
+    local function paintMenu(menu,choices,set)
+        for i,b in ipairs(menu.buttons) do
+            local value=choices[i].value
+            local on=value~=nil and set~=nil and set[value]==true
+            active(b,on or value==nil and set==nil)
+            if b.box then
+                style(b.box,on and "checked" or "check")
+                F.hub.symbol(b.box,15,1,1,12,"0b0e16"):SetShown(on)
+            end
+        end
+    end
+    -- The picked names in menu order; what does not fit becomes "+N".
+    local function caption(b,choices,set)
+        local picked={}
+        for _,choice in ipairs(choices) do
+            if choice.value~=nil and set and set[choice.value] then picked[#picked+1]=T(choice.label) end
+        end
+        if #picked==0 then b.label:SetText(T(choices[1].label)) return end
+        for shown=#picked,1,-1 do
+            local value=table.concat(picked,", ",1,shown)
+            if shown<#picked then value=value.." +"..(#picked-shown) end
+            b.label:SetText(value)
+            if shown==1 or b.label:GetStringWidth()<=b.label:GetWidth() then return end
+        end
     end
     local armorButton,setArmorMenu=filterButton(480)
     local slotButton,setSlotMenu=filterButton(636)
@@ -745,8 +794,8 @@ local function buildBrowser(page)
     for i,name in ipairs(armorTypes) do armorChoices[i+1]={label=name,value=i} end
     local slotChoices={{label="All slots"}}
     for _,option in ipairs(slotOptions) do slotChoices[#slotChoices+1]={label=option.label,value=option} end
-    local armorMenu=filterMenu(480,1,142,armorChoices,function(value) armor=value end)
-    local slotMenu=filterMenu(636,2,163,slotChoices,function(value) slotFilter=value end)
+    local armorMenu=filterMenu(480,1,142,armorChoices,function(value) armor=flip(armor,value) end)
+    local slotMenu=filterMenu(636,2,163,slotChoices,function(value) slotFilter=flip(slotFilter,value) end)
     setArmorMenu(armorMenu)
     setSlotMenu(slotMenu)
     local resetFilters=button(page,556,220,160,M.btnH,"Reset filters",function()
@@ -888,12 +937,12 @@ local function buildBrowser(page)
         local waiting
         results,waiting=filterItems(results,armor,slotFilter)
         pending=pending or waiting
-        armorButton.label:SetText(armor and armorTypes[armor] or T("All types"))
-        slotButton.label:SetText(T(slotFilter and slotFilter.label or "All slots"))
+        caption(armorButton,armorChoices,armor)
+        caption(slotButton,slotChoices,slotFilter)
         active(armorButton,armor~=nil)
         active(slotButton,slotFilter~=nil)
-        for i,b in ipairs(armorMenu.buttons) do active(b,armorChoices[i].value==armor) end
-        for i,b in ipairs(slotMenu.buttons) do active(b,slotChoices[i].value==slotFilter) end
+        paintMenu(armorMenu,armorChoices,armor)
+        paintMenu(slotMenu,slotChoices,slotFilter)
         heading:SetText(searching and T("All raids") or selected.name)
         local unit = searching and (#results == 1 and " "..T("match") or " "..T("matches")) or (#results == 1 and " "..T("drop") or " "..T("drops"))
         count:SetText(color(#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))

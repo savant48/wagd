@@ -3644,9 +3644,9 @@ local function testBackSlot()
     click(F.T("All slots"))
     click("Back")
     advance(1)
-    -- The menu entry is hidden now: this is the filter button itself.
+    -- The menu stays open: both the ticked entry and the closed button say "Back".
     assert(exact("Back") and not exact("Назад"))
-    click("Back")
+    -- The button no longer says "All slots", so this is the menu entry: it clears and closes.
     click(F.T("All slots"))
     advance(1)
     F.language="en" F.relabel()
@@ -3843,49 +3843,95 @@ local function testBrowserControls()
         for _,w in ipairs(rows()) do set[w.id]=true n=n+1 end
         return set,n
     end
-    local function filter(button_,value,nth)
-        press(assert(named(button_),"filter button "..button_))
-        press(assert(named(value,nth),"filter entry "..value))
+    local typeButton,slotButton=assert(named("All types")),assert(named("All slots"))
+    -- The shared stub calls every widget 1360 wide; the captions need their real width.
+    for _,b in ipairs({typeButton,slotButton}) do b.label.GetWidth=function(self) return self.width end end
+    local function caption(b) return b.label.value end
+    -- A menu entry: the tickable ones carry a box, "All" shares the menu with them.
+    local function entry(value)
+        for _,w in ipairs(frames) do
+            if w.box and w:visible() and w.label.value==value then return w end
+        end
     end
-    filter("All types","Cloth")
-    local set,n=shown()
-    assert(n==1 and set[cloth],"cloaks, rings and weapons have no armour type")
+    local function menuOf(b) return b==typeButton and "Cloth" or "Head" end
+    local function open(b)
+        if not entry(menuOf(b)) then press(b) end
+        assert(entry(menuOf(b)),"the menu is open")
+    end
+    -- Ticks or unticks entries; the menu stays open between them.
+    local function pick(b,...)
+        open(b)
+        for _,value in ipairs({...}) do
+            press(assert(entry(value),"filter entry "..value))
+            assert(entry(value),"picking keeps the menu open")
+        end
+    end
+    local function all(b)
+        open(b)
+        local menu=entry(menuOf(b)).parent
+        local text=b==typeButton and "All types" or "All slots"
+        for _,w in ipairs(frames) do
+            if w.parent==menu and w.label and w.label.value==text then press(w) break end
+        end
+        assert(not entry(menuOf(b)),"All closes the menu")
+        assert(caption(b)==text)
+    end
+    local function only(...)
+        local set,n=shown()
+        assert(n==select("#",...),"rows shown: "..n)
+        for _,id in ipairs({...}) do assert(set[id],"missing row "..id) end
+    end
+    pick(typeButton,"Cloth")
+    assert(caption(typeButton)=="Cloth" and entry("Cloth").variant=="on" and entry("Cloth").box.variant=="checked")
+    assert(entry("Plate").box.variant=="check")
+    only(cloth) -- cloaks, rings and weapons have no armour type
     assert(said("Loading..."))
     loaded=true
     assert(loads[late],"missing item data is requested")
     loads[late]() advance(1)
-    set,n=shown()
-    assert(n==2 and set[cloth] and set[late],"a late item returns")
-    filter("All slots","Chest")
-    set,n=shown()
-    assert(n==2)
-    filter("Chest","Head")
+    only(cloth,late)
+    -- Two types at once.
+    pick(typeButton,"Plate")
+    only(cloth,late,plate)
+    assert(caption(typeButton)=="Cloth, Plate" and entry("Cloth").box.variant=="checked")
+    pick(typeButton,"Cloth")
+    only(plate)
+    assert(caption(typeButton)=="Plate" and entry("Cloth").box.variant=="check")
+    -- Unticking the last one is the same as "All".
+    pick(typeButton,"Plate")
+    assert(caption(typeButton)=="All types" and select(2,shown())>=6)
+    -- Two slots at once, and both filters together.
+    pick(slotButton,"Head","Back")
+    only(plate,cloak)
+    assert(caption(slotButton)=="Head, Back")
+    pick(typeButton,"Cloth","Plate")
+    only(plate)
+    all(typeButton)
+    only(plate,cloak)
+    pick(slotButton,"Rings","Main hand","Off hand")
+    local set=shown()
+    assert(set[plate] and set[cloak] and set[ring] and set[sword])
+    -- What does not fit the button is counted; the menu order does not follow clicks.
+    assert(caption(slotButton):find("^Head.* %+%d$"),caption(slotButton))
+    all(slotButton)
+    pick(slotButton,"Legs","Head")
+    pick(typeButton,"Cloth")
     assert(select(2,shown())==0 and said("No items match these filters."))
     press(assert(named("Reset filters")))
-    assert(named("All types") and named("All slots") and not named("Reset filters"))
+    assert(caption(typeButton)=="All types" and caption(slotButton)=="All slots" and not named("Reset filters"))
     assert(select(2,shown())>=6,"the whole boss list is back")
-    filter("All slots","Back")
-    set,n=shown() assert(set[cloak])
-    filter("Back","Rings")
-    set,n=shown() assert(n==1 and set[ring])
-    filter("Rings","Main hand")
-    set,n=shown() assert(set[sword])
-    filter("Main hand","Off hand")
-    set,n=shown() assert(set[sword])
-    filter("Off hand","All slots",1)
-    filter("All types","Plate")
-    set,n=shown() assert(n==1 and set[plate])
     -- Filters survive a boss change and apply to search.
+    pick(typeButton,"Plate","Cloth")
     click((raid.bosses[1]==target and raid.bosses[2] or raid.bosses[1]).name) advance(1)
-    assert(named("Plate"))
+    assert(caption(typeButton)=="Cloth, Plate" and not entry("Cloth"),"a boss click closes the menu")
     search:SetText(tostring(plate)) advance(1)
-    set,n=shown() assert(n==1 and set[plate])
-    search:SetText(tostring(cloth)) advance(1)
+    only(plate)
+    search:SetText(tostring(cloak)) advance(1)
     assert(select(2,shown())==0 and said("No items match these filters.") and named("Reset filters"))
     search:SetText("[.*") advance(1)
     assert(said("No matching loot") and not named("Reset filters"))
     search.scripts.OnEscapePressed(search) advance(1)
-    filter("Plate","All types")
+    all(typeButton)
 
     -- At the minimum width nothing in a row or in the filter line overlaps.
     for _,width in ipairs({552,F.hub.body.w}) do
