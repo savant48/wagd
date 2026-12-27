@@ -16,8 +16,8 @@ local SLOTS={"HEAD","NECK","SHOULDER","BACK","CHEST","WRIST","HANDS","WAIST","LE
 local SLOT_INDEX={}
 for i,slot in ipairs(SLOTS) do SLOT_INDEX[slot]=i end
 local SETUPS={twohand="Two-Hand",dualwield="Dual Wield",shield="Shield",held="Off-hand",onehand="One-hander"}
-local QUALITY={epic="a335ee",rare="0070dd",uncommon="1eff00",common="ffffff"}
-local TIER_COLORS={"fbbf24","38bdf8","4ade80"}
+local QUALITY={epic="quality4",rare="quality3",uncommon="quality2",common="quality1"}
+local TIER_COLORS={"p1","p2","p3"}
 
 -- Adapter --------------------------------------------------------------------
 function flb.api() return _G.ForeverLevelingBiS_API end
@@ -958,8 +958,8 @@ local function drawRow(list,row,y)
     local box=list:button(6,y+4,18,18,"",not row.status and function()
         session.unchecked[row.id]=checked or nil
         paint()
-    end or nil,checked and {"checked","100f09"} or {"check","e2e8f0"})
-    if checked then H.symbol(box,15,1,1,16,"0b0e16") end
+    end or nil,checked and {"checked","checkMark"} or {"check","e2e8f0"})
+    if checked then H.symbol(box,15,1,1,16,"checkMark") end
     list:button(30,y+3,32,20,row.p and "P"..row.p or "—",not row.status and function()
         flb.cycle(session.plan.rows,row,o.mode,o.overrides)
         paint()
@@ -971,7 +971,7 @@ local function drawRow(list,row,y)
     pic:SetVertexColor(1,1,1)
     F.ThemeManager.mask(list.frame,pic)
     local data=F.englishItems[row.id]
-    local name=U.color(flb.name(row.id),row.status and H.muted or QUALITY[data and data[4]] or "c084fc")
+    local name=U.color(flb.name(row.id),row.status and H.muted or QUALITY[data and data[4]] or "itemName")
     local title=list:button(86,y+1,310,24,name,function() end,"nav",nil,true,12)
     F.hub.still(title)
     title.enter=function()
@@ -986,7 +986,7 @@ local function drawRow(list,row,y)
         if row.status=="below" then text=text:format(T("flb_depth_p"..o.depth)) end
         list:label(576,y+1,128,24,text,H.muted,11,false,"RIGHT")
     elseif row.gain and row.gain>0 then
-        list:label(576,y+1,82,24,("+%.1f"):format(row.gain),"4ade80",12,true,"RIGHT")
+        list:label(576,y+1,82,24,("+%.1f"):format(row.gain),"gain",12,true,"RIGHT")
         if row.score and row.top and row.top>0 then
             list:label(662,y+1,42,24,("%d%%"):format(math.floor(row.score/row.top*100+.5)),H.muted,10,false,"RIGHT")
         end
@@ -1043,8 +1043,8 @@ paint=function()
     end
     if not listMode then
         local check=m:button(496,77,18,18,"",set("upgrades",not o.upgrades),
-            o.upgrades and {"checked","100f09"} or {"check","e2e8f0"})
-        if o.upgrades then H.symbol(check,15,1,1,16,"0b0e16") end
+            o.upgrades and {"checked","checkMark"} or {"check","e2e8f0"})
+        if o.upgrades then H.symbol(check,15,1,1,16,"checkMark") end
         m:button(520,74,128,24,T("flb_upgrades_only"),set("upgrades",not o.upgrades),"nav",nil,true)
         local pieces=o.set==0 and "—" or o.set
         m:button(650,74,92,24,T("flb_set_pieces"):format(pieces),set("set",(o.set+2)%6),
@@ -1058,8 +1058,8 @@ paint=function()
         F.flbsync.setEnabled(not auto)
         paint()
     end
-    local autoBox=m:button(18,421,18,18,"",toggleAuto,auto and {"checked","100f09"} or {"check","e2e8f0"})
-    if auto then H.symbol(autoBox,15,1,1,16,"0b0e16") end
+    local autoBox=m:button(18,421,18,18,"",toggleAuto,auto and {"checked","checkMark"} or {"check","e2e8f0"})
+    if auto then H.symbol(autoBox,15,1,1,16,"checkMark") end
     m:button(42,418,520,24,T("flb_auto_long"),toggleAuto,"nav",nil,true)
     local loading=session.left>0 and not session.timedOut
         and T("flb_loading"):format(session.total-session.left,session.total)
@@ -1101,8 +1101,8 @@ paint=function()
     end
     local confirmed=signature and session.confirm==signature
     if loading then m:label(312,447,200,24,loading,H.muted,11)
-    elseif plan.noBis then m:label(312,447,200,24,T("flb_no_bis"),"fb7185",11)
-    elseif removed>0 then m:label(312,447,200,24,T("flb_removes"):format(removed),"fb7185",11) end
+    elseif plan.noBis then m:label(312,447,200,24,T("flb_no_bis"),"negative",11)
+    elseif removed>0 then m:label(312,447,200,24,T("flb_removes"):format(removed),"negative",11) end
     m:button(516,447,96,24,T("Cancel"),H.close,"plain")
     local apply=m:button(618,447,124,24,confirmed and T("flb_replace_confirm"):format(removed) or T("flb_apply"),function()
         if signature and not confirmed then

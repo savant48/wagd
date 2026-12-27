@@ -2,7 +2,7 @@ local _, F = ...
 local H,G,U,T,S=F.hub,F.guild,F.ui,F.T,F.samples
 local M=U.M
 local gold,muted,white,green=H.gold,H.muted,H.white,H.green
-local amber,line="fbbf24","94a3b8"
+local amber,line="warning","94a3b8"
 
 -- Guild debt book. "1:<id>" is written only by the lender, "2:<id>" only by the borrower.
 local Y={}
@@ -327,7 +327,7 @@ local function row(list,e,y,width)
     local badge,tint=T("Awaiting approval"),gold
     if e.state=="ACTIVE" then badge,tint=T("Approved"),white
     elseif e.state=="SENT" then badge,tint=T("Money sent"),amber
-    elseif e.state=="DECLINED" then badge,tint=T("Rejected"),"fda4af"
+    elseif e.state=="DECLINED" then badge,tint=T("Rejected"),"danger"
     elseif settled then badge,tint=T("Settled").." "..date("%d.%m",e.settledAt),green end
     list:label(width-248,y+5,240,18,badge,tint,M.fontSm,true,"RIGHT")
 

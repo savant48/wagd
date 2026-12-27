@@ -3,7 +3,7 @@ local T=F.T
 local L,u=F.Loot,F.ui
 local text,button,color=u.text,u.button,u.color
 local gold,muted="ffd681","abbaca"
-local colors={"77e2cf","ffd681","a5bfff","abbaca"}
+local colors={"answerNeed","answerUpgrade","answerOffspec","answerPass"}
 local win,menu,selected,confirm,archive
 local ballot,notice,sync,dock,host
 local cards={}
@@ -192,7 +192,7 @@ local function noteButton(parent,x,y,action)
     show()
     b:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText(self.author or T("Raid note"),1,.84,.45)
+        GameTooltip:SetText(self.author or T("Raid note"),u.rgb("tipNote"))
         GameTooltip:AddLine(self.value or (action and T("Add a note before choosing your answer.") or T("No note")),1,1,1,true)
         GameTooltip:Show()
     end)
@@ -203,7 +203,7 @@ local function noteButton(parent,x,y,action)
     end
     return b
 end
-local function signed(n) return n>0 and color("+"..n,"77e2cf") or color(tostring(n),"ff8f8f") end
+local function signed(n) return n>0 and color("+"..n,"live") or color(tostring(n),"balanceDown") end
 -- The history names its item in plain text: no box, hover light or press, as
 -- nothing opens from here. Only the tooltip and Shift-click remain.
 local function buildHeading(view)

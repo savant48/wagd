@@ -261,7 +261,8 @@ F.commands = {
 }
 
 function F.say(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd57aRaidManagerForever|r  "..F.T(text))
+    local prefix=F.ThemeManager and F.ThemeManager.text("chatPrefix") or "ffd57a"
+    DEFAULT_CHAT_FRAME:AddMessage("|cff"..prefix.."RaidManagerForever|r  "..F.T(text))
 end
 
 function F.equipment(unit)

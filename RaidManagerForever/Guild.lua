@@ -298,9 +298,9 @@ local function eventDatePicker(s,height)
                 cal:label(13+(i-1)*42,46,40,20,T(v),i>5 and gold or muted,12,true,"CENTER")
             end
             local first=2-mondayIndex(page)
-            local outside={"cardDim","687792"}
-            local weekend={"card","ebcc87"}
-            local normal={"dark",white}
+            local outside={"calOutside","calOutsideText"}
+            local weekend={"calDay","calWeekendText"}
+            local normal={"calDay","calDayText"}
             local rows=math.ceil((calendarDate(page.year,page.month+1,0).day-first+1)/7)
             -- Leave the form actions visible even in a six-week month at minimum height.
             -- A short dialog raises the calendar over the fields rather than
@@ -329,7 +329,7 @@ local function eventDatePicker(s,height)
     picker=s:button(18,187,194,32,"",open,"dark",3,true)
     s.datePicker=picker
     picker.label:SetWidth(128)
-    picker.glyph:SetVertexColor(F.ui.rgb(gold))
+    picker.glyph:SetVertexColor(F.ui.rgb("pickerGlyph"))
     s:button(184,194,18,18,"",nil,{"chromeless",gold},11,nil,nil,true)
     local now=raidToday()
     selectDate(calendarDate(now.year,now.month,now.day+1))
@@ -655,7 +655,7 @@ local function roster(s,g)
     local leader=S.people[g.leader]
     local caption=s:label(0,28,150,20,T("Raid Leader"),muted,12)
     local lx=math.min(150,caption:GetStringWidth())+10
-    s:label(lx,27,10,21,"•",leader.online and green or "475569",15,true)
+    s:label(lx,27,10,21,"•",leader.online and "onlineDot" or "offlineDot",15,true)
     local room=w-155-lx-12-(leader.off and 81 or 40)
     local name=s:label(lx+12,28,room,20,H.name(leader),white,12)
     local width=math.min(room,name:GetStringWidth())
@@ -675,7 +675,7 @@ local function roster(s,g)
     s:label(0,91+lower,w,24,T("Core team"),gold,13,true)
     local y=coreGrid(s,g,126+lower)
     s:box(0,y,w,1,"divider")
-    s:label(0,y+9,w,24,T("Bench / Unassigned").."   ("..#g.bench..")","7dd3fc",12,true)
+    s:label(0,y+9,w,24,T("Bench / Unassigned").."   ("..#g.bench..")","info",12,true)
     y=y+40
     if #g.bench==0 then s:label(0,y,w,22,T("Empty"),muted,11) y=y+25 end
     local cols=math.max(1,math.floor((w+6)/250))
@@ -746,7 +746,7 @@ local function guildRow(list,id,g,y)
         right=right-59
         list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
     end
-    list:label(8,y+5,10,23,"•",p.online and green or "475569",15,true)
+    list:label(8,y+5,10,23,"•",p.online and "onlineDot" or "offlineDot",15,true)
     local name=list:label(20,y+5,available,23,H.name(p),white,11)
     list:playerHover(20,y+5,math.min(available,name:GetStringWidth()),23,p.name)
     local rx=narrow and 10 or math.min(available+20,33+name:GetStringWidth())
@@ -857,7 +857,7 @@ H.builders[2]=function(s)
 end
 
 
-local sizes={[10]=H.roleStyle("HEAL"),[20]=H.roleStyle("TANK"),[40]=H.roleStyle("MDD")}
+local sizes={[10]={"event10","event10Text"},[20]={"event20","event20Text"},[40]={"event40","event40Text"}}
 local function invited(e)
     for _,a in ipairs(e.sign) do if a.player==1 then return a end end
 end
@@ -982,7 +982,7 @@ local function eventCard(list,index,y)
                 a.name,pick)
             if narrow then list:role(18,top+23,a.role)
             else list:role(math.min(w-137,30+name:GetStringWidth()),top+4,a.role) end
-            local tint=(a.status=="Confirmed" or a.status=="Showed up") and green or (a.status=="Declined" or a.status=="No-show") and "fb7185" or gold
+            local tint=(a.status=="Confirmed" or a.status=="Showed up") and green or (a.status=="Declined" or a.status=="No-show") and "negative" or gold
             list:label(narrow and 60 or w-100,narrow and top+21 or top,narrow and w-78 or 82,25,T(guests and "Outside roster" or a.status=="Confirmed" and "Accepted" or a.status),guests and gold or tint,10,false,"RIGHT")
             top=top+(narrow and 50 or 29)
         end
@@ -1035,7 +1035,7 @@ H.builders[3]=function(s)
         local x,y=edge(col),rowEdge(row)
         local cellW,cellH=edge(col+1)-x,rowEdge(row+1)-y
         if d<1 or d>days then
-            s:box(x,y,cellW,cellH,"cardDim")
+            s:box(x,y,cellW,cellH,"calOutside")
         else
             local entries=byDay[d] or {}
             local function choose(index)
@@ -1045,11 +1045,11 @@ H.builders[3]=function(s)
             end
             local today=d==now.day and month==now.month and year==now.year
             local b=s:card(x,y,cellW,cellH,selected==d,function() choose(entries[1]) end)
-            F.ui.style(b,selected==d and "cardSelected" or today and "rowAlt" or "card")
+            F.ui.style(b,selected==d and "calSelected" or today and "calToday" or "calDay")
             if today then
-                s:badge(x+5,y+4,24,16,tostring(d),"d4af37","badgeAccent")
+                s:badge(x+5,y+4,24,16,tostring(d),"calTodayText","calBadge")
             else
-                s:label(x+8,y+3,30,18,tostring(d),selected==d and gold or white,12,true)
+                s:label(x+8,y+3,30,18,tostring(d),selected==d and gold or "calDayText",12,true)
             end
             if #entries>0 then s:label(x+cellW-29,y+4,21,16,#entries,muted,10,false,"RIGHT") end
             local lines=math.min(2,#entries)
@@ -1069,7 +1069,7 @@ H.builders[3]=function(s)
                 if index==eventIndex then F.ui.style(btn,t[1],"found") end
                 F.ui.font(btn.label,H.measure(label,10,true)>available-6 and 9 or 10,true)
                 if favorites[e.group] then
-                    H.symbol(btn,12,2,(step-14)/2,12,"fb7185")
+                    H.symbol(btn,12,2,(step-14)/2,12,"favorite")
                     btn.label:ClearAllPoints()
                     F.ui.place(btn.label,15,0,cellW-25,step-2)
                 end

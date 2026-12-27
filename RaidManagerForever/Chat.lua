@@ -8,7 +8,7 @@ F.chat=C
 -- NEAR: how far apart two copies of one text may be. SKEW: the same for copies that
 -- cannot be compared, one readable and one a client token.
 local KEEP,CHANNELS,NEAR,SKEW=200,10,60,10
-local guildTint,clubTint,bothTint,warnTint="40ff40","7dd3fc","fbbf24","ffb020"
+local guildTint,clubTint,bothTint,warnTint="chatGuild","chatClub","chatBoth","chatWarn"
 -- The send target button of the Both view: its caption, colour and the next target.
 local TARGETS={
     guild={"Send to: Guild",guildTint,"club"},

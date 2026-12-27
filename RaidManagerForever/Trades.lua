@@ -17,7 +17,7 @@ H.closers[#H.closers+1]=function()
     H.filter()
     return true
 end
-local purple={"whisper","ff91ff"}
+local purple={"whisper","whisperText"}
 -- Draw the two refresh arrows once per pooled button using native UI lines.
 local function refreshMark(button,primary)
     if not button.CreateLine then return end
@@ -62,7 +62,7 @@ local function favorite(s,x,y,id)
     end,starred[id] and "bad" or "nav",12)
 end
 local function person(s,x,y,w,p,size)
-    s:label(x,y,11,21,"•",p.online and green or "475569",15,true)
+    s:label(x,y,11,21,"•",p.online and "onlineDot" or "offlineDot",15,true)
     s:label(x+14,y,w-14,21,H.name(p),white,size or 12,true)
 end
 local function status(p)
@@ -85,7 +85,7 @@ local function syncModal()
         end
         row=s:card(18,y,418,64,draft[i],function() draft[i]=not draft[i] paint() end)
         check=s:box(30,y+23,18,18)
-        H.symbol(check,15,1,1,16,"0b0e16")
+        H.symbol(check,15,1,1,16,"checkMark")
         paint()
         s:label(61,y+8,235,23,p.name.." ("..p.skill..")",white,12,true)
         s:label(61,y+32,235,19,T("Recipes").."  "..#G.recipes(p),muted,11)
@@ -588,8 +588,8 @@ end
 
 local tab,selected,query=1,nil,""
 local tabNames={"Raid supplies","Materials","Enchanting & reagents","BoE gear","Raid trophies"}
-local quality={COMMON={"quality_COMMON","e2e8f0"},UNCOMMON={"quality_UNCOMMON","4ade80"},
-    RARE={"quality_RARE","60a5fa"},EPIC={"quality_EPIC","c084fc"}}
+local quality={COMMON={"quality_COMMON","bankCommon"},UNCOMMON={"quality_UNCOMMON","bankUncommon"},
+    RARE={"quality_RARE","bankRare"},EPIC={"quality_EPIC","bankEpic"}}
 local syncedAt,updated,loading,ready="18:20",false,false,0
 local function remaining() return math.max(0,math.ceil(ready-GetTime())) end
 local function requestLabel()

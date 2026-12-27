@@ -33,7 +33,7 @@ wait(.5)
 expect(F.mainVisible() and H.section == 7, "lootsettings opens Settings")
 expectChat("Response buttons are set by the raid leader while in a raid.")
 
-expect(H.nick("Lyra Dawnwhisper"):find(H.classColors.PRIEST, 1, true), "a guild member's name takes the class colour")
+expect(H.nick("Lyra Dawnwhisper"):find(F.ThemeManager.text(H.classColors.PRIEST), 1, true), "a guild member's name takes the class colour")
 H.go(1)
 click("Gear Check")
 wait(.3)

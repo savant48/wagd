@@ -294,7 +294,12 @@ local function buildPopup()
     U.style(back,"window")
     local glow=U.panel(f,0,0,284,86)
     -- Two one unit rings: a two unit gold frame that follows the popup's corners.
-    for inset=0,1 do F.ThemeManager.shape(glow,"BACKGROUND",inset,true):SetColorTexture(1,0.82,0,1) end
+    for inset=0,1 do
+        local ring=F.ThemeManager.shape(glow,"BACKGROUND",inset,true)
+        local function paint() ring:SetColorTexture(F.ui.rgb("alertRing")) end
+        paint()
+        F.ThemeManager.onRestyle(paint)
+    end
     f.pulse=glow:CreateAnimationGroup()
     local alpha=f.pulse:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0.2)
@@ -372,7 +377,7 @@ local function paintPopup()
     popup.name:SetText(title(ev))
     popup.role:SetText(answer and answer.role or ev.invites[F.name] or H.main)
     popup.info:SetText(note and T(note) or string.format(T("RL: %s"),shown.rl))
-    U.tint(popup.info,note and "f59e0b" or H.muted)
+    U.tint(popup.info,note and "warnText" or H.muted)
     popup.join.label:SetText(T(waiting and "Waiting..." or "Join"))
     popup.join:SetEnabled(not waiting)
     popup:Show()

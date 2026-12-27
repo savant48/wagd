@@ -22,7 +22,8 @@
 | Синхронізація, черги, права | [Sync.lua](../RaidManagerForever/Sync.lua) → `G.sync`, `G.receive`, `G.put`, `G.scan`, `allowed` |
 | Індикатор синхронізації в шапці: «Syncing», під блокуванням гри «In queue» / «Paused» із тултіпом, без гільдії чи в демо його немає | `H.syncStatus`, `H.syncTip` у [Hub.lua](../RaidManagerForever/Hub.lua) ← `G.status`, `G.waiting` у [Sync.lua](../RaidManagerForever/Sync.lua). Стани — [Дані та протокол](DATA-AND-SYNC.md#стан-черги) |
 | Склад, ролі, RSVP, архів рейду | [Live.lua](../RaidManagerForever/Live.lua) → `G.view`, `G.manage`, `G.raidLeaders`, `G.rsvp`, `G.finish`, `G.recordRun` |
-| Теми (Settings → `Hybrid` / `Modern`) | [Theme.lua](../RaidManagerForever/Theme.lua) → `F.ThemeManager.apply`; `allowSwitch=false` ховає перемикач і лишає `hybrid` |
+| Теми: список у Settings → Appearance | [Theme.lua](../RaidManagerForever/Theme.lua) → `F.ThemeManager.apply`; `allowSwitch=false` ховає список і редактор та лишає `hybrid` |
+| Редактор тем (Settings → Theme editor): кольори за групами з живими прикладами, вибір кольору, Copy / Rename / Delete / Reset / Share / Import | [ThemeEditor.lua](../RaidManagerForever/ThemeEditor.lua) → `F.themeEditor.open`, `set`, `import`; дані — `F.ThemeManager.create`, `setColor`, `export`, `import` |
 | Рецепти та вкладки банку | [Collection.lua](../RaidManagerForever/Collection.lua) → `G.trades`, `G.shareJobs`, `G.bankView` |
 
 ## Головне вікно

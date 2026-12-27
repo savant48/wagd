@@ -1,6 +1,6 @@
 local _,F=...
--- One layout, several skins. This file owns every panel and button colour; UI modules
--- only name a variant. Nothing here may move or resize a skinned frame.
+-- One layout, many themes. This file owns every colour of the addon; UI modules only
+-- name a variant or a colour role. Nothing here may move or resize a skinned frame.
 local M={widgets=setmetatable({},{__mode="k"}),fonts=setmetatable({},{__mode="k"}),
     theme="hybrid",default="hybrid",allowSwitch=true}
 F.ThemeManager=M
@@ -55,6 +55,251 @@ local themes={
 }
 M.themes=themes
 
+-- Colours that do not depend on the built-in skin. A skin or a theme may override any of them.
+local common={
+    cardHoverGlow="99b3f2",resizeGrip="495977",resizeGripHot="f5d77f",shadeBg="030406",glyphMuted="94a3b8",
+    checkBg="141926",checkBorder="333f5c",checkedBg="d4af37",checkedBorder="fff0b3",checkMark="0b0e16",
+    noteShade="000000",teamWarn="fcd34d",itemName="c084fc",statText="52dbaa",pickerGlyph="f5d77f",
+    roleTankText="7dd3fc",roleTankBg="0c2c43",roleTankBorder="22618a",
+    roleHealText="6ee7b7",roleHealBg="0a3029",roleHealBorder="176451",
+    roleMddText="fcd34d",roleMddBg="352310",roleMddBorder="885521",
+    roleRddText="e8a9ff",roleRddBg="321738",roleRddBorder="74347d",
+    roleOffBg="1c2637",roleOffBorder="394963",
+    cls_WARRIOR="c79c6e",cls_MAGE="3fc7eb",cls_HUNTER="abd473",cls_ROGUE="fff569",cls_DRUID="ff7d0a",
+    cls_PRIEST="ffffff",cls_PALADIN="f58cba",cls_WARLOCK="9898ff",cls_SHAMAN="3a78ff",
+    ring_WARRIOR="b8743a",ring_MAGE="00c8ff",ring_HUNTER="8fd62a",ring_ROGUE="ffe800",ring_DRUID="ff7a00",
+    ring_PRIEST="ffffff",ring_PALADIN="ff4fa3",ring_WARLOCK="8a4dff",ring_SHAMAN="1f6bff",
+    -- Item names: the client's own quality colours.
+    quality0="9d9d9d",quality1="ffffff",quality2="1eff00",quality3="0070dd",quality4="a335ee",quality5="ff8000",
+    qualityBg_COMMON="141a25",qualityBorder_COMMON="475569",qualityBg_UNCOMMON="0d241c",qualityBorder_UNCOMMON="22824a",
+    qualityBg_RARE="101f39",qualityBorder_RARE="295fac",qualityBg_EPIC="241636",qualityBorder_EPIC="8945c3",
+    bankUncommon="4ade80",bankRare="60a5fa",bankEpic="c084fc",bankEmpty="334155",
+    slotEmptyBg="0e131e",slotEmptyBorder="1b2233",whisperBg="1b1628",whisperBorder="734471",whisperText="ff91ff",
+    guideBg="4a3818",guideBorder="ffd75e",guideAccent="ffd75e",alertRing="ffd100",tipNote="ffd673",
+    wishP1Bg="2b2310",wishP1Border="8a6d24",wishP2Bg="10222f",wishP2Border="2f6480",wishP3Bg="11251a",wishP3Border="2f7048",
+    gain="4ade80",negative="fb7185",favorite="fb7185",live="77e2cf",onlineDot="6ee7b7",offlineDot="475569",
+    calWeekendText="ebcc87",calTodayText="d4af37",
+    sourceWorn="77e2cf",sourceBag="a5bfff",sourceToken="ffd36b",sourceBank="d5aaff",sourceLoot="ffa576",
+    answerNeed="77e2cf",answerOffspec="a5bfff",balanceDown="ff8f8f",
+    progressDone="4fb88a",progressTodo="3b3228",chartUnknown="6b655c",
+    chatGuild="40ff40",chatClub="7dd3fc",chatBoth="fbbf24",chatWarn="ffb020",
+    chatPrefix="ffd57a",chatLoot="77e2cf",chatLink="ffcf65",warnText="f59e0b",
+}
+-- Roles that take another role's colour until someone sets their own. Order matters.
+local follows={
+    {"hoverWash","btnHoverBorder"},{"pressWash","textAccent"},
+    {"onBg","cardSelectedBg"},{"onBorder","cardSelectedBorder"},{"onText","textAccent"},
+    {"softBorder","btnHoverBorder"},{"softText","textAccent"},
+    {"goodBg","successBg"},{"goodBorder","successBorder"},{"goodText","success"},
+    {"subtabText","textSecondary"},{"subtabBorder","btnBorder"},{"subtabActiveText","textAccent"},
+    {"markedBg","rowAltBg"},{"markedBorder","btnHoverBorder"},{"markedText","textPrimary"},
+    {"p1OnBg","onBg"},{"p1OnBorder","onBorder"},{"p2OnBg","onBg"},{"p2OnBorder","onBorder"},
+    {"p3OnBg","onBg"},{"p3OnBorder","onBorder"},
+    {"myStaticBg","staticOwnBg"},{"myStaticBorder","staticOwnBorder"},
+    {"calDayBg","cardBg"},{"calDayBorder","cardBorder"},{"calDayText","textPrimary"},
+    {"calSelectedBg","cardSelectedBg"},{"calSelectedBorder","cardSelectedBorder"},
+    {"calTodayBg","rowAltBg"},{"calTodayBorder","cardBorder"},{"calTodayBadge","windowBg"},
+    {"calOutsideBg","insetBg"},{"calOutsideBorder","divider"},{"calOutsideText","textMuted"},
+    {"event10Bg","roleHealBg"},{"event10Border","roleHealBorder"},{"event10Text","roleHealText"},
+    {"event20Bg","roleTankBg"},{"event20Border","roleTankBorder"},{"event20Text","roleTankText"},
+    {"event40Bg","roleMddBg"},{"event40Border","roleMddBorder"},{"event40Text","roleMddText"},
+    {"bankCommon","textPrimary"},{"roleOffText","textSecondary"},
+    {"answerUpgrade","textHeading"},{"answerPass","textSecondary"},
+}
+M.follows=follows
+
+-- Ready-made themes: a few seed colours spread over a built-in skin.
+local function preset(base,c)
+    return {base=base,colors={
+        windowBg=c.window,windowBorder=c.edge,windowTopAccent=c.accent,windowInnerBorder=c.shadow,textureTint=c.tint,
+        sidebarBg=c.side,sidebarBorder=c.line,headerBgTop=c.head,headerBgBottom=c.side,headerBorder=c.edge,
+        panelBg=c.panel,panelBorder=c.line,insetBg=c.inset,inputBg=c.inset,inputBorder=c.line,divider=c.line,
+        popupBg=c.panel,modalBorder=c.edge,cardBg=c.card,cardBorder=c.line,cardSelectedBg=c.picked,
+        cardSelectedBorder=c.accent,rowAltBg=c.panel,cardHoverGlow=c.glow,
+        tabBg=c.side,tabActiveBg=c.picked,tabAccentBar=c.accent,tabText=c.sub,tabActiveText=c.text,
+        subtabBg=c.card,subtabActiveBg=c.picked,subtabActiveLine=c.accent,
+        btnBgTop=c.btnTop,btnBgBottom=c.btnBottom,btnBorder=c.btnEdge,btnHoverBorder=c.hover,btnText=c.text,
+        btnDisabledBg=c.inset,btnDisabledText=c.muted,
+        primaryTop=c.mainTop,primaryBottom=c.mainBottom,primaryBorder=c.accent,primaryHoverBorder=c.bright,
+        primaryText=c.mainText,
+        scrollTrack=c.inset,scrollThumb=c.btnEdge,
+        textPrimary=c.text,textSecondary=c.sub,textMuted=c.muted,textHeading=c.heading,textAccent=c.accent,
+    }}
+end
+local presets={
+    frost=preset("hybrid",{window="0d131a",edge="4a7ea8",shadow="05090d",tint="27405a",side="0a1016",line="24384a",
+        head="16232f",panel="121c26",inset="0a1118",card="162230",picked="1a3348",accent="7cd4f7",bright="c5ecff",
+        glow="7cd4f7",sub="9db6c9",muted="66798a",text="e6f4ff",heading="a6e0fa",btnTop="1c2c3c",btnBottom="121d29",
+        btnEdge="345a78",hover="6fb8e0",mainTop="1f5f8b",mainBottom="123c5c",mainText="eaf8ff"}),
+    fel=preset("hybrid",{window="0e1209",edge="5d7f2c",shadow="060804",tint="2f4420",side="0a0d07",line="2c3a1c",
+        head="192112",panel="141a0e",inset="0b0f07",card="1a2212",picked="2a3816",accent="a8e63a",bright="d8ff8a",
+        glow="a8e63a",sub="aeba9a",muted="727c60",text="edf5df",heading="bdea6a",btnTop="222c17",btnBottom="161d0e",
+        btnEdge="4c6428",hover="8cc234",mainTop="3f6b16",mainBottom="28460d",mainText="f1ffd9"}),
+    crimson=preset("hybrid",{window="160c0c",edge="8f3b2f",shadow="0a0404",tint="4a2320",side="100808",line="432320",
+        head="241211",panel="1c0f0f",inset="120909",card="231312",picked="3a1a14",accent="f08a4b",bright="ffbe8a",
+        glow="f08a4b",sub="c3a69c",muted="87706a",text="f7e7e0",heading="f6a86a",btnTop="2e1918",btnBottom="1f100f",
+        btnEdge="71352c",hover="d0643c",mainTop="8c2318",mainBottom="5c140e",mainText="fff0e6"}),
+    alliance=preset("hybrid",{window="0b1020",edge="a98a3a",shadow="05070e",tint="27345c",side="080c18",line="28345a",
+        head="141d38",panel="101830",inset="090e1c",card="152040",picked="23315c",accent="f2c14e",bright="ffe49a",
+        glow="7ea2ff",sub="a9b6d6",muted="6d7896",text="eaf0ff",heading="ffd36b",btnTop="1b2a52",btnBottom="121c3a",
+        btnEdge="3d5390",hover="c9a44a",mainTop="24479c",mainBottom="172e68",mainText="fff3cf"}),
+    arcane=preset("modern",{window="100c1a",edge="4b3a78",shadow="080510",tint="ffffff",side="130f21",line="2e2450",
+        head="18122b",panel="171128",inset="100c1d",card="1c1533",picked="2f2154",accent="b794ff",bright="ddcaff",
+        glow="b794ff",sub="a99fc4",muted="746a92",text="efe9ff",heading="cdb3ff",btnTop="1f1739",btnBottom="1f1739",
+        btnEdge="43346e",hover="8d6fd6",mainTop="8b5cf6",mainBottom="7a47ee",mainText="ffffff"}),
+    contrast=preset("modern",{window="000000",edge="ffffff",shadow="000000",tint="ffffff",side="000000",line="8a8a8a",
+        head="0a0a0a",panel="050505",inset="000000",card="0d0d0d",picked="33290a",accent="ffd800",bright="ffffff",
+        glow="ffffff",sub="e6e6e6",muted="b0b0b0",text="ffffff",heading="ffe95c",btnTop="141414",btnBottom="141414",
+        btnEdge="bdbdbd",hover="ffd800",mainTop="ffd800",mainBottom="ffd800",mainText="000000"}),
+}
+M.presets=presets
+local order={"hybrid","modern","frost","fel","crimson","alliance","arcane","contrast"}
+
+-- Account-wide themes of the player: {custom={[id]={name,base,colors}},seq=n}.
+local store={custom={},seq=0}
+local root
+local function hexOf(value)
+    return type(value)=="string" and value:match("^%x%x%x%x%x%x$") and value:lower() or nil
+end
+-- The built-in or ready-made theme an id stands on.
+local function baseOf(id)
+    local c=store.custom[id]
+    if c then return c.base end
+    return (themes[id] or presets[id]) and id or M.default
+end
+local function resolve(base,extra)
+    local p={}
+    local function add(t) for k,v in pairs(t) do p[k]=v end end
+    add(common)
+    local pre=presets[base]
+    add(themes[pre and pre.base or base] or themes[M.default])
+    if pre then add(pre.colors) end
+    if extra then add(extra) end
+    for _,f in ipairs(follows) do if p[f[1]]==nil then p[f[1]]=p[f[2]] end end
+    return p
+end
+M.palette=resolve(M.default)
+function M.isBuiltin(id) return themes[id]~=nil or presets[id]~=nil end
+function M.exists(id) return M.isBuiltin(id) or store.custom[id]~=nil end
+function M.custom() return store.custom[M.theme] end
+-- Built-in first, then the player's own in the order they were made.
+function M.list()
+    local out,own={},{}
+    for _,id in ipairs(order) do out[#out+1]={id=id} end
+    for id,c in pairs(store.custom) do own[#own+1]={id=id,n=tonumber(id:match("%d+")) or 0,custom=true} end
+    table.sort(own,function(a,b) return a.n<b.n end)
+    for _,c in ipairs(own) do out[#out+1]=c end
+    return out
+end
+function M.name(id)
+    local c=store.custom[id]
+    return c and c.name or F.T("theme_"..id)
+end
+-- A token's colour in the current theme without the player's own change to it.
+function M.stock(token) return resolve(baseOf(M.theme))[token] end
+function M.overridden(token)
+    local c=M.custom()
+    return c and c.colors[token]~=nil or false
+end
+local function rebuild()
+    local c=M.custom()
+    M.palette=resolve(baseOf(M.theme),c and c.colors)
+end
+-- "|" would start a colour code, ";" separates the parts of an exported theme.
+local function cleanName(name)
+    name=tostring(name or ""):gsub("[|;%c]",""):match("^%s*(.-)%s*$")
+    -- At most 32 bytes, never half a letter.
+    if #name>32 then
+        local cut=32
+        while cut>0 and (name:byte(cut+1) or 0)>=128 and (name:byte(cut+1) or 0)<192 do cut=cut-1 end
+        name=name:sub(1,cut)
+    end
+    return name~="" and name or nil
+end
+local function keep()
+    if root then root.themes=store end
+end
+local function add(name,base,colors)
+    store.seq=store.seq+1
+    local id="custom"..store.seq
+    store.custom[id]={name=name,base=base,colors=colors}
+    keep()
+    return id
+end
+-- A new theme of the player's own, copied from any existing one.
+function M.create(from,name)
+    local c=store.custom[from]
+    local colors={}
+    for k,v in pairs(c and c.colors or {}) do colors[k]=v end
+    name=cleanName(name) or cleanName(M.name(from).." 2")
+    return add(name,baseOf(from),colors)
+end
+function M.rename(id,name)
+    local c,clean=store.custom[id],cleanName(name)
+    if not (c and clean) then return false end
+    c.name=clean
+    return true
+end
+function M.delete(id)
+    local c=store.custom[id]
+    if not c then return false end
+    store.custom[id]=nil
+    if M.theme==id then M.apply(c.base) end
+    return true
+end
+-- nil returns the role to the theme's base colour.
+function M.setColor(token,hex)
+    local c=M.custom()
+    if not c then return false end
+    c.colors[token]=hex and hexOf(hex) or nil
+    rebuild()
+    return true
+end
+function M.resetColors()
+    local c=M.custom()
+    if not c then return false end
+    c.colors={}
+    rebuild()
+    return true
+end
+-- One line to paste to a friend: RMFT1;name;base;token=rrggbb,...
+function M.export(id)
+    local c=store.custom[id]
+    local colors=c and c.colors or {}
+    local keys,parts={},{}
+    for k in pairs(colors) do keys[#keys+1]=k end
+    table.sort(keys)
+    for _,k in ipairs(keys) do parts[#parts+1]=k.."="..colors[k] end
+    return "RMFT1;"..cleanName(M.name(id))..";"..baseOf(id)..";"..table.concat(parts,",")
+end
+-- Unknown roles and broken colours are skipped, so a line from another version still loads.
+function M.import(line)
+    local name,base,list=tostring(line or ""):match("^%s*RMFT1;([^;]*);([%a]+);([%w_=,]*)%s*$")
+    name=name and cleanName(name)
+    if not (name and (themes[base] or presets[base])) then return end
+    local known,colors=resolve(base),{}
+    for token,hex in list:gmatch("([%w_]+)=(%x+)") do
+        if known[token] and hexOf(known[token]) then colors[token]=hexOf(hex) end
+    end
+    return add(name,base,colors)
+end
+-- Saved data is the player's: a broken entry is dropped from what is used, not fatal.
+local function loadStore(saved)
+    local out={custom={},seq=0}
+    if type(saved)~="table" or type(saved.custom)~="table" then return out end
+    out.seq=tonumber(saved.seq) or 0
+    for id,c in pairs(saved.custom) do
+        if type(id)=="string" and type(c)=="table" then
+            local colors={}
+            for k,v in pairs(type(c.colors)=="table" and c.colors or {}) do colors[k]=hexOf(v) end
+            out.custom[id]={name=cleanName(c.name) or id,
+                base=(themes[c.base] or presets[c.base]) and c.base or M.default,colors=colors}
+            out.seq=math.max(out.seq,tonumber(id:match("%d+")) or 0)
+        end
+    end
+    return out
+end
+
 -- {background, border} token names plus optional gradient bottom, text and decorations.
 local variants={
     window={"windowBg","windowBorder",alpha="windowAlpha",tex="window",inner="windowInnerBorder",accent="windowTopAccent"},
@@ -74,60 +319,73 @@ local variants={
     cardDim={"insetBg","divider"},
     rowAlt={"rowAltBg","cardBorder"},
     rowGuest={"cardSelectedBg","btnBorder"},
-    myStatic={"staticOwnBg","staticOwnBorder"},
-    myStaticSelected={"staticOwnBg","cardSelectedBorder"},
+    myStatic={"myStaticBg","myStaticBorder"},
+    myStaticSelected={"myStaticBg","cardSelectedBorder"},
     badge={"btnBg","inputBorder"},
     badgeGold={"btnBg","btnHoverBorder"},
     badgeAccent={"windowBg","cardSelectedBorder"},
     scrollTrack={"scrollTrack","scrollTrack",thin=true},
     scrollThumb={"scrollThumb","scrollThumb",thin=true},
     shade={"windowBg","windowBg"},
+    calDay={"calDayBg","calDayBorder",text="calDayText",button=true},
+    calSelected={"calSelectedBg","calSelectedBorder"},
+    calToday={"calTodayBg","calTodayBorder"},
+    calOutside={"calOutsideBg","calOutsideBorder",text="calOutsideText",button=true},
+    calBadge={"calTodayBadge","calSelectedBorder"},
+    swatch={"windowBg","btnBorder"},
+    dim={"shadeBg","shadeBg",alpha=.8},
+    alert={"alertRing","alertRing"},
+    -- The editor shows these states without the mouse.
+    demoHover={"btnBgTop","btnHoverBorder",bottom="btnBgBottom",text="btnText",button=true},
     accentLine={"tabAccentBar","tabAccentBar"},
     chromeless={none=true},
 
     plain={"btnBgTop","btnBorder",bottom="btnBgBottom",text="btnText",button=true},
-    soft={"btnBgTop","btnHoverBorder",bottom="btnBgBottom",text="textAccent",button=true},
+    soft={"btnBgTop","softBorder",bottom="btnBgBottom",text="softText",button=true},
     dark={"cardBg","cardBorder",text="textPrimary",button=true},
-    on={"cardSelectedBg","cardSelectedBorder",text="textAccent",button=true},
+    on={"onBg","onBorder",text="onText",button=true},
     primary={"primaryTop","primaryBorder",bottom="primaryBottom",text="primaryText",button=true,
         hover="primaryHoverBorder"},
-    good={"successBg","successBorder",text="success",button=true},
-    goodActive={"successBorder","success",text="textPrimary",button=true},
+    good={"goodBg","goodBorder",text="goodText",button=true},
+    goodActive={"goodBorder","goodText",text="textPrimary",button=true},
     bad={"dangerBg","dangerBorder",text="dangerText",button=true},
     badActive={"dangerBorder","danger",text="textPrimary",button=true},
     item={"cardBg","cardBorder",text="textSecondary",button=true},
     itemSelected={"cardSelectedBg","cardSelectedBorder",text="textAccent",button=true},
-    itemMarked={"rowAltBg","btnHoverBorder",text="textPrimary",button=true},
+    itemMarked={"markedBg","markedBorder",text="markedText",button=true},
     nav={none=true,text="tabText",button=true},
     link={none=true,text="textAccent",button=true},
     tab={"tabBg","tabBg",text="tabText",button=true},
     tabActive={"tabActiveBg","tabActiveBg",text="tabActiveText",button=true,bar=true},
-    subtab={"subtabBg","btnBorder",text="textSecondary",button=true},
-    subtabActive={"subtabActiveBg","btnBorder",text="textAccent",button=true,line=true},
+    subtab={"subtabBg","subtabBorder",text="subtabText",button=true},
+    subtabActive={"subtabActiveBg","subtabBorder",text="subtabActiveText",button=true,line=true},
 }
--- Gameplay colours are the same in every skin.
+-- Roles, item quality and My Character cards: fill and edge tokens.
 for name,c in pairs({
-    role_TANK={"0c2c43","22618a"},role_HEAL={"0a3029","176451"},role_MDD={"352310","885521"},
-    role_RDD={"321738","74347d"},role_off={"1c2637","394963"},
-    quality_COMMON={"141a25","475569"},quality_UNCOMMON={"0d241c","22824a"},
-    quality_RARE={"101f39","295fac"},quality_EPIC={"241636","8945c3"},
-    slotEmpty={"0e131e","1b2233"},whisper={"1b1628","734471"},
-    check={"141926","333f5c"},checked={"d4af37","fff0b3"},
-}) do variants[name]={fixed=c,button=true} end
+    role_TANK={"roleTankBg","roleTankBorder"},role_HEAL={"roleHealBg","roleHealBorder"},
+    role_MDD={"roleMddBg","roleMddBorder"},role_RDD={"roleRddBg","roleRddBorder"},role_off={"roleOffBg","roleOffBorder"},
+    quality_COMMON={"qualityBg_COMMON","qualityBorder_COMMON"},quality_UNCOMMON={"qualityBg_UNCOMMON","qualityBorder_UNCOMMON"},
+    quality_RARE={"qualityBg_RARE","qualityBorder_RARE"},quality_EPIC={"qualityBg_EPIC","qualityBorder_EPIC"},
+    slotEmpty={"slotEmptyBg","slotEmptyBorder"},whisper={"whisperBg","whisperBorder"},
+    check={"checkBg","checkBorder"},checked={"checkedBg","checkedBorder"},
+}) do c.button=true variants[name]=c end
 -- A My Character card whose worn item is already wished, tinted by that priority.
 -- The guide's card stands out from the window under it in every skin.
-variants.guide={fixed={"4a3818","ffd75e"}}
-for name,c in pairs({wishP1={"2b2310","8a6d24"},wishP2={"10222f","2f6480"},wishP3={"11251a","2f7048"}}) do
-    variants[name]={fixed=c}
+variants.guide={"guideBg","guideBorder"}
+for p=1,3 do
+    variants["wishP"..p]={"wishP"..p.."Bg","wishP"..p.."Border"}
+    variants["prio"..p]={"p"..p.."OnBg","p"..p.."OnBorder",text="onText",button=true}
+end
+for _,size in ipairs({10,20,40}) do
+    variants["event"..size]={"event"..size.."Bg","event"..size.."Border",button=true}
 end
 -- Roster columns are tinted by class: a dark fill under a brighter edge.
-for class,hex in pairs({MAGE="3fc7eb",ROGUE="fff569",HUNTER="abd473",WARRIOR="c79c6e",DRUID="ff7d0a",
-    PRIEST="ffffff",SHAMAN="3a78ff",PALADIN="f58cba",WARLOCK="9898ff"}) do
-    local function shade(k)
-        local r,g,b=tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
-        return ("%02x%02x%02x"):format(13+k*r,17+k*g,26+k*b)
-    end
-    variants["class_"..class]={fixed={shade(26),shade(74)}}
+local function tinted(hex,k)
+    local r,g,b=tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
+    return ("%02x%02x%02x"):format(13+k*r,17+k*g,26+k*b)
+end
+for _,class in ipairs({"MAGE","ROGUE","HUNTER","WARRIOR","DRUID","PRIEST","SHAMAN","PALADIN","WARLOCK"}) do
+    variants["class_"..class]={class="cls_"..class}
 end
 local marks={selected="textPrimary",found="textHeading"}
 
@@ -136,15 +394,38 @@ local textTokens={["e2e8f0"]="textPrimary",["cbd5e1"]="textSecondary",["94a3b8"]
     ["a8b6cd"]="textSecondary",["abbaca"]="textSecondary",["687792"]="textMuted",["69788f"]="textMuted",
     ["f5d77f"]="textHeading",["ffd681"]="textHeading"}
 
-function M.tokens() return themes[M.theme] end
+function M.tokens() return M.palette end
+-- A role name or a written colour to the colour of the current theme.
 function M.text(hex)
+    local p=M.palette
+    if p[hex] then return p[hex] end
     local key=textTokens[hex]
-    return key and themes[M.theme][key] or hex
+    return key and p[key] or hex
 end
--- The text colour a button variant asks for in the active skin.
+-- The colour role of a button variant's text.
 function M.ink(variant)
     local v=variants[variant]
-    return themes[M.theme][v and v.text or "textPrimary"]
+    return v and v.text or "textPrimary"
+end
+-- Whether a role differs from what the game itself would show.
+function M.changed(token) return M.palette[token]~=common[token] end
+-- A client item link keeps its own colour unless the theme changes that quality.
+local qualityOf={}
+for n=0,5 do qualityOf[common["quality"..n]]="quality"..n end
+function M.itemLink(link)
+    if type(link)~="string" then return link end
+    return (link:gsub("|cff(%x%x%x%x%x%x)",function(hex)
+        local token=qualityOf[hex:lower()]
+        if token and M.changed(token) then return "|cff"..M.palette[token] end
+    end))
+end
+-- The hex of an item quality: the theme's when changed, else the client's.
+function M.quality(n)
+    local token="quality"..n
+    if not M.palette[token] then return end
+    if M.changed(token) then return M.palette[token] end
+    local c=ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[n]
+    return c and c.hex and c.hex:sub(-6) or M.palette[token]
 end
 
 local function rgb(hex) return F.ui.rgb(hex) end
@@ -384,7 +665,7 @@ function M.skin(f,variant,mark)
     if not v then variant,v="panel",variants.panel end
     M.widgets[f]=true
     f.variant,f.mark=variant,mark
-    local t=themes[M.theme]
+    local t=M.palette
     f.roundThin,f.roundFixed,f.roundCorners=v.thin,v.round,v.corners
     watch(f)
     f.round=M.radius(f:GetWidth(),f:GetHeight(),v.thin)
@@ -398,12 +679,16 @@ function M.skin(f,variant,mark)
     local disabled=v.button and f.IsEnabled and f:IsEnabled()==false
     if not v.none then
         local top,edge,bottom
-        if v.fixed then top,edge,bottom=v.fixed[1],v.fixed[2],v.fixed[1]
+        if v.class then
+            local hex=t[v.class]
+            top,edge=tinted(hex,26),tinted(hex,74)
+            bottom=top
         else top,edge,bottom=t[v[1]],t[v[2]],t[v.bottom or v[1]] end
         if disabled then top,bottom=t.btnDisabledBg,t.btnDisabledBg end
         if mark then edge=t[marks[mark]] end
-        f.bg:color(top,bottom,v.alpha and t[v.alpha] or 1)
-        f.edges:color(edge,edge,1)
+        local alpha=type(v.alpha)=="number" and v.alpha or v.alpha and t[v.alpha] or 1
+        f.bg:color(top,bottom,alpha)
+        f.edges:color(edge,edge,type(v.alpha)=="number" and 0 or 1)
     end
 
     -- Decorations are created when a skin first needs them and hidden otherwise.
@@ -445,9 +730,9 @@ function M.skin(f,variant,mark)
 
     -- Hover and press are engine layers, so no frame script gets replaced.
     if f.hover then
-        local r,g,b=rgb(t.btnHoverBorder)
+        local r,g,b=rgb(t.hoverWash)
         f.hover:SetColorTexture(r,g,b,.11)
-        r,g,b=rgb(t.textAccent)
+        r,g,b=rgb(t.pressWash)
         f.press:SetColorTexture(r,g,b,.14)
         local glows=not v.none and not disabled
         if glows and not f.glow then f.glow=M.shape(f,"HIGHLIGHT",0,true) end
@@ -472,12 +757,17 @@ end
 function M.skinSubTab(b,on) M.skin(b,on and "subtabActive" or "subtab") end
 function M.skinScroll(rail,thumb) M.skin(rail,"scrollTrack") M.skin(thumb,"scrollThumb") end
 
-function M.restyle()
+-- Painted parts that are not skinned widgets repaint themselves here.
+local hooks={}
+function M.onRestyle(fn) hooks[#hooks+1]=fn end
+function M.restyle(colorsOnly)
     for f in pairs(M.widgets) do M.skin(f,f.variant,f.mark) end
     for line,style in pairs(M.fonts) do
-        F.ui.font(line,style[1],style[2],style[3])
+        -- Setting a font again costs a frame hitch; a colour drag needs none.
+        if not colorsOnly then F.ui.font(line,style[1],style[2],style[3]) end
         if line.tint then line:SetTextColor(rgb(M.text(line.tint))) end
     end
+    for _,fn in ipairs(hooks) do fn() end
     -- Disabled buttons keep their own text colour.
     for f in pairs(M.widgets) do
         if f.label and f.IsEnabled and f:IsEnabled()==false then M.skin(f,f.variant,f.mark) end
@@ -485,11 +775,14 @@ function M.restyle()
 end
 
 -- Saved values from the removed Blizzard theme become the default skin.
-function M.load(settings,root)
-    local theme=settings.uiTheme or root.theme
-    if not themes[theme] then theme=M.default end
+function M.load(settings,saved)
+    root=saved
+    store=loadStore(saved.themes)
+    local theme=settings.uiTheme or saved.theme
+    if not M.exists(theme) then theme=M.default end
     settings.uiTheme=theme
     M.theme=M.allowSwitch and theme or M.default
+    rebuild()
     M.face=settings.font
     M.restyle()
 end
@@ -504,11 +797,26 @@ function M.setFace(face)
     if F.shop then F.shop.refresh() end
 end
 
-function M.apply(theme)
-    if not M.allowSwitch or theme==M.theme or not themes[theme] then return end
+-- Repaints everything written with a colour, after the palette changed in place.
+function M.repaint()
+    M.restyle(true)
+    local H=F.hub
+    if H.win then H.draw() end
+    F.refresh()
+    if F.shop then F.shop.refresh() end
+end
+
+-- Chooses a theme and recolours the widgets; the pages are left as drawn.
+function M.use(theme)
+    if not M.allowSwitch or theme==M.theme or not M.exists(theme) then return end
     M.theme=theme
     F.guild.settings.uiTheme=theme
-    M.restyle()
+    rebuild()
+    M.restyle(true)
+    return true
+end
+function M.apply(theme)
+    if not M.use(theme) then return end
     local H=F.hub
     if H.win then H.close() H.draw() end
     F.refresh()

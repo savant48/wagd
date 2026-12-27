@@ -409,9 +409,9 @@ function G.bankView(s)
         local entry=snapshot.slots[i]
         local id=entry and entry.id
         local rarity=id and select(3,C_Item.GetItemInfo(id))
-        local tint=rarity and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[rarity]
+        local tint=rarity and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[rarity] and F.ThemeManager.quality(rarity)
         local b=s:button(x,y,size,size,"",id and function() selected=i H.filter() end or nil,
-            {"0c1018",selected==i and H.gold or tint and tint.hex:sub(-6) or "334155",H.white},nil,false,M.fontXs,false,true)
+            {"0c1018",selected==i and H.gold or tint or "bankEmpty",H.white},nil,false,M.fontXs,false,true)
         if not b.picture then b.picture=b:CreateTexture(nil,"ARTWORK") end
         b.picture:ClearAllPoints()
         F.ui.place(b.picture,1,1,size-2,size-2)

@@ -408,12 +408,12 @@ local function filter(_, event, msg, sender, ...)
     if msg:sub(1,6)=="!FWL2:" then
         if event and (event:find("PARTY",1,true)) then return false end
         F.Loot.receive(name,msg:sub(7))
-        return false,"|cff77e2cf[FWL "..F.T("Raid Loot").."]|r "..sender,sender,...
+        return false,"|cff"..F.ThemeManager.text("chatLoot").."[FWL "..F.T("Raid Loot").."]|r "..sender,sender,...
     end
     if msg:sub(1,5)=="!FWL:" then
         if not accept(name,msg:sub(6)) then return false end
     elseif not F.importCompact(msg,name) then return false end
-    local link = "|cffffcf65|H"..linkPrefix..name.."|h["..F.T("Updated Wishlist")..": "..name.."]|h|r"
+    local link = "|cff"..F.ThemeManager.text("chatLink").."|H"..linkPrefix..name.."|h["..F.T("Updated Wishlist")..": "..name.."]|h|r"
     return false, link, sender, ...
 end
 

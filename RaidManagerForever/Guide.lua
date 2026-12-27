@@ -82,7 +82,7 @@ local function area(step)
 end
 
 -- A wide gold edge and a soft pulsing halo: the card must not pass for a part of the page.
-local GOLD="ffd75e"
+local GOLD="guideAccent"
 local function emphasize(card,w,h)
     local Theme=F.ThemeManager
     local r,g,b=U.rgb(GOLD)
