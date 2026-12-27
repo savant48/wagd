@@ -469,6 +469,7 @@ do
     GameTooltip.AddLine=function(_,line) said[#said+1]=line end
     win.info.scripts.OnEnter(win.info)
     GameTooltip.AddLine=add
+    assert(not win.info.scripts.OnClick and not win.info.scripts.OnMouseDown)
     assert(#said==3 and said[1]:find("P1",1,true) and said[1]:find("best in slot",1,true))
     assert(said[2]:find("upgrade",1,true) and said[3]:find("off-spec",1,true))
     IsInGroup,F.instanceGroup=grouped,instance

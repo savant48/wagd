@@ -1739,7 +1739,8 @@ local function build(pause)
     win.import:SetScript("OnLeave",function() GameTooltip:Hide() end)
     win.import:Hide()
     -- What P1, P2 and P3 mean, in the right corner of every raid page.
-    local infoSize=M.btnH
+    -- A square looks taller than the wide buttons beside it: one unit in all round.
+    local infoSize=M.btnH-2
     local function explain(self)
         GameTooltip:SetOwner(self,"ANCHOR_BOTTOMLEFT")
         GameTooltip:SetText(T("Wishlist priorities"),1,.82,0)
@@ -1749,7 +1750,9 @@ local function build(pause)
         end
         GameTooltip:Show()
     end
-    win.info=button(area,960,0,infoSize,infoSize,"i",function() explain(win.info) end)
+    win.info=button(area,960,1,infoSize,infoSize,"i")
+    -- Only hovered, never pressed: it must not look as if a click did something.
+    win.info:SetScript("OnMouseDown",nil)
     font(win.info.label,18,true)
     tint(win.info.label,gold)
     win.info:SetScript("OnEnter",explain)
@@ -1795,7 +1798,7 @@ local function build(pause)
         win.info:SetShown(test==nil)
         if not test then
             right=right-infoSize
-            put(win.info,right,0,infoSize,infoSize)
+            put(win.info,right,1,infoSize,infoSize)
             put(win.info.label,0,0,infoSize,infoSize)
             right=right-6
         end
