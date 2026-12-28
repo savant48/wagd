@@ -586,6 +586,7 @@ end
 
 -- Tab -----------------------------------------------------------------------------------
 function LFG.open()
+    if F.deferred(LFG.open) then return end
     if not F.mainVisible() then F.toggle(true) end
     H.go(SECTION)
 end
@@ -663,6 +664,7 @@ end
 function LFG.form(prefill)
     if not LFG.on() then return end
     if not canLead() then F.say("Only the group leader can post.") return end
+    if F.deferred(function() LFG.form(prefill) end) then return end
     LFG.open()
     local ad=mine()
     local need,members=LFG.defaults()

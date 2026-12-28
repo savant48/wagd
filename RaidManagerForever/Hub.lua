@@ -1414,6 +1414,7 @@ local managing,toTop=false,false
 H.onOpen[7]=function() managing,toTop,openList=false,true,nil end
 -- /rmf lootsettings: straight to the response buttons, or why they are not there.
 function H.lootSettings()
+    if F.deferred(H.lootSettings) then return end
     F.openSettings()
     if F.Loot.canConfigure() then
         H.flush()

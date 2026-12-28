@@ -324,13 +324,15 @@ local function notify()
             lines={T("Choose your team to see its rosters and events.")}
         end
     end
+    local function open()
+        if F.deferred(open) then return end
+        if not F.mainVisible() then F.toggle(true) end
+        H.flush()
+        H.teamWindow()
+    end
     F.notify.set("team",keys,{title="Team",icon="Interface\\Icons\\INV_BannerPVP_02",persist=true,
         lines=function() return lines or {} end,
-        open=function()
-            if not F.mainVisible() then F.toggle(true) end
-            H.flush()
-            H.teamWindow()
-        end})
+        open=open})
 end
 -- After a roster scan or new data: did the player's team change, and by whom?
 function G.trackTeam(chosen)

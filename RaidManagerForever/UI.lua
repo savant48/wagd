@@ -2,6 +2,8 @@ local addon, F = ...
 local T = F.T
 local win, tabs, pages, status, dialog, render, selectTab, reopen, stale, edit
 local ensure, warming
+-- "broken": a part of the window failed; its frames are half made until /reload.
+local broken, queued, driving
 local test, savedView
 local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
 local raid = F.raids[1]
@@ -2093,14 +2095,56 @@ end
 local function warm()
     if not warming then return false end
     local ok,err=coroutine.resume(warming)
-    if not ok then geterrorhandler()(err) end
+    if not ok then broken=true geterrorhandler()(err) end
     if not ok or coroutine.status(warming)=="dead" then warming=nil end
     return warming~=nil
 end
+local function start()
+    if win or warming then return end
+    warming=coroutine.create(function()
+        build(coroutine.yield)
+        coroutine.yield()
+        F.hub.warm()
+    end)
+end
 -- The whole window, now.
 ensure=function()
+    start()
     while warm() do end
-    if not win then build() end
+end
+
+-- A part per frame, then what the player asked for last.
+local function drive()
+    if driving then return end
+    driving=true
+    local function step()
+        if warming then
+            -- Scheduled before the part: a part cut short must not stop the rest.
+            C_Timer.After(0,step)
+            warm()
+            return
+        end
+        driving=nil
+        local run=queued
+        queued=nil
+        if run then run() end
+    end
+    C_Timer.After(0,step)
+end
+-- Every way into the window starts with this. In a fight the game cuts a long
+-- script short, so a window not built yet is built a part per frame: true means
+-- "return now", and "again" runs once the window is ready.
+function F.deferred(again)
+    if not broken and (warming or not win) and InCombatLockdown and InCombatLockdown() then
+        queued=again
+        start()
+        drive()
+        return true
+    end
+    queued=nil
+    if not broken then ensure() end
+    if broken then F.say("The window could not be built. Type /reload.") end
+    return broken or false
 end
 
 -- Built hidden a while after login, a part per frame, so that the first opening
@@ -2113,11 +2157,7 @@ function F.prewarm()
     end
     C_Timer.After(5,function()
         if win then return end
-        warming=coroutine.create(function()
-            build(coroutine.yield)
-            coroutine.yield()
-            F.hub.warm()
-        end)
+        start()
         step()
     end)
 end
@@ -2199,12 +2239,14 @@ function F.showLoot(title,ids,id,sourceRaid,sourceBoss)
     selectTab(3)
 end
 function F.showCharacter(name)
+    if F.deferred(function() F.showCharacter(name) end) then return end
     if test and not test.db[name] then F.closeTestView() end
     viewed = name
     selectTab(2)
 end
 -- Opened from the loot table, Settings returns to it when the window closes.
 function F.openSettings(fromLoot)
+    if F.deferred(function() F.openSettings(fromLoot) end) then return end
     if dialog then dialog:Hide() end
     if not F.mainVisible() then F.toggle(true) end
     if fromLoot then backToLoot=true end
@@ -2213,7 +2255,7 @@ end
 -- "quiet": the caller opens the window to show a page of its own, not the first-time guide.
 function F.toggle(quiet)
     if F.mainVisible() then win:Hide() return end
-    ensure()
+    if F.deferred(function() F.toggle(quiet) end) then return end
     local section=F.hub.section
     if section~=1 then reopen(section) else selectTab(tab) end
     if not quiet then F.guide.firstOpen() end
@@ -2221,7 +2263,7 @@ end
 
 -- The optional wish/gear preview is only entered by an explicit Test views click.
 function F.openTestView(state,id)
-    ensure()
+    if F.deferred(function() F.openTestView(state,id) end) then return end
     if not savedView then
         savedView={filters=pages[4].filters({}),tab=tab,viewed=viewed,all=all,title=lootTitle,drops=drops,focus=focus,
             raid=demandRaid,boss=demandBoss,query=demandText}

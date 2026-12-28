@@ -18,6 +18,62 @@ local function watch()
     end
 end
 
+-- Clicked in a fight before the window exists (reload or reconnect mid-battleground):
+-- the game cuts a long script short, so no click and no frame builds more than a part.
+if MODE=="clicked in a fight" or MODE=="broken part" then
+    local said,failed={},{}
+    local say=F.say
+    F.say=function(text) said[#said+1]=text say(text) end
+    geterrorhandler=function() return function(e) failed[#failed+1]=tostring(e) end end
+    if MODE=="broken part" then F.gear.build=function() error("script ran too long") end end
+    local total=#frames
+    F.toggle()
+    assert(#frames==total and not F.mainVisible(),"the click built the window")
+    F.toggle()
+    local largest,parts=0,0
+    for _=1,40 do
+        local before=#frames
+        advance(.25)
+        if #frames>before then parts,largest=parts+1,math.max(largest,#frames-before) end
+    end
+    if MODE=="broken part" then
+        assert(#failed==1 and failed[1]:find("too long"),"the failure is logged once")
+        assert(not F.mainVisible() and said[#said]=="The window could not be built. Type /reload.")
+        local logged=#said
+        F.toggle() F.openSettings() LFGOpened=nil F.lfg.open() advance(5)
+        assert(#failed==1 and #said==logged+3 and not F.mainVisible(),"a half built window was used")
+        print("window build cut short: one error, /reload asked, no half built window OK")
+        return
+    end
+    assert(#failed==0,failed[1])
+    assert(parts>=7 and largest<(#frames-total)/2,"not built in parts: "..parts.." "..largest)
+    assert(F.mainVisible() and H.section==9,"the queued window did not open")
+    advance(5)
+    assert(H.drawn==9)
+    print("window clicked in a fight: "..parts.." parts, then opens OK")
+    return
+end
+-- The last thing asked for wins, and a click out of a fight does not wait.
+if MODE=="asked in a fight" then
+    F.toggle() F.openSettings()
+    advance(10)
+    assert(F.mainVisible() and H.section==7,"settings asked in a fight")
+    print("window asked twice in a fight: the last request wins OK")
+    return
+end
+if MODE=="fight ends" then
+    F.toggle()
+    advance(.5)
+    assert(not F.mainVisible())
+    fighting=false
+    F.toggle()
+    assert(F.mainVisible())
+    advance(10)
+    assert(F.mainVisible(),"the queued click closed the window again")
+    print("window asked in a fight that ended: opens once OK")
+    return
+end
+
 advance(10)
 assert(not RaidManagerForeverWindow,"built in a fight")
 fighting=false

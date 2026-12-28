@@ -94,6 +94,7 @@ local function open()
 end
 
 function F.openErrorDialog()
+    if F.deferred(F.openErrorDialog) then return end
     F.openSettings()
     open()
 end

@@ -133,6 +133,11 @@ function Y.notify()
     local keys={}
     for i,e in ipairs(waiting) do keys[i]=F.name..":"..e.id..":"..e.state..":"..(e.answered or 0) end
     table.sort(keys)
+    local function open()
+        if F.deferred(open) then return end
+        if not F.mainVisible() then F.toggle(true) end
+        H.go(6)
+    end
     F.notify.set("debt",keys,{title="Usury",icon="Interface\\Icons\\INV_Misc_Coin_01",persist=true,
         lines=function()
             local list={}
@@ -142,10 +147,7 @@ function Y.notify()
             end
             return list
         end,
-        open=function()
-            if not F.mainVisible() then F.toggle(true) end
-            H.go(6)
-        end})
+        open=open})
 end
 
 local function shown(e)

@@ -183,6 +183,7 @@ end
 
 -- /rmf guide and the button in Settings.
 function Guide.open()
+    if F.deferred(Guide.open) then return end
     if not F.mainVisible() then F.toggle(true) end
     Guide.start()
 end
