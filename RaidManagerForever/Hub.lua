@@ -1001,6 +1001,20 @@ local function soundSettings(s,y,w,lists)
     volume(0,y)
     return y+24
 end
+-- The label at `at`, the dropdown at `x`. The caller draws the dropdown after the whole page.
+local function animationSettings(s,at,x,y,size,lists)
+    local N=F.notify
+    local items,label={},""
+    for _,style in ipairs(N.styles) do
+        local id,name=style[1],T(style[2])
+        local on=id==N.style()
+        if on then label=name end
+        items[#items+1]={label=name,on=on,pick=function() N.setStyle(id) N.demo() end}
+    end
+    s:label(at,y,x-at-4,M.inputH,T("Icon animation"),white,M.fontSm)
+    lists[#lists+1]=function() H.dropdown(s,"alertStyle",x,y,size,label,items,nil,true) end
+    s:button(x+size+6,y,82,M.inputH,T("Preview"),N.demo,"plain",nil,false,M.fontSm)
+end
 local function chatCommands()
     local list={}
     for _,c in ipairs(F.commands) do
@@ -1317,6 +1331,13 @@ local function settingsPage(s,view)
     local soundLists={}
     if w>=SOUND_WIDE then y=math.max(y,soundSettings(s,switches,w,soundLists)+6)
     else rule() y=soundSettings(s,y,w,soundLists) end
+    -- A very wide page has room for it at the end of the sound block's first line.
+    if w>=1140 then animationSettings(s,838,924,switches-2,132,soundLists)
+    else
+        local x=math.min(150,w-270)
+        animationSettings(s,0,x,y,170,soundLists)
+        y=y+M.inputH+4
+    end
     if F.flb.available() then
         rule()
         heading(s,0,y,left,"Forever Leveling BiS")

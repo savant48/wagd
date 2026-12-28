@@ -598,9 +598,10 @@ local uk = {
 
 -- English text normally is its own key; these keys are identifiers.
 local en={lfg_alert="Alert icon for new groups",
+    ["Icon animation"]="Animation",
     ["Summon sound"]="Summon",["Raid assembly sound"]="Raid assembly",["Looking for Group sound"]="Looking for Group",
     tip_sound="A new summon, raid assembly or group notification plays a sound, also with sound effects switched off. The game's master volume applies. Several at once ring once; nothing rings in the first 10 seconds after login.",
-    tip_lfg_alert="When someone in the guild starts looking for group members, a round icon appears next to the minimap. It blinks for the first 5 seconds; the sound is set below. Off: only the counter next to the tab remains.",
+    tip_lfg_alert="When someone in the guild starts looking for group members, a round icon appears next to the minimap. It is animated for the first 5 seconds; the sound is set below. Off: only the counter next to the tab remains.",
     tip_show_LFG="The Looking for Group entry in the left menu. Off: the entry and the new group icon disappear. Data exchange is not affected.",
     tip_data_LFG="Send and receive guild group listings. Off: your listing is closed and others do not arrive.",
     theme_hybrid="Hybrid (Warcraft)",theme_modern="Modern",theme_frost="Frost",theme_fel="Fel",theme_crimson="Horde",theme_alliance="Alliance",theme_arcane="Arcane",theme_contrast="High contrast",slot_back="Back",
@@ -697,6 +698,10 @@ for key,value in pairs({
     lfg_alert="Значок про нові групи",
     tip_sound="Нове сповіщення про призов, збір на рейд чи пошук групи програє звук, навіть коли звукові ефекти вимкнені. Загальна гучність гри діє й на нього. Кілька одразу дзвенять один раз; перші 10 секунд після входу тиша.",
     ["Notification sounds"]="Звук сповіщень",
+    ["Icon animation"]="Анімація",
+    ["Rays and waves"]="Промені й хвилі",
+    ["Jump and flash"]="Стрибок і спалах",
+    ["Preview"]="Показати",
     ["Play a sound with the icon"]="Вмикати звук разом зі значком",
     ["Summon sound"]="Призов",
     ["Raid assembly sound"]="Збір на рейд",
@@ -717,7 +722,7 @@ for key,value in pairs({
     ["Bubbles"]="Бульбашки",
     ["Music box"]="Музична скринька",
     ["Cuckoo"]="Зозуля",
-    tip_lfg_alert="Коли хтось із гільдії починає шукати людей у групу, біля мінікарти з’являється круглий значок. Перші 5 секунд він блимає, звук налаштовується нижче. Якщо вимкнути, лишиться тільки лічильник біля вкладки.",
+    tip_lfg_alert="Коли хтось із гільдії починає шукати людей у групу, біля мінікарти з’являється круглий значок. Перші 5 секунд він анімований, звук налаштовується нижче. Якщо вимкнути, лишиться тільки лічильник біля вкладки.",
     tip_show_LFG="Пункт «Пошук групи» в лівому меню. Якщо вимкнути, зникнуть пункт і значок про нові групи. На обмін даними це не впливає.",
     tip_data_LFG="Надсилати й отримувати оголошення про групи. Якщо вимкнути, ваше оголошення закриється, а чужих не буде.",
 }) do uk[key]=value end

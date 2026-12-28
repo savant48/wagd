@@ -10,7 +10,7 @@ local function widget(parent)
 end
 for m in ("SetScale SetSize SetPoint SetAllPoints SetColorTexture SetTextColor SetTexCoord SetTexture SetJustifyH SetWordWrap RegisterForClicks RegisterForDrag SetFrameStrata SetFrameLevel SetMovable SetClampedToScreen EnableMouse EnableMouseWheel SetOwner SetItemByID EnableKeyboard SetFocus AddMessage SetHitRectInsets"):gmatch("%S+") do methods[m]=noop end
 for m in ("SetOrientation SetMinMaxValues SetValueStep SetObeyStepOnDrag SetThumbTexture"):gmatch("%S+") do methods[m]=noop end
-for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
+for m in ("SetFont SetWidth SetJustifyV SetAlpha SetVertexColor SetBlendMode SetRotation SetShadowColor SetShadowOffset"):gmatch("%S+") do methods[m]=noop end
 function methods:SetScrollChild(child) self.child=child end
 function methods:SetVerticalScroll(v) self.scroll=v end
 function methods:GetEffectiveScale() return self.scale or (self.parent and self.parent:GetEffectiveScale()) or 1 end
@@ -2724,6 +2724,36 @@ local function testNotifySound()
     print("notification sounds: groups, priority, silence, volume files and settings OK")
 end
 testNotifySound()
+local function testAlertAnimation()
+    local N,settings=F.notify,F.guild.settings
+    local saved,after=settings.alertStyle,C_Timer.After
+    local later={}
+    C_Timer.After=function(_,fn) later[#later+1]=fn end
+    settings.alertStyle=nil
+    assert(N.style()=="rays")
+    for _,style in ipairs(N.styles) do
+        N.setStyle(style[1])
+        N.demo()
+        local icon=N.button("demo")
+        assert(icon:IsShown() and icon.pulse:IsPlaying())
+        -- Every frame of one period, then it rests.
+        for i=1,40 do icon.pulse.driver.scripts.OnUpdate(icon.pulse.driver,.05) end
+        icon.pulse:Stop()
+        assert(not icon.pulse:IsPlaying() and not icon.pulse.driver:IsShown())
+    end
+    -- An older preview's timer must not take the newer one away.
+    later={}
+    N.demo() N.demo()
+    later[2]() assert(N.button("demo"):IsShown())
+    later[4]() assert(not N.button("demo"):IsShown())
+    N.setStyle("nonsense") assert(N.style()=="rays")
+    settings.alertStyle,C_Timer.After=saved,after
+    for _,file in ipairs({"Burst","Wave","Flash"}) do
+        assert(io.open("RaidManagerForever/Media/"..file..".tga","rb"),file):close()
+    end
+    print("alert animations: both styles, preview and textures OK")
+end
+testAlertAnimation()
 local function testHeader()
     local H,G=F.hub,F.guild
     local saved={key=G.key,w=H.w,h=H.h,off=H.off}

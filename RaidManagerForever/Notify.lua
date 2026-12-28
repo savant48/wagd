@@ -1,5 +1,5 @@
 local _,F=...
--- Every notification is a small icon left of the minimap: it blinks for five seconds, then
+-- Every notification is a small icon left of the minimap: it is animated for five seconds, then
 -- stays. Left click opens what it is about, right click takes it off the screen. One icon per
 -- kind, in one row that can be dragged.
 local T=F.T
@@ -8,8 +8,8 @@ F.notify=N
 
 local BLINK,SIZE,KEEP=5,44,60*86400
 -- Left to right from the minimap outwards; the names are the frames' global names.
-local order={"invite","summon","queue","water","waterQueue","request","loot","reply","lfg","debt","team","sync"}
-local names={invite="Invite",summon="Summon",queue="Queue",water="Water",waterQueue="WaterQueue",request="Request",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
+local order={"demo","invite","summon","queue","water","waterQueue","request","loot","reply","lfg","debt","team","sync"}
+local names={demo="Demo",invite="Invite",summon="Summon",queue="Queue",water="Water",waterQueue="WaterQueue",request="Request",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
 local states,anchor={},nil
 
 local function settings() return F.guild.settings or {} end
@@ -79,6 +79,86 @@ local function state(kind)
     return s
 end
 
+-- Animation ----------------------------------------------------------------------------
+-- What an icon does while it is news. Driven by hand: the game's animation groups cannot
+-- move the parts of a button independently.
+N.styles={{"rays","Rays and waves"},{"jump","Jump and flash"}}
+function N.style() return settings().alertStyle=="jump" and "jump" or "rays" end
+function N.setStyle(id) settings().alertStyle=id end
+
+local MEDIA="Interface\\AddOns\\RaidManagerForever\\Media\\"
+local function effect(owner,layer,file,size,r,g,b,level)
+    local t=owner:CreateTexture(nil,layer,nil,level)
+    t:SetTexture(MEDIA..file..".tga")
+    t:SetSize(size,size)
+    t:SetPoint("CENTER")
+    t:SetVertexColor(r,g,b)
+    t:SetBlendMode("ADD")
+    t:Hide()
+    return t
+end
+local function arc(t,from,to) return t>from and t<to and math.sin((t-from)/(to-from)*math.pi) or 0 end
+-- The icon's own parts move with `face`; rays and rings lie behind it on the button.
+local function animator(f,face)
+    local a={}
+    local burst=effect(f,"BACKGROUND","Burst",92,1,.82,.15,-2)
+    local rings={}
+    for i=1,3 do rings[i]=effect(f,"BACKGROUND","Wave",44,1,.85,.3,-1) end
+    local flash=effect(face,"OVERLAY","Flash",60,1,1,1,7)
+    local driver=CreateFrame("Frame",nil,f)
+    a.driver=driver
+    driver:Hide()
+    local function rest()
+        burst:Hide()
+        flash:Hide()
+        for _,ring in ipairs(rings) do ring:Hide() end
+        face:ClearAllPoints()
+        face:SetPoint("CENTER",f,"CENTER",0,0)
+        f.icon:SetRotation(0)
+    end
+    local function rays(t)
+        burst:SetRotation(t*1.4)
+        burst:SetAlpha(.7+.3*math.sin(t*9))
+        burst:Show()
+        for i,ring in ipairs(rings) do
+            local p=(t/1.2+(i-1)/3)%1
+            local size=40+52*p
+            ring:SetSize(size,size)
+            ring:SetAlpha(1-p)
+            ring:Show()
+        end
+    end
+    -- Every 1.6 s: a jump, a flash on landing, a shake with a second flash.
+    local function jump(t)
+        local p=t%1.6
+        local shake=p>.45 and p<1.05 and math.sin((p-.45)*40)*(1.05-p)/.6 or 0
+        face:ClearAllPoints()
+        face:SetPoint("CENTER",f,"CENTER",shake*5,arc(p,0,.35)*18)
+        f.icon:SetRotation(shake*.45)
+        local light=math.max(arc(p,.3,.55),arc(p,.7,.95))
+        local size=48+34*light
+        flash:SetSize(size,size)
+        flash:SetAlpha(light)
+        flash:Show()
+    end
+    driver:SetScript("OnUpdate",function(_,dt)
+        a.t=a.t+dt
+        if a.style=="jump" then jump(a.t) else rays(a.t) end
+    end)
+    function a:Play()
+        rest()
+        self.on,self.t,self.style=true,0,N.style()
+        driver:Show()
+    end
+    function a:Stop()
+        self.on=nil
+        driver:Hide()
+        rest()
+    end
+    function a:IsPlaying() return self.on==true end
+    return a
+end
+
 local function place()
     anchor=CreateFrame("Frame",nil,UIParent)
     anchor:SetSize(SIZE,SIZE)
@@ -142,30 +222,28 @@ local function build(kind,s)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:RegisterForClicks("LeftButtonUp","RightButtonUp")
-    f.back=f:CreateTexture(nil,"BACKGROUND")
+    local face=CreateFrame("Frame",nil,f)
+    face:SetSize(SIZE,SIZE)
+    face:SetPoint("CENTER")
+    f.back=face:CreateTexture(nil,"BACKGROUND")
     f.back:SetSize(36,36)
     f.back:SetPoint("CENTER")
-    f.icon=f:CreateTexture(nil,"ARTWORK")
+    f.icon=face:CreateTexture(nil,"ARTWORK")
     f.icon:SetSize(28,28)
     f.icon:SetPoint("CENTER")
-    if f.CreateMaskTexture and f.icon.AddMaskTexture then
-        local mask=f:CreateMaskTexture()
+    if face.CreateMaskTexture and f.icon.AddMaskTexture then
+        local mask=face:CreateMaskTexture()
         mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
         mask:SetAllPoints(f.icon)
         f.icon:AddMaskTexture(mask)
     end
-    local rim=f:CreateTexture(nil,"OVERLAY")
+    local rim=face:CreateTexture(nil,"OVERLAY")
     rim:SetTexture(136430)
     rim:SetSize(73,73)
     rim:SetPoint("TOPLEFT")
-    f.count=f:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    f.count=face:CreateFontString(nil,"OVERLAY","GameFontHighlight")
     f.count:SetPoint("BOTTOMRIGHT",-2,2)
-    f.pulse=f:CreateAnimationGroup()
-    local fade=f.pulse:CreateAnimation("Alpha")
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(.15)
-    fade:SetDuration(.5)
-    f.pulse:SetLooping("BOUNCE")
+    f.pulse=animator(f,face)
     f:SetScript("OnDragStart",function() GameTooltip:Hide() anchor:StartMoving() end)
     f:SetScript("OnDragStop",function()
         anchor:StopMovingOrSizing()
@@ -191,10 +269,20 @@ local function build(kind,s)
     return f
 end
 
+local demos=0
+-- An icon that shows the chosen animation and goes away by itself.
+function N.demo()
+    demos=demos+1
+    local mine=demos
+    N.set("demo",{"demo:"..mine},{title="Icon animation",icon="Interface\\Icons\\INV_Misc_Bell_01",open=function() end})
+    N.button("demo").pulse:Play()
+    C_Timer.After(BLINK,function() if mine==demos then N.mark("demo") end end)
+end
+
 function N.button(kind) return states[kind] and states[kind].button end
 
 -- The whole state of one kind: `keys` name what waits now (empty hides the icon), so callers
--- may repeat it on every repaint. A key never seen before blinks.
+-- may repeat it on every repaint. A key never seen before is animated.
 -- info: title, lines(), icon or paint(button), open(), dismiss(), keep, persist.
 function N.set(kind,keys,info)
     local s=state(kind)
