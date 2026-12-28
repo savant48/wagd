@@ -9,7 +9,9 @@ F.quick=Q
 
 local ICON="Interface\\AddOns\\RaidManagerForever\\Media\\Icon"
 local PULL=10
-local frame,fighting
+-- "raised": asked for by hand, so it lies over the main window. On its own it stays under
+-- every window: in a raid it must not sit on what the player is working with.
+local frame,fighting,raised
 
 -- {view="grid"|"strip"|"mini", open=, dismissed=, auto=, x=, y=}
 local function saved()
@@ -133,9 +135,6 @@ end
 
 local function build()
     frame=CreateFrame("Frame","RaidManagerForeverQuickPanel",UIParent)
-    -- Above the main window, which is a DIALOG too: its header button must not open the panel behind it.
-    frame:SetFrameStrata("DIALOG")
-    frame:SetFrameLevel(200)
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -290,6 +289,7 @@ local function paint()
     U.style(frame.back,"window")
 end
 
+function Q.raised() return raised or false end
 function Q.size()
     local view=saved().view
     return layouts[view] and view or "grid"
@@ -302,6 +302,9 @@ function Q.update()
     end
     if not frame then build() end
     if not frame:IsShown() then stand() end
+    -- The main window is a DIALOG too, hence the level.
+    frame:SetFrameStrata(raised and "DIALOG" or "MEDIUM")
+    frame:SetFrameLevel(raised and 200 or 10)
     paint()
     frame:SetScale(scale())
     frame:Show()
@@ -313,6 +316,7 @@ end
 function Q.open()
     local v=saved()
     v.open,v.dismissed=true,false
+    raised=true
     if inCombat() then F.say("The quick panel will appear after combat.") end
     Q.update()
 end
@@ -320,10 +324,12 @@ end
 function Q.close()
     local v=saved()
     v.open,v.dismissed=false,inRaid()
+    raised=false
     Q.update()
 end
+-- A panel under the open main window is brought up, not closed unseen.
 function Q.toggle()
-    if Q.wanted() then Q.close() else Q.open() end
+    if Q.wanted() and (raised or not F.mainVisible()) then Q.close() else Q.open() end
 end
 function Q.setAuto(on)
     local v=saved()
