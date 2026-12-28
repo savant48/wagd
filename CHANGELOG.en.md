@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.25
+- Notifications now have sound: summon, raid assembly, group finder, water and food. Settings → notification sounds: an on/off switch, a sound for each event, Listen and a volume bar.
+- The icons by the minimap are animated instead of blinking. Settings → Animation: rays with waves, or a jump with flashes.
+- Restart the game fully after updating: there are new files.
+
 ## 1.4.24
 - Water and food from a mage: order up to 6 stacks (one water by default), the mage sees a queue, and both get a button when they are close. When the trade opens the addon puts the stacks in; both players press Trade themselves.
 - A Water tile on the quick panel in a party or a raid, and `/rmf water`.

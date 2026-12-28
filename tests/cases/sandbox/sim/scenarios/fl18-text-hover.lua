@@ -151,7 +151,7 @@ over(makers, makers.pool.button[1], "crafter")
 -- Settings: captions that only explain themselves.
 nav("Settings")
 wait(.5)
-for _ = 1, 30 do wheel(H.body.scrolls.settings.frame, -1) end
+for _ = 1, 30 do wheel(H.body.scrolls.settings.viewport, -1) end
 wait(.5)
 for i, name in ipairs({ "Show tab", "Data exchange" }) do
     local found
