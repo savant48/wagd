@@ -854,6 +854,7 @@ for key,value in pairs({
     ["The quick panel will appear after combat."]="Віконце швидких дій з’явиться після бою.",
     ["Show quick panel in raid"]="Показувати швидкі дії в рейді",
     ["Right click for the quick panel."]="Правий клік: швидкі дії.",
+    ["You are not in a group."]="Ви не в групі.",
     ["tip_quickraid"]="У рейді віконце швидких дій з’являється саме. Якщо закрити його, повернеться в наступному рейді.",
 }) do uk[key]=value end
 -- The first-time guide (Guide.lua).

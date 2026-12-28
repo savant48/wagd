@@ -211,6 +211,11 @@ function S.drop(name)
 end
 -- How many wait for me to summon them.
 function S.waiting() return accepting() and #everyone() or 0 end
+-- Why S.toggle would only print a message, or nil.
+function S.blocked()
+    if not active then return "Summons work in a raid group, outside instances." end
+    if not isWarlock() and #others()==0 then return "No warlock is accepting summons." end
+end
 function S.toggle()
     if not active then F.say("Summons work in a raid group, outside instances.") return end
     if isWarlock() and saved().answer==true then windowOpen=not windowOpen

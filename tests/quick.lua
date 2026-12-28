@@ -1,6 +1,8 @@
 -- The quick panel. Runs after the smoke.lua stubs.
 local raid,lead,fight=false,false,false
 function IsInRaid() return raid end
+local party=false
+function IsInGroup(category) return category==nil and (raid or party) end
 function UnitIsGroupLeader() return lead end
 function UnitIsGroupAssistant() return false end
 function InCombatLockdown() return fight end
@@ -25,6 +27,16 @@ SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(shown() and Q.size()=="grid")
 for _,key in ipairs({"window","loot","bonus","summon","settings"}) do assert(tile(key):IsShown(),key) end
 assert(not tile("ready"):IsShown() and not tile("pull"):IsShown() and not tile("invites"):IsShown())
+-- Alone, what needs a group is greyed out and says why; the rest stays.
+local function off(key) return tile(key).enabled==false and tile(key).reason end
+assert(off("loot")=="You are not in a group." and off("bonus") and off("summon"))
+assert(not off("window") and not off("settings"))
+party=true Q.update()
+assert(not off("loot"))
+assert(off("summon")=="Summons work in a raid group, outside instances.","a party has no summons")
+assert((off("bonus") or nil)==(not F.bonus.available() and "Roll bonuses need a guild." or nil))
+party=false Q.update()
+assert(off("loot"))
 SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(not shown())
 

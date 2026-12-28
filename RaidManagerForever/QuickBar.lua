@@ -45,12 +45,21 @@ local function lootWaiting()
     return n
 end
 
+-- Why an action would do nothing right now, or nil. Such a button is greyed out.
+local function alone()
+    if not (IsInGroup() or F.raiding()) then return "You are not in a group." end
+end
+local function noBonus()
+    return alone() or not F.bonus.available() and "Roll bonuses need a guild." or nil
+end
+local function noSummon() return alone() or F.summon.blocked() end
+
 -- name: the grid's caption; title: the tooltip. icon: a cell of Symbols.tga or a file name.
 local actions={
     {key="window",name="Window",title="Main window",icon="Home",run=function() F.toggle() end},
-    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting},
-    {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end},
-    {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,
+    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting,blocked=alone},
+    {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end,blocked=noBonus},
+    {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,blocked=noSummon,
         badge=function() return F.summon.waiting() end},
     {key="settings",name="Options",title="Settings",icon=6,run=function() F.openSettings() end},
 }
@@ -108,6 +117,7 @@ local function tooltip(b)
         if not self.tip then return end
         GameTooltip:SetOwner(self,"ANCHOR_BOTTOM")
         GameTooltip:SetText(T(self.tip))
+        if self.reason then GameTooltip:AddLine(T(self.reason),1,.5,.5,true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -122,6 +132,8 @@ end
 local function actionButton(a)
     local b=button("",function() GameTooltip:Hide() a.run() Q.update() end)
     b.action=a
+    -- A greyed out button still says why.
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     b.badge=CreateFrame("Frame",nil,b)
     b.badge:SetFrameLevel(b:GetFrameLevel()+2)
     b.badge:SetSize(14,13)
@@ -209,7 +221,12 @@ local function tile(a,x,y,w,h,captioned)
     U.font(b.label,M.fontSm,false)
     b.label:SetText(captioned and T(a.name) or "")
     F.hub.symbol(b,a.icon,(w-18)/2,captioned and 8 or (h-18)/2,18,F.hub.gold)
-    count(b,a.badge and a.badge() or 0)
+    b.reason=a.blocked and a.blocked() or nil
+    b:SetEnabled(not b.reason)
+    local alpha=b.reason and .35 or 1
+    b.glyph:SetAlpha(alpha)
+    b.label:SetAlpha(alpha)
+    count(b,not b.reason and a.badge and a.badge() or 0)
 end
 
 local TILE,TALL,SMALL,GAP=70,46,32,4
@@ -268,7 +285,9 @@ local function layoutMini(list)
     show(frame.icon,5,5,SMALL,SMALL)
     local n=0
     for _,items in ipairs({actions,list}) do
-        for _,a in ipairs(items) do n=n+(a.badge and a.badge() or 0) end
+        for _,a in ipairs(items) do
+            if a.badge and not (a.blocked and a.blocked()) then n=n+a.badge() end
+        end
     end
     count(frame.icon,n)
     sign(frame.widen,SMALL+9,11,18,20)
