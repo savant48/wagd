@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.26
+- Quick panel: without a group it shows only Window and Options. Loot, Bonus and Water appear in a party, Summon in a raid.
+- Fixed: collapse, expand and close on the quick panel sometimes ignored a click.
+
 ## 1.4.25
 - Notifications now have sound: summon, raid assembly, group finder, water and food. Settings → notification sounds: an on/off switch, a sound for each event, Listen and a volume bar.
 - The icons by the minimap are animated instead of blinking. Settings → Animation: rays with waves, or a jump with flashes.
