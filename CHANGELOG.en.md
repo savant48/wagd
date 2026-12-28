@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.27
+- Fixed the "script ran too long" error when the window was first opened in combat (for example after /reload or a disconnect in a battleground). The window now appears a moment later.
+
 ## 1.4.26
 - Quick panel: without a group it shows only Window and Options. Loot, Bonus and Water appear in a party, Summon in a raid.
 - Fixed: collapse, expand and close on the quick panel sometimes ignored a click.
