@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.20
+- Raid Loot: the whole drop of a boss goes on everyone's record as soon as the Master Looter opens the corpse. No need to press Start all: nothing pops up, and `/rmf loot` shows the full list.
+- If neither the Master Looter nor the raid leader has the addon, raiders who open the corpse record the list and pass it on.
+- Items outside the catalog are now recorded from rare up, not only epic.
+- For the list to arrive at once, whoever opens the corpse needs this version. Older versions keep working alongside it.
+
 ## 1.4.19
 - Guild members: a large guild with “Show players without the addon” no longer freezes the game.
 
