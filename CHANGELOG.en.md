@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.18
+- Edit roster → “Transfer ownership”: the owner, an officer or the Guild Master hands a roster and its coming events to another raid leader. It replaces the “Raid Leader” list in that form.
+
 ## 1.4.17
 - Rosters and events: if another officer changed the record while your window was open, Save no longer overwrites their changes. When both changed the same thing, the window opens again.
 - Edit event no longer changes an invited player's saved role.
