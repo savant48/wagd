@@ -369,6 +369,19 @@ local function symbol(owner,id,x,y,size,tint)
     return t
 end
 H.symbol=symbol
+-- Four squares: the atlas has no such cell.
+function H.gridMark(owner)
+    owner.squares=owner.squares or {}
+    for i=1,4 do
+        local t=owner.squares[i] or owner:CreateTexture(nil,"ARTWORK")
+        owner.squares[i]=t
+        t:ClearAllPoints()
+        t:SetPoint("CENTER",owner,"CENTER",(i%2==1) and -4 or 4,i<3 and 4 or -4)
+        t:SetSize(6,6)
+        t:SetColorTexture(U.rgb(F.ThemeManager.ink("plain")))
+        t:Show()
+    end
+end
 function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
     -- A theme is a variant name, or {variant, text colour} for gameplay colours.
     local custom=type(theme)=="table"
@@ -384,6 +397,7 @@ function Surface:button(x,y,w,h,value,fn,theme,id,left,size,top,noTemplate)
     if b.picture then b.picture:Hide() end
     if b.refreshMark then b.refreshMark:Hide() end
     if b.demo then b.demo:Hide() end
+    for _,t in ipairs(b.squares or {}) do t:Hide() end
     local pad=left and (id and 38 or 10) or 2
     if id then symbol(b,id,left and 10 or (w-18)/2,(h-18)/2,18,ink) end
     local l=b.label
@@ -1187,6 +1201,12 @@ local function settingsPage(s,view)
         H.draw()
     end,T("tip_lfg_alert"))
     y=y+26
+    local quickAuto=F.quick.auto()
+    option(s,0,y,230,"Show quick panel in raid",quickAuto,function()
+        F.quick.setAuto(not quickAuto)
+        H.draw()
+    end,T("tip_quickraid"))
+    y=y+26
     if F.flb.available() then
         rule()
         heading(s,0,y,left,"Forever Leveling BiS")
@@ -1626,7 +1646,7 @@ function H.draw()
     local nameW=H.measure(F.name,M.fontMd,true)+2
     local rolesW=M.roleW+(H.off and M.roleW+8 or 0)
     local plateW=10+nameW+12+rolesW+8+15+8
-    local room=(G.active() and w-495 or w-198)-8-47-16-plateW
+    local room=(G.active() and w-530 or w-233)-8-47-16-plateW
     local title=H.title()
     H.titleShown=title
     local heading=s:label(47,0,1000,M.headerH,title,gold,M.fontLg,true)
@@ -1653,7 +1673,7 @@ function H.draw()
     local anchors={role={x=px,y=y,w=plateW,h=M.btnH}}
     H.anchors=anchors
     if G.active() then
-        H.indicator=s:button(w-495,y,131,M.btnH,"",nil,"soft",0,true)
+        H.indicator=s:button(w-530,y,131,M.btnH,"",nil,"soft",0,true)
         H.indicator.enter=function()
             if held(G.status()) then H.syncTip(H.indicator) end
         end
@@ -1668,7 +1688,7 @@ function H.draw()
                     button:SetEnabled(due==0)
                 end
             end
-            local sync=s:button(w-355,y,118,M.btnH,T("Sync"),function()
+            local sync=s:button(w-390,y,118,M.btnH,T("Sync"),function()
                 if G.sync() then countdown(H.manualSync) end
             end,"soft")
             H.manualSync=sync
@@ -1676,13 +1696,22 @@ function H.draw()
             sync:SetScript("OnUpdate",countdown)
             countdown(sync)
         end
-        H.rankBadge=s:button(w-228,y,140,M.btnH,"",nil,"plain",8,true)
+        H.rankBadge=s:button(w-263,y,140,M.btnH,"",nil,"plain",8,true)
         H.guildRank()
         if G.invites then G.invites.header(s,w,y,px+plateW) end
     else
         H.indicator=nil
-        s:button(w-198,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
+        s:button(w-233,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)
     end
+    local quick=s:button(w-115,y,31,M.btnH,"",function() F.quick.toggle() end,"plain")
+    quick.enter=function()
+        GameTooltip:SetOwner(quick,"ANCHOR_BOTTOM")
+        GameTooltip:SetText(T("Quick panel"))
+        GameTooltip:Show()
+    end
+    quick:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    H.quickButton=quick
+    H.gridMark(quick)
     s:button(w-80,y,31,M.btnH,"",function() H.chat=not H.chat H.draw() end,H.chat and "soft" or "plain",7)
     s:button(w-41,y,31,M.btnH,"",function() H.win:Hide() end,"plain",13)
     s:box(0,M.headerH,M.sidebarW,h-M.headerH,"sidebar")

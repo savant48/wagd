@@ -605,6 +605,7 @@ local en={lfg_alert="Alert icon for new groups",
     tip_autosync="After you log in the addon fetches fresh guild data by itself. If off, nothing is requested at login and a Sync button appears in the header. Your changes are still sent, and others' changes still arrive while you are online.",
     tip_flb_badges="Raid Browser shows how much an item would improve your main spec according to Forever Leveling BiS, for example +14.2. If off, these numbers are hidden. Your wishlist does not change.",
     tip_flb_auto="After your gear changes the addon offers to update the wishlist from FLB and lists the changes. Nothing is written until you press Sync; wishes you added by hand are not touched. Import from FLB once by hand first. If off, no popup appears and the wishlist changes only when you change it.",
+    tip_quickraid="In a raid the quick panel appears by itself. If you close it, it returns in the next raid.",
     tip_col_show="Whether the tab is listed in the left menu.",
     tip_col_data="Whether this tab's guild data is sent and received.",
     tip_show_PROFS="The Professions entry in the left menu. If off, the entry disappears. Data exchange and saved data stay as they are.",
@@ -836,6 +837,24 @@ for key,value in pairs({
     ["Summons work in a raid group, outside instances."]="Summon працює в рейдовій групі поза інстансом.",
     ["%s is already summoning %s."]="%s уже сумонить %s.",
     ["Summoning %s: 2 players are needed to click the portal."]="Сумоню %s: треба 2 гравці, щоб клікнути портал.",
+}) do uk[key]=value end
+-- Quick panel (QuickBar.lua).
+for key,value in pairs({
+    ["Quick panel"]="Швидкі дії",
+    ["Options"]="Опції",
+    ["Bonus"]="Бонус",
+    ["Invites"]="Збір",
+    ["Stop"]="Стоп",
+    ["Ready?"]="Готові?",
+    ["Ready check"]="Перевірка готовності",
+    ["Pull 10"]="Пул 10",
+    ["Pull countdown"]="Відлік пулу",
+    ["Collapse to a strip"]="Згорнути в смужку",
+    ["Collapse to a button"]="Згорнути в кнопку",
+    ["The quick panel will appear after combat."]="Віконце швидких дій з’явиться після бою.",
+    ["Show quick panel in raid"]="Показувати швидкі дії в рейді",
+    ["Right click for the quick panel."]="Правий клік: швидкі дії.",
+    ["tip_quickraid"]="У рейді віконце швидких дій з’являється саме. Якщо закрити його, повернеться в наступному рейді.",
 }) do uk[key]=value end
 -- The first-time guide (Guide.lua).
 for key,value in pairs({

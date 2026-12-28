@@ -134,6 +134,7 @@ local windows = {
     { "loot", function() end },
     { "bonus", function() slash("/rmf roll") end },
     { "summon", function() slash("/rmf summon") end },
+    { "quick", function() slash("/rmf bar") end },
     { "cart", function() F.shop.add(2329, "Elixir of Lion's Strength") end },
 }
 for _, w in ipairs(windows) do

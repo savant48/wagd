@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.22
+- Settings → Text size: Small, Normal, Big. Changes the addon's own text only, on top of the UI scale, with no /reload.
+- Professions → By player: a profession header folds its recipes, so the second profession is in view without a long scroll.
+
+## 1.4.21
+- Quick panel: the main window, Loot, roll bonus, Summon, settings, invites, and for the raid leader and assistants a ready check and a pull countdown.
+- Three sizes: a grid, a strip and a small button. Drag it anywhere; its place and size are remembered; it hides in combat.
+- Open it with `/rmf bar`, the button in the main window header, a right click on the minimap button, or let it appear in a raid (can be turned off in Settings).
+
 ## 1.4.20
 - Raid Loot: the whole drop of a boss goes on everyone's record as soon as the Master Looter opens the corpse. No need to press Start all: nothing pops up, and `/rmf loot` shows the full list.
 - If neither the Master Looter nor the raid leader has the addon, raiders who open the corpse record the list and pass it on.
