@@ -25,18 +25,27 @@ assert(not shown(),"closed by default outside a raid")
 -- By hand, outside a raid.
 SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(shown() and Q.size()=="grid")
-for _,key in ipairs({"window","loot","bonus","summon","water","settings"}) do assert(tile(key):IsShown(),key) end
+for _,key in ipairs({"window","settings"}) do assert(tile(key):IsShown(),key) end
+for _,key in ipairs({"loot","bonus","summon","water"}) do assert(not tile(key):IsShown(),key.." needs a group") end
 assert(not tile("ready"):IsShown() and not tile("pull"):IsShown() and not tile("invites"):IsShown())
--- Alone, what needs a group is greyed out and says why; the rest stays.
+-- In a party: all but Summon, which is a raid's; what would do nothing stays greyed out.
 local function off(key) return tile(key).enabled==false and tile(key).reason end
-assert(off("loot")=="You are not in a group." and off("bonus") and off("summon") and off("water"))
 assert(not off("window") and not off("settings"))
 party=true Q.update()
+for _,key in ipairs({"loot","bonus","water"}) do assert(tile(key):IsShown(),key) end
+assert(not tile("summon"):IsShown(),"no summons in a party")
 assert(not off("loot"))
-assert(off("summon")=="Summons work in a raid group, outside instances.","a party has no summons")
 assert((off("bonus") or nil)==(not F.bonus.available() and "Roll bonuses need a guild." or nil))
+-- A repaint never hides a button that stays: the game would drop the click on it.
+local hidden=0
+for _,b in ipairs({panel().close,panel().shrink,tile("window"),tile("loot")}) do
+    local hide=b.Hide
+    b.Hide=function(...) hidden=hidden+1 return hide(...) end
+end
+Q.update() Q.update()
+assert(hidden==0,"a repaint hid a button")
 party=false Q.update()
-assert(off("loot"))
+assert(not tile("loot"):IsShown())
 SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(not shown())
 
