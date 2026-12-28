@@ -25,7 +25,7 @@
 | `RaidManagerForeverDB.demandMine` | `true`, коли в Demand увімкнено «Лише мої побажання»; відсутнє — вимкнено |
 | `RaidManagerForeverDB.guilds[..].lfg[повне ім’я]` | Лише власне гільдійне оголошення пошуку групи, для `/reload`: `id`, `a` (`{id,n}`), `wq`, `want` (цільовий склад за ролями), `t`, `at`, `game`. Новий вхід у гру його стирає. Чужі оголошення живуть у пам’яті |
 | `RaidManagerForeverDB.settings.lfgAlert`, `notifyIcon` | `lfgAlert=false` вимикає значок нових груп (типово увімкнено); `notifyIcon` — місце рядка значків після перетягування. Старе `lfgIcon` читається, поки немає `notifyIcon` |
-| `RaidManagerForeverDB.settings.sound`, `soundPick`, `soundVolume` | Звук сповіщень, лише локально: `sound=false` вимикає (типово увімкнено); `soundPick[summon\|invite\|lfg]` — ім'я файла з `Media/Sounds`, `""` — без звуку, невідоме ім'я дає типовий; `soundVolume` 20–100 (типово 100). Протокол не зачіпається. |
+| `RaidManagerForeverDB.settings.sound`, `soundPick`, `soundVolume` | Звук сповіщень, лише локально: `sound=false` вимикає (типово увімкнено); `soundPick[summon\|invite\|lfg\|water]` — ім'я файла з `Media/Sounds`, `""` — без звуку, невідоме ім'я дає типовий; `soundVolume` 20–100 (типово 100). Протокол не зачіпається. |
 | `RaidManagerForeverDB.settings.alertStyle` | Анімація значка: `rays` (типово, також для невідомого значення) або `jump`. Лише локально. |
 | `RaidManagerForeverDB.settings.notifyRead` | Прочитані чи прибрані сповіщення про борги: `[ім’я:борг:стан:час відповіді]=час`, старші за 60 днів чистяться |
 | `RaidManagerForeverDB.settings.onlyMyTeam` | Галочка «Show only <мій склад>» над Guild members, локально |

@@ -8,7 +8,11 @@ local function last(file)
     local h = heard[#heard]
     expect(h and h.path:find(file, 1, true) and h.channel == "Master", "expected " .. file .. ", got " .. tostring(h and h.path))
 end
+-- The sound rows are below the fold of the default window.
+F.hub.body.scrolls.settings:scrollTo(260)
+wait(.5)
 expectText("Listen")
+expectText("Water and food")
 draw()
 saveScene("settings")
 click("Watchman horn")

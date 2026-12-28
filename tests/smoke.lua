@@ -2698,6 +2698,12 @@ local function testNotifySound()
     assert(#heard==count,#heard)
     N.setPick("summon","cuckoo") N.setVolume(40) raise("queue") last("cuckoo-40.ogg")
     clock=clock+5
+    raise("water") last("bubbles-40.ogg")
+    clock=clock+5
+    raise("waterQueue") last("bubbles-40.ogg")
+    clock=clock+5
+    count=#heard raise("water","mine:s:2") raise("waterQueue","on:t") assert(#heard==count)
+    clock=clock+5
     N.setPick("summon","") count=#heard raise("summon") assert(#heard==count)
     N.setPick("summon","gone") assert(N.pick("summon")=="horn")
     N.setSoundOn(false) raise("lfg") assert(#heard==count)
@@ -2716,7 +2722,7 @@ local function testNotifySound()
     bar.done(60)
     assert(N.volume()==60)
     last("horn-60.ogg") -- "gone" fell back to the default
-    for _,kind in ipairs({"summon","queue","invite","lfg","request","reply"}) do N.set(kind,{}) end
+    for _,kind in ipairs({"summon","queue","water","waterQueue","invite","lfg","request","reply"}) do N.set(kind,{}) end
     for _,kind in ipairs({"loot","debt"}) do N.set(kind,{}) end
     F.hub.win:Hide()
     settings.sound,settings.soundPick,settings.soundVolume=saved.sound,saved.pick,saved.volume

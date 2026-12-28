@@ -940,10 +940,10 @@ H.kinds.volume=function(parent)
     f:SetScript("OnHide",stop)
     return f
 end
--- A wide page has the block to the right of the switches, with the three sounds side by
+-- A wide page has the block to the right of the switches, with the sounds side by
 -- side; a narrow one below them, one sound a line. Returns where it ends; the dropdowns
 -- are drawn by the caller after the whole page.
-local SOUND_AT,SOUND_WIDE=270,860
+local SOUND_AT,SOUND_WIDE=270,1140
 local function soundSettings(s,y,w,lists)
     local N=F.notify
     local beside=w>=SOUND_WIDE
@@ -984,11 +984,11 @@ local function soundSettings(s,y,w,lists)
     y=y+24
     if beside then
         volume(x0+280,y-23)
-        local column=math.min(260,math.floor(width/3))
+        local column=math.min(260,math.floor(width/#N.groups))
         for i,g in ipairs(N.groups) do
             local x=x0+(i-1)*column
             s:label(x,y,column-8,16,T(g.name),white,M.fontSm)
-            choice(g,x,y+16,column-96)
+            choice(g,x,y+16,column-92)
         end
         return y+16+M.inputH
     end

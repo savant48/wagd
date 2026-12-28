@@ -27,8 +27,9 @@ N.groups={
     {key="summon",name="Summon sound",sound="horn",rank=3},
     {key="invite",name="Raid assembly sound",sound="fanfare",rank=2},
     {key="lfg",name="Looking for Group sound",sound="sonar",rank=1},
+    {key="water",name="Water sound",sound="bubbles",rank=1},
 }
-local groupOf={summon="summon",queue="summon",invite="invite",lfg="lfg",request="lfg",reply="lfg"}
+local groupOf={summon="summon",queue="summon",water="water",waterQueue="water",invite="invite",lfg="lfg",request="lfg",reply="lfg"}
 local QUIET,GAP=10,3
 local born,rung,rank=GetTime(),nil,0
 
@@ -294,7 +295,7 @@ function N.set(kind,keys,info)
             shown[#shown+1]=key
             if not s.known[key] then
                 s.known[key],fresh=true,true
-                -- The player's own summon request, and a warlock's still empty queue, are silent.
+                -- The player's own summon or water request, and a still empty queue, are silent.
                 local text=tostring(key)
                 if not (text:find("^mine:") or text:find("^on:")) then loud=true end
             end
