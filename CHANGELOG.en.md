@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.24
+- Water and food from a mage: order up to 6 stacks (one water by default), the mage sees a queue, and both get a button when they are close. When the trade opens the addon puts the stacks in; both players press Trade themselves.
+- A Water tile on the quick panel in a party or a raid, and `/rmf water`.
+- Without the addon: `water` or `food` in the group chat, or whispered to the mage.
+- Restart the game fully after updating: there are new files.
+
 ## 1.4.23
 - Quick panel: buttons that would do nothing right now are greyed out, and the tooltip says why. Outside a group these are Loot, Bonus and Summon.
 
