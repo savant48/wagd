@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.28
+- Guild members: each player's card now has the colour of their class.
+- An alt's card says whose it is ("Alt of …"). The main's card no longer lists alts; searching for the main's name shows the alts too.
+
 ## 1.4.27
 - Fixed the "script ran too long" error when the window was first opened in combat (for example after /reload or a disconnect in a battleground). The window now appears a moment later.
 

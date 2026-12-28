@@ -1294,7 +1294,7 @@ local function settingsPage(s,view)
             s:label(272,y+18,w-272,M.btnH,T("Main: %s"):format(H.nick(main)),muted,12)
         end
         y=y+48
-        y=y+wrapped(s,0,y,w,T("Your other characters in this guild are listed on your main's card."))+8
+        y=y+wrapped(s,0,y,w,T("The cards of your other characters in this guild name your main."))+8
     end
 
     if G.active() and G.key then y=y+H.teamSettings(s,y,w) end

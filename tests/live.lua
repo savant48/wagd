@@ -2188,7 +2188,7 @@ local function testAlts()
     local d=client(third) assert(d.guild.sync()) tick(25)
     assert(seen(d)==seen(b),"a late client reads the same")
 
-    -- The row on the main's card only, in both languages; nothing without alts.
+    -- Each alt's card names the main, in both languages; the main's card lists nothing.
     local function card(language)
         b.language=language
         local from=#frames
@@ -2198,15 +2198,16 @@ local function testAlts()
         local rows={}
         for _,w in ipairs(frames) do
             local value=tostring(w.value or "")
-            if w:visible() and value:find(language=="en" and "Alts: " or "Альти: ",1,true) then rows[#rows+1]=value end
+            if w:visible() and value:find(language=="en" and "Alt of " or "Альт персонажа ",1,true) then rows[#rows+1]=value end
         end
         RaidManagerForeverWindow:Hide()
         return rows
     end
     active=b
     local rows=card("en")
-    assert(#rows==1 and rows[1]=="Alts: "..b.hub.nick(early)..", "..b.hub.nick(first),tostring(rows[1]))
-    assert(#card("uk")==1)
+    local of="Alt of "..b.hub.nick(second)
+    assert(#rows==2 and rows[1]==of and rows[2]==of,table.concat(rows,"; "))
+    assert(#card("uk")==2)
     b.language="en"
 
     -- A claim over someone else's character is not believed, nor is a broken field.

@@ -378,13 +378,14 @@ end
 for _,size in ipairs({10,20,40}) do
     variants["event"..size]={"event"..size.."Bg","event"..size.."Border",button=true}
 end
--- Roster columns are tinted by class: a dark fill under a brighter edge.
+-- Roster and member cards are tinted by class: a dark fill under a brighter edge.
 local function tinted(hex,k)
     local r,g,b=tonumber(hex:sub(1,2),16)/255,tonumber(hex:sub(3,4),16)/255,tonumber(hex:sub(5,6),16)/255
     return ("%02x%02x%02x"):format(13+k*r,17+k*g,26+k*b)
 end
 for _,class in ipairs({"MAGE","ROGUE","HUNTER","WARRIOR","DRUID","PRIEST","SHAMAN","PALADIN","WARLOCK"}) do
     variants["class_"..class]={class="cls_"..class}
+    variants["class_"..class.."_dim"]={class="cls_"..class,fill=12,edge=36}
 end
 local marks={selected="textPrimary",found="textHeading"}
 
@@ -680,7 +681,7 @@ function M.skin(f,variant,mark)
         local top,edge,bottom
         if v.class then
             local hex=t[v.class]
-            top,edge=tinted(hex,26),tinted(hex,74)
+            top,edge=tinted(hex,v.fill or 26),tinted(hex,v.edge or 74)
             bottom=top
         else top,edge,bottom=t[v[1]],t[v[2]],t[v.bottom or v[1]] end
         if disabled then top,bottom=t.btnDisabledBg,t.btnDisabledBg end

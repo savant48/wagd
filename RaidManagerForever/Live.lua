@@ -27,7 +27,9 @@ function G.view()
     person(F.name)
     for _,n in ipairs(sorted(G.members)) do person(n) end
     for main,others in pairs(G.alts()) do
-        if s.index[main] then s.people[s.index[main]].alts=others end
+        for _,name in ipairs(others) do
+            if s.index[name] then s.people[s.index[name]].altOf=main end
+        end
     end
     -- Rosters of the shown team first, `shown` of them; the rest only name an event.
     local idx,ordered,rest={},{},{}
