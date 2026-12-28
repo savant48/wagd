@@ -35,6 +35,7 @@ end
 local clients,active={},nil
 C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
     if tag=="RMFSum" then return 0 end -- warlock summons: tests/summon.lua
+    if tag=="RMFEat" then return 0 end -- mage water: tests/food.lua
     for _,c in ipairs(clients) do
         if c~=active and (not to or c.name==to) then c.receive(tag,msg,ch,active.name) end
     end

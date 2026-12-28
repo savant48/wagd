@@ -256,6 +256,7 @@ F.commands = {
     {"lootsettings", "Loot buttons (raid leader)"},
     {"roll", "Roll bonus"},
     {"summon", "Warlock summons"},
+    {"water", "Mage water and food"},
     {"guide", "Quick tour"},
     {"errors", "Error log"},
     {"dev", "Dev simulator", dev=true},
@@ -715,6 +716,7 @@ function events.PLAYER_LOGIN()
     F.guild.bind()
     F.startComms()
     F.summon.init()
+    F.food.init()
     F.quick.init()
     equipmentChanged()
     F.scanTier()
@@ -729,6 +731,7 @@ function events.PLAYER_LOGIN()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
         elseif cmd=="summon" then F.summon.toggle()
+        elseif cmd=="water" then F.food.toggle()
         elseif cmd=="guide" then F.guide.open()
         elseif cmd=="bar" then F.quick.toggle()
         else F.toggle() end

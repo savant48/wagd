@@ -53,6 +53,7 @@ local function noBonus()
     return alone() or not F.bonus.available() and "Roll bonuses need a guild." or nil
 end
 local function noSummon() return alone() or F.summon.blocked() end
+local function inGroup() return (IsInRaid() or IsInGroup()) and true or false end
 
 -- name: the grid's caption; title: the tooltip. icon: a cell of Symbols.tga or a file name.
 local actions={
@@ -61,6 +62,8 @@ local actions={
     {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end,blocked=noBonus},
     {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,blocked=noSummon,
         badge=function() return F.summon.waiting() end},
+    {key="water",name="Water",title="Water from a mage",icon="Water",run=function() F.food.toggle() end,
+        shown=inGroup,blocked=function() return F.food.blocked() end,badge=function() return F.food.waiting() end},
     {key="settings",name="Options",title="Settings",icon=6,run=function() F.openSettings() end},
 }
 local inviteNames={start={"Invites","Start invites"},stop={"Stop","Stop invites"},join={"Join","Join raid"}}
@@ -72,6 +75,12 @@ local raid={
     {key="ready",name="Ready?",title="Ready check",icon=15,run=function() readyCheck()() end},
     {key="pull",name="Pull 10",title="Pull countdown",icon=1,run=function() countdown()(PULL) end},
 }
+-- The water tile exists only in a party or a raid.
+local function mainActions()
+    local list={}
+    for _,a in ipairs(actions) do if not a.shown or a.shown() then list[#list+1]=a end end
+    return list
+end
 -- Which of the raid actions exist right now.
 local function raidActions()
     local list={}
@@ -242,7 +251,7 @@ local function layoutGrid(list)
         end
         return top+math.ceil(#items/3)*(TALL+GAP)-GAP
     end
-    local bottom=rows(actions,30)
+    local bottom=rows(mainActions(),30)
     if #list>0 then
         frame.line:ClearAllPoints()
         frame.line:SetPoint("TOPLEFT",6,-(bottom+6))
@@ -267,7 +276,7 @@ local function layoutStrip(list)
             x=x+SMALL+GAP
         end
     end
-    row(actions)
+    row(mainActions())
     if #list>0 then
         frame.line:ClearAllPoints()
         frame.line:SetPoint("TOPLEFT",x,-8)
@@ -284,7 +293,7 @@ end
 local function layoutMini(list)
     show(frame.icon,5,5,SMALL,SMALL)
     local n=0
-    for _,items in ipairs({actions,list}) do
+    for _,items in ipairs({mainActions(),list}) do
         for _,a in ipairs(items) do
             if a.badge and not (a.blocked and a.blocked()) then n=n+a.badge() end
         end

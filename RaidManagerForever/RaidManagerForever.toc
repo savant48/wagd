@@ -39,6 +39,7 @@ Invites.lua
 Usury.lua
 LFG.lua
 Summon.lua
+MageFood.lua
 LootUI.lua
 QuickBar.lua
 Guide.lua
