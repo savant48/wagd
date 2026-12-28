@@ -67,6 +67,8 @@ def build_archive(repo: Path) -> Path:
         "Media/Round/Mask.tga",
     ))
 
+    paths.extend(f"Media/Sounds/{source.name}" for source in sorted((addon / "Media" / "Sounds").glob("*.ogg")))
+
     bundle = io.BytesIO()
     with ZipFile(bundle, "w", compression=ZIP_DEFLATED) as archive:
         for entry in dict.fromkeys(paths):

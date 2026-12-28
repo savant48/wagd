@@ -13,6 +13,63 @@ local names={invite="Invite",summon="Summon",queue="Queue",water="Water",waterQu
 local states,anchor={},nil
 
 local function settings() return F.guild.settings or {} end
+
+-- Sound --------------------------------------------------------------------------------
+-- The game plays a file at the volume it was made with, so every sound ships once per step.
+N.sounds={
+    {"marimba","Marimba"},{"harp","Harp"},{"lute","Lute"},{"horn","Watchman horn"},{"fanfare","Fanfare"},
+    {"rune-gong","Rune gong"},{"sonar","Sonar"},{"coins","Coins"},{"bird","Little bird"},{"pipe","Pipe"},
+    {"bubbles","Bubbles"},{"music-box","Music box"},{"cuckoo","Cuckoo"},
+}
+N.volumeStep,N.volumeMax=20,100
+-- What rings: its default and which one wins when several arrive at once. Other icons are silent.
+N.groups={
+    {key="summon",name="Summon sound",sound="horn",rank=3},
+    {key="invite",name="Raid assembly sound",sound="fanfare",rank=2},
+    {key="lfg",name="Looking for Group sound",sound="sonar",rank=1},
+}
+local groupOf={summon="summon",queue="summon",invite="invite",lfg="lfg",request="lfg",reply="lfg"}
+local QUIET,GAP=10,3
+local born,rung,rank=GetTime(),nil,0
+
+local function group(key) for _,g in ipairs(N.groups) do if g.key==key then return g end end end
+function N.soundOn() return settings().sound~=false end
+function N.setSoundOn(on) settings().sound=on and true or false end
+-- "" is silence; a name no longer shipped falls back to the default.
+function N.pick(key)
+    local chosen=(settings().soundPick or {})[key]
+    if chosen=="" then return "" end
+    for _,s in ipairs(N.sounds) do if s[1]==chosen then return chosen end end
+    return group(key).sound
+end
+function N.setPick(key,id)
+    settings().soundPick=settings().soundPick or {}
+    settings().soundPick[key]=id
+end
+function N.volume()
+    local v=tonumber(settings().soundVolume) or N.volumeMax
+    v=math.floor(v/N.volumeStep+.5)*N.volumeStep
+    return math.max(N.volumeStep,math.min(N.volumeMax,v))
+end
+function N.setVolume(v) settings().soundVolume=v end
+-- Master: heard with sound effects switched off; the game's master volume still applies.
+function N.play(id)
+    if id=="" or not PlaySoundFile then return end
+    PlaySoundFile("Interface\\AddOns\\RaidManagerForever\\Media\\Sounds\\"..id.."-"..N.volume()..".ogg","Master")
+end
+local function ring(kind)
+    local key=groupOf[kind]
+    if not key or not N.soundOn() then return end
+    local now=GetTime()
+    -- Icons that already waited at login stay silent.
+    if now-born<QUIET then return end
+    local g=group(key)
+    if rung and now-rung<GAP and g.rank<=rank then return end
+    local id=N.pick(key)
+    if id=="" then return end
+    rung,rank=now,g.rank
+    N.play(id)
+end
 local function state(kind)
     local s=states[kind]
     if not s then
@@ -143,11 +200,16 @@ function N.set(kind,keys,info)
     local s=state(kind)
     s.info=info or s.info
     local read=s.info and s.info.persist and settings().notifyRead
-    local shown,fresh={},false
+    local shown,fresh,loud={},false,false
     for _,key in ipairs(keys or {}) do
         if not s.dismissed[key] and not (read and read[key]) then
             shown[#shown+1]=key
-            if not s.known[key] then s.known[key],fresh=true,true end
+            if not s.known[key] then
+                s.known[key],fresh=true,true
+                -- The player's own summon request, and a warlock's still empty queue, are silent.
+                local text=tostring(key)
+                if not (text:find("^mine:") or text:find("^on:")) then loud=true end
+            end
         end
     end
     if #shown==0 then return hide(s) end
@@ -169,6 +231,7 @@ function N.set(kind,keys,info)
     if fresh then
         s.till=GetTime()+BLINK
         f.pulse:Play()
+        if loud then ring(kind) end
         C_Timer.After(BLINK,function()
             if GetTime()<s.till then return end
             f.pulse:Stop()

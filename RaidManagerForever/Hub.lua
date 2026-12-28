@@ -760,8 +760,8 @@ local function closeList()
 end
 H.closers[#H.closers+1]=closeList
 -- The look of the recipe filters: a button with the choice, under it the list.
--- "items" are {label,on,pick,face}. Draw it after what it has to cover.
-function H.dropdown(s,key,x,y,w,label,items,face)
+-- "items" are {label,on,pick,face}; "up" opens the list above, for a dropdown low on a page. Draw it after what it has to cover.
+function H.dropdown(s,key,x,y,w,label,items,face,up)
     local current=s:button(x,y,w,M.inputH,label,function()
         openList=openList~=key and key or nil
         H.redraw()
@@ -776,7 +776,7 @@ function H.dropdown(s,key,x,y,w,label,items,face)
     catcher:SetScript("OnMouseUp",closeList)
     local full=#items*24+8
     local height=math.min(full,10*24+8)
-    local list=s:scroll(key.."menu",x,y+M.inputH+2,w,height)
+    local list=s:scroll(key.."menu",x,up and math.max(0,y-height-2) or y+M.inputH+2,w,height)
     -- Above what follows it on the same page.
     if not list.raised then
         list.raised=true
@@ -894,6 +894,112 @@ local function tabSettings(s,y,w,rowWidth)
         y=y+21
     end
     return y+2+wrapped(s,0,y+2,rowWidth,T("Show tab: the menu entry. Data exchange: send and receive guild data. Saved data is never deleted."))
+end
+-- A volume bar dragged or clicked in steps.
+H.kinds.volume=function(parent)
+    local f=CreateFrame("Frame",nil,parent)
+    local function part(variant)
+        local p=CreateFrame("Frame",nil,f)
+        U.style(p,variant)
+        return p
+    end
+    local rail,fill,thumb=part("input"),part("on"),part("checked")
+    function f:set(v)
+        local w,N=self:GetWidth(),F.notify
+        local at=(v-N.volumeStep)/(N.volumeMax-N.volumeStep)*(w-12)
+        self.value=v
+        U.place(rail,0,6,w,6)
+        fill:ClearAllPoints()
+        U.place(fill,0,6,at+6,6)
+        thumb:ClearAllPoints()
+        U.place(thumb,at,0,12,18)
+        if self.number then self.number:SetText(v.."%") end
+    end
+    -- The step under the mouse.
+    local function read(self)
+        local N=F.notify
+        local x=GetCursorPosition()/self:GetEffectiveScale()-(self:GetLeft() or 0)
+        local part=math.max(0,math.min(1,(x-6)/(self:GetWidth()-12)))
+        local steps=(N.volumeMax-N.volumeStep)/N.volumeStep
+        self:set(N.volumeStep+math.floor(part*steps+.5)*N.volumeStep)
+    end
+    local function stop(self)
+        if not self.dragging then return end
+        self.dragging=nil
+        self:SetScript("OnUpdate",nil)
+        if self.done then self.done(self.value) end
+    end
+    f:EnableMouse(true)
+    f:SetScript("OnMouseDown",function(self,key)
+        if key~="LeftButton" then return end
+        self.dragging=true
+        read(self)
+        self:SetScript("OnUpdate",read)
+    end)
+    f:SetScript("OnMouseUp",stop)
+    f:SetScript("OnHide",stop)
+    return f
+end
+-- A wide page has the block to the right of the switches, with the three sounds side by
+-- side; a narrow one below them, one sound a line. Returns where it ends; the dropdowns
+-- are drawn by the caller after the whole page.
+local SOUND_AT,SOUND_WIDE=270,860
+local function soundSettings(s,y,w,lists)
+    local N=F.notify
+    local beside=w>=SOUND_WIDE
+    local x0,width=beside and SOUND_AT or 0,beside and w-SOUND_AT or w
+    if not beside then
+        heading(s,0,y,w,"Notification sounds")
+        y=y+19
+    end
+    local on=N.soundOn()
+    option(s,x0,y,260,"Play a sound with the icon",on,function()
+        N.setSoundOn(not on)
+        H.redraw()
+    end,T("tip_sound"))
+    if not on then return y+24 end
+    local function volume(x,at)
+        s:label(x,at,110,18,T("Sound volume"),white,M.fontSm)
+        local bar=s:get("volume",x+114,at,120,18)
+        bar.number=s:label(x+240,at,44,18,"",muted,M.fontSm)
+        bar.done=function(v)
+            N.setVolume(v)
+            N.play(N.pick(N.groups[1].key))
+        end
+        bar:set(N.volume())
+    end
+    -- One sound: its choice and a button to hear it.
+    local function choice(g,x,at,size)
+        local chosen=N.pick(g.key)
+        local items,label={},T("No sound")
+        items[1]={label=label,on=chosen=="",pick=function() N.setPick(g.key,"") end}
+        for _,sound in ipairs(N.sounds) do
+            local id,name=sound[1],T(sound[2])
+            if id==chosen then label=name end
+            items[#items+1]={label=name,on=id==chosen,pick=function() N.setPick(g.key,id) N.play(id) end}
+        end
+        lists[#lists+1]=function() H.dropdown(s,"sound"..g.key,x,at,size,label,items,nil,true) end
+        s:button(x+size+6,at,82,M.inputH,T("Listen"),function() N.play(N.pick(g.key)) end,"plain",nil,false,M.fontSm)
+    end
+    y=y+24
+    if beside then
+        volume(x0+280,y-23)
+        local column=math.min(260,math.floor(width/3))
+        for i,g in ipairs(N.groups) do
+            local x=x0+(i-1)*column
+            s:label(x,y,column-8,16,T(g.name),white,M.fontSm)
+            choice(g,x,y+16,column-96)
+        end
+        return y+16+M.inputH
+    end
+    local x=math.min(150,w-270)
+    for _,g in ipairs(N.groups) do
+        s:label(0,y,x-6,M.inputH,T(g.name),white,M.fontSm)
+        choice(g,x,y,170)
+        y=y+M.inputH+6
+    end
+    volume(0,y)
+    return y+24
 end
 local function chatCommands()
     local list={}
@@ -1189,6 +1295,7 @@ local function settingsPage(s,view)
         y=y+8
     end
     rule()
+    local switches=y
     local auto=G.settings.autoUpdate~=false
     option(s,0,y,230,"Auto Sync",auto,function()
         G.settings.autoUpdate=not auto H.draw()
@@ -1207,6 +1314,9 @@ local function settingsPage(s,view)
         H.draw()
     end,T("tip_quickraid"))
     y=y+26
+    local soundLists={}
+    if w>=SOUND_WIDE then y=math.max(y,soundSettings(s,switches,w,soundLists)+6)
+    else rule() y=soundSettings(s,y,w,soundLists) end
     if F.flb.available() then
         rule()
         heading(s,0,y,left,"Forever Leveling BiS")
@@ -1254,6 +1364,8 @@ local function settingsPage(s,view)
     if H.errorRow then H.errorRow(s,w-errorWidth,errorTop,errorWidth) end
     commandList(s,commands,top,w)
     -- Drawn after the page, so an open list covers what follows it.
+    -- The lowest first, so that an upper list lies over the buttons under it.
+    for i=#soundLists,1,-1 do soundLists[i]() end
     dropdowns()
     return top+commandsHeight
 end
