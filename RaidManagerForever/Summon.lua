@@ -209,6 +209,8 @@ function S.drop(name)
     send("G:"..name)
     update()
 end
+-- How many wait for me to summon them.
+function S.waiting() return accepting() and #everyone() or 0 end
 function S.toggle()
     if not active then F.say("Summons work in a raid group, outside instances.") return end
     if isWarlock() and saved().answer==true then windowOpen=not windowOpen

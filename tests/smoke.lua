@@ -2598,9 +2598,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, the LFG alert, two FLB options, eight switches in Tabs and two response buttons.
-        assert(count==14,count)
-        for _,name in ipairs({"Auto Sync","lfg_alert","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
+        -- Auto Sync, the LFG alert, the quick panel, two FLB options, eight switches in Tabs and two response buttons.
+        assert(count==15,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do

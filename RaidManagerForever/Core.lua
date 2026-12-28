@@ -251,6 +251,7 @@ F.slash = "/rmf"
 F.commands = {
     {"", "Open or close the window"},
     {"loot", "Raid Loot table"},
+    {"bar", "Quick panel"},
     {"settings", "Settings"},
     {"lootsettings", "Loot buttons (raid leader)"},
     {"roll", "Roll bonus"},
@@ -714,6 +715,7 @@ function events.PLAYER_LOGIN()
     F.guild.bind()
     F.startComms()
     F.summon.init()
+    F.quick.init()
     equipmentChanged()
     F.scanTier()
     C_Timer.NewTicker(0.6, inspectTick)
@@ -728,6 +730,7 @@ function events.PLAYER_LOGIN()
         elseif cmd=="errors" then F.showErrors()
         elseif cmd=="summon" then F.summon.toggle()
         elseif cmd=="guide" then F.guide.open()
+        elseif cmd=="bar" then F.quick.toggle()
         else F.toggle() end
     end
     F.createMinimapButton()

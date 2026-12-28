@@ -123,6 +123,7 @@ local marks={
     ["×"]={{-.75,-.75,.75,.75},{-.75,.75,.75,-.75}},
     ["‹"]={{.4,.8,-.4,0},{-.4,0,.4,-.8}},
     ["›"]={{-.4,.8,.4,0},{.4,0,-.4,-.8}},
+    ["⤢"]={{-.8,-.8,.8,.8},{.1,.8,.8,.8},{.8,.8,.8,.1},{-.8,-.8,-.1,-.8},{-.8,-.8,-.8,-.1}},
 }
 marks["–"],marks["−"],marks.X=marks["-"],marks["-"],marks["×"]
 -- The text stays on the label, unseen, so it still names the button.
@@ -2251,12 +2252,16 @@ function F.createMinimapButton()
     end)
     b:SetScript("OnDragStop",stop)
     b:SetScript("OnHide",stop)
-    b:RegisterForClicks("LeftButtonUp")
-    b:SetScript("OnClick",function() GameTooltip:Hide() F.toggle() end)
+    b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    b:SetScript("OnClick",function(_,key)
+        GameTooltip:Hide()
+        if key=="RightButton" then F.quick.toggle() else F.toggle() end
+    end)
     b:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_LEFT")
         GameTooltip:SetText("RaidManagerForever")
         GameTooltip:AddLine(T("Click to open or close."),1,1,1)
+        GameTooltip:AddLine(T("Right click for the quick panel."),1,1,1)
         if self:GetParent() == Minimap then GameTooltip:AddLine(T("Drag to move around the minimap."),1,1,1) end
         GameTooltip:Show()
     end)

@@ -40,5 +40,6 @@ Usury.lua
 LFG.lua
 Summon.lua
 LootUI.lua
+QuickBar.lua
 Guide.lua
 ErrorUI.lua

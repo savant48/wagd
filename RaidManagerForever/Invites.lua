@@ -432,15 +432,17 @@ local function tooltip(button,id)
     GameTooltip:Show()
 end
 
+-- The same action for the quick panel.
+I.quick,I.run=headerAction,run
 function I.header(surface,w,y,edge)
     local action,id=headerAction()
     headerKey=action and action..id
     if not action then return end
-    local x,width=w-629,128
+    local x,width=w-664,128
     if x<edge+6 then
         -- Narrow window: take the free Sync slot, else the rank badge.
-        if G.settings.autoUpdate~=false then x,width=w-359,126
-        else x,width=w-228,140 if H.rankBadge then H.rankBadge:Hide() H.rankBadge=nil end end
+        if G.settings.autoUpdate~=false then x,width=w-394,126
+        else x,width=w-263,140 if H.rankBadge then H.rankBadge:Hide() H.rankBadge=nil end end
     end
     local button=surface:button(x,y,width,M.btnH,T(styles[action][1]),function() run(action,id) end,styles[action][2])
     H.inviteButton=button

@@ -33,5 +33,6 @@ LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="
 LuaRuntime().execute(stubs + (root / "tests" / "flb.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "commands.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "summon.lua").read_text(encoding="utf-8"))
+LuaRuntime().execute(stubs + (root / "tests" / "quick.lua").read_text(encoding="utf-8"))
 for mode in ("built", "open early"):
     LuaRuntime().execute(f"MODE=[[{mode}]]\n" + stubs + (root / "tests" / "warm.lua").read_text(encoding="utf-8"))
