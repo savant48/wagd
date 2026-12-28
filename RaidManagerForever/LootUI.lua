@@ -227,6 +227,48 @@ local function buildHeading(view)
     hover:SetScript("OnMouseUp",function(self) u.shiftLink(self.id) end)
     return head
 end
+-- A small checkbox in the colours of the settings pages.
+local function tickBox(parent,x,y,fn) return button(parent,x,y,18,18,"",fn) end
+local function tick(box,on,ok)
+    u.style(box,on and "checked" or "check")
+    if on then F.hub.symbol(box,15,1,1,16,"checkMark") end
+    if box.glyph then box.glyph:SetShown(on and true or false) end
+    box:SetEnabled(not not ok)
+    box:SetAlpha(ok and 1 or .45)
+end
+-- The roll bonus of one row in the live table: what the coming roll takes, and for the one
+-- who rolls a tick to leave it out. A grey number stays with the player.
+local function bonusCell(state,r)
+    if r.bonus then return signed(r.bonus) end
+    local d,B=state.drop,F.bonus
+    if not r.answer or r.answer>3 or r.auto or not d.started or d.rolled then return "" end
+    local n,on=B.ready(r.name)
+    if not n or n==0 then return "" end
+    local manager=B.manages(B.current())
+    local why
+    if not L.competes(d,r) then why="Somebody answered higher or has a better priority."
+    elseif n>0 and not r.use then why="The player did not tick their bonus." end
+    if why then
+        if manager then return color(plain(n),muted),nil,why end
+        return ""
+    end
+    local applies=on and not B.skipped(d,r.name)
+    if manager and L.leader(state.boss) then
+        return applies and signed(n) or color(plain(n),muted),{on=applies,ok=not B.off()},
+            B.off() and "Roll bonus is switched off for the whole raid."
+            or applies and "Counts in this roll. Untick to keep the points." or "Left out of this roll."
+    end
+    return (applies or manager) and color(plain(n),muted) or ""
+end
+local function toggleSkip(d,name)
+    local B=F.bonus
+    -- A switch heard from a raid leader of an earlier version is taken off by the same tick.
+    if B.off(name) then
+        B.setOff(name,false)
+        B.skip(d,name,false)
+    else B.skip(d,name,not B.skipped(d,name)) end
+    L.refresh()
+end
 -- The calendar owns an independent selection. Only the live table wires up loot actions.
 local function buildTableBody(win,state)
     local history=state~=L
@@ -248,7 +290,17 @@ local function buildTableBody(win,state)
     win.status=text(win,17,106,930,24,"","GameFontHighlightSmall")
     for _,h in ipairs({{28,"PLAYER",195},{232,"CLASS",100},{338,"ANSWER",130},{474,"WISH",96},
         {576,"EQUIPPED",95},{676,"NOTE",50},{731,"ROLL",60},{796,"BONUS",60},{861,"TOTAL",90}}) do
-        text(win,h[1],137,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
+        -- The live table keeps a tick before the bonus.
+        local x=h[2]=="BONUS" and not history and 814 or h[1]
+        text(win,x,137,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
+    end
+    if not history then
+        -- The tick of the column: the roll bonus of the whole raid.
+        win.all=tickBox(win,792,138,function()
+            F.bonus.setOff("*",not F.bonus.off())
+            L.refresh()
+        end)
+        win.all:Hide()
     end
     win.rows=u.list(win,16,161,936,382,10,function(row,w,h)
         row.player=text(row,12,0,200,h)
@@ -259,7 +311,23 @@ local function buildTableBody(win,state)
         row.gear={u.icon(row,560,1,h-2),u.icon(row,597,1,h-2)}
         row.letter=noteButton(row,660,1)
         row.roll=text(row,715,0,58,h)
-        row.bonus=text(row,780,0,58,h)
+        row.bonus=text(row,history and 780 or 798,0,history and 58 or 44,h)
+        if not history then
+            row.use=tickBox(row,775,(h-18)/2,function() toggleSkip(L.drop,row.entry.name) end)
+            row.use:Hide()
+            -- Why the number is grey; a click still picks the row.
+            row.hint=u.panel(row,772,0,70,h)
+            row.hint:EnableMouse(true)
+            row.hint:SetScript("OnEnter",function(self)
+                GameTooltip:SetOwner(self,"ANCHOR_TOP")
+                GameTooltip:SetText(T(self.why),1,1,1,1,true)
+                GameTooltip:Show()
+            end)
+            row.hint:SetScript("OnLeave",function() GameTooltip:Hide() end)
+            row.hint:SetScript("OnMouseUp",function() row:GetScript("OnClick")(row) end)
+            row.hint:Hide()
+            row.use:SetFrameLevel(row.hint:GetFrameLevel()+1)
+        end
         row.total=text(row,845,0,75,h)
         row:SetScript("OnClick",function(self)
             if state.pick then return state.pick(self.entry.name) end
@@ -302,14 +370,15 @@ local function buildTableBody(win,state)
             row.letter:SetShown(r.note~=nil)
         end
         row.roll:SetText(r.roll and tostring(r.roll) or "")
-        local bonus=r.bonus and signed(r.bonus) or ""
-        -- Before the roll: what this Need is going to take, dimmed.
-        if not r.bonus and state==L and r.answer and r.answer==L.top(state.drop) and not r.auto
-            and state.drop.started and not state.drop.rolled then
-            local n,on=F.bonus.ready(r.name)
-            if on and (n<0 or n>0 and r.use) then bonus=color(plain(n),muted) end
+        if history then row.bonus:SetText(r.bonus and signed(r.bonus) or "")
+        else
+            local value,box,why=bonusCell(state,r)
+            row.bonus:SetText(value)
+            row.use:SetShown(box~=nil)
+            if box then tick(row.use,box.on and box.ok,box.ok) end
+            row.hint.why=why
+            row.hint:SetShown(why~=nil)
         end
-        row.bonus:SetText(bonus)
         row.total:SetText(r.roll and tostring(L.total(r)) or "")
         row:EnableMouse(not not (state.pick or state==L and L.leader(L.boss) and not L.drop.winner))
         u.active(row,(state==L and selected or state.selected)==r.name or won)
@@ -553,15 +622,6 @@ function L.openEvent(run,attendance,event)
     state.select(run)
 end
 
--- A small checkbox in the colours of the settings pages.
-local function tickBox(parent,x,y,fn) return button(parent,x,y,18,18,"",fn) end
-local function tick(box,on,ok)
-    u.style(box,on and "checked" or "check")
-    if on then F.hub.symbol(box,15,1,1,16,"checkMark") end
-    if box.glyph then box.glyph:SetShown(on and true or false) end
-    box:SetEnabled(not not ok)
-    box:SetAlpha(ok and 1 or .45)
-end
 -- /rmf roll: the balances of one roster, apart from the loot table. A raid leader or an
 -- officer gives points; anyone else sees their own balance in each roster.
 local bonus
@@ -597,14 +657,14 @@ local function history(row)
 end
 local paintBonus
 local function buildBonus()
-    local w=window("RaidManagerForeverBonusWindow",500,592)
+    local w=window("RaidManagerForeverBonusWindow",500,564)
     L.bonusWindow=w
     w:SetPoint("CENTER")
     w:SetClampedToScreen(true)
     w:SetScript("OnDragStart",function() w:StartMoving() end)
     w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
     text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
-    text(w,16,42,470,20,"Per roster. The player ticks points; the highest answer spends them.","GameFontHighlightSmall")
+    text(w,16,42,470,20,"Per roster. Bonuses are switched on and off in the loot table.","GameFontHighlightSmall")
     w.rosterCaption=text(w,16,70,90,28,color("ROSTER",muted),"GameFontHighlightSmall")
     w.roster=button(w,110,70,374,28,"",function()
         w.picking=not w.picking
@@ -612,15 +672,8 @@ local function buildBonus()
     end)
     w.status=text(w,16,102,468,34,"","GameFontHighlightSmall")
     w.status:SetWordWrap(true)
-    local function all()
-        B.setOff("*",not B.off()) paintBonus()
-    end
-    w.all=tickBox(w,28,139,all)
-    w.allLabel=button(w,50,138,300,20,T("Roll bonus counts in this raid"),all)
-    u.style(w.allLabel,"nav")
-    w.allLabel.label:SetJustifyH("LEFT")
-    w.who=text(w,28,168,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
-    w.sum=text(w,226,168,80,20,color("BALANCE",muted),"GameFontHighlightSmall")
+    w.who=text(w,28,140,180,20,color("PLAYER",muted),"GameFontHighlightSmall")
+    w.sum=text(w,226,140,80,20,color("BALANCE",muted),"GameFontHighlightSmall")
     -- Typed numbers belong to players, not to the pooled rows.
     local typed={}
     local function add(row,sign)
@@ -632,13 +685,8 @@ local function buildBonus()
         if not B.add(name,sign*n,row.entry.roster) then typed[name]=tostring(n) end
         L.refresh()
     end
-    w.rows=u.list(w,16,192,468,350,9,function(row,_,h)
-        row.on=tickBox(row,10,(h-18)/2,function()
-            local e=row.entry
-            B.setOff(e.name,not B.off(e.name))
-            paintBonus()
-        end)
-        row.player=text(row,36,0,168,h)
+    w.rows=u.list(w,16,164,468,350,9,function(row,_,h)
+        row.player=text(row,12,0,192,h)
         row.balance=text(row,210,0,60,h)
         local box=u.panel(row,278,3,70,h-6)
         u.style(box,"input")
@@ -667,14 +715,8 @@ local function buildBonus()
         row.balance:SetText(not n and color("—",muted) or n==0 and color("0",muted) or signed(n))
         row.field:SetText(typed[e.name] or "")
         for _,v in ipairs({row.box,row.plus,row.minus}) do v:SetShown(e.edit or false) end
-        -- The switches are about the raid: outside one there is nothing to switch.
-        local switch=e.edit and (F.preview or F.raiding()) and true or false
-        row.on:SetShown(switch)
-        if switch then tick(row.on,not B.off(e.name),not B.off()) end
-        row.player:ClearAllPoints()
-        row.player:SetPoint("TOPLEFT",row,"TOPLEFT",switch and 36 or 12,0)
     end)
-    w.picker=u.list(w,16,140,468,402,11,function(row,_,h)
+    w.picker=u.list(w,16,140,468,374,10,function(row,_,h)
         row.title=text(row,12,0,440,h)
         row:SetScript("OnClick",function()
             local id=row.entry.id
@@ -686,9 +728,9 @@ local function buildBonus()
         row.title:SetText(B.rosterName(e.id) or "")
         u.active(row,e.on)
     end)
-    w.empty=text(w,32,238,436,60,"","GameFontHighlight","CENTER")
+    w.empty=text(w,32,210,436,60,"","GameFontHighlight","CENTER")
     w.empty:SetWordWrap(true)
-    w.old=button(w,16,552,468,28,"",function()
+    w.old=button(w,16,524,468,28,"",function()
         B.migrate(shownRoster())
         paintBonus()
     end)
@@ -754,10 +796,6 @@ paintBonus=function()
     local picking=bonus.picking
     local choices={}
     for i,rosterID in ipairs(managed) do choices[i]={id=rosterID,on=rosterID==id} end
-    local switches=not picking and can and (F.preview or F.raiding()) and true or false
-    bonus.all:SetShown(switches)
-    bonus.allLabel:SetShown(switches)
-    if switches then tick(bonus.all,not B.off(),true) end
     bonus.who:SetShown(not picking)
     bonus.sum:SetShown(not picking)
     bonus.who:SetText(color(T(manager and "PLAYER" or "ROSTER"),muted))
@@ -1111,6 +1149,10 @@ function L.refresh()
     if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
+    local switch=leader and d and not d.rolled and (F.preview or F.raiding())
+        and F.bonus.manages(F.bonus.current())
+    win.all:SetShown(not not switch)
+    if switch then tick(win.all,not F.bonus.off(),true) end
     win.reply:SetShown(not not L.canAnswer(b,d))
     win.event:SetShown(not F.preview and F.guild.lootChoice~=nil)
     win.roll:SetShown(not not (leader and d))

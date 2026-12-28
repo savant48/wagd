@@ -88,12 +88,8 @@ expect(F.bonus.balance(who, "test:2") == 0, "the other roster has its own balanc
 expect(#sentPackets("BONUS_ADD") >= 3, "the operations go to the guild")
 expect(#sentRaid("B") > 0, "the raid hears which roster counts")
 saveScene("05-balances")
--- The raid leader switches the bonus off, for one player and for everybody.
-click("Roll bonus counts in this raid") wait(.3)
-expect(F.bonus.off() and not F.bonus.enabled(who), "off for everybody")
-saveScene("05b-off")
-click("Roll bonus counts in this raid") wait(.3)
-expect(F.bonus.enabled(who), "and on again")
+-- The switches live in the loot table (fl40-bonus-table); this window has balances only.
+expect(not window.all, "no switches here")
 window:Hide()
 
 bossDies(3001, "Chillhowl")

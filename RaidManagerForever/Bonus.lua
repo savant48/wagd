@@ -122,7 +122,15 @@ local function offs()
 end
 function B.off(name) return offs()[name or "*"] or false end
 function B.enabled(name) return not B.off() and not B.off(name) end
-function B.reset() switches={} end
+-- The ticks of the loot table: this player takes no bonus on this drop. Only the client
+-- that rolls needs them, so they are neither sent nor saved.
+local skipped=setmetatable({},{__mode="k"})
+function B.skipped(drop,name) return skipped[drop] and skipped[drop][name] or false end
+function B.skip(drop,name,off)
+    skipped[drop]=skipped[drop] or {}
+    skipped[drop][name]=off and true or nil
+end
+function B.reset() switches={} skipped=setmetatable({},{__mode="k"}) end
 local function tell(name)
     L.say("O:"..now()..":"..(offs()[name] and "0" or "1")..name)
 end
@@ -311,17 +319,16 @@ function B.add(name,value,id)
     return true
 end
 
--- Before the roll of a drop. Only the highest answer given competes for the item (Need, else
--- Upgrade, else Offspec): its players lose a penalty by themselves and spend their points if
--- they ticked the box. Everybody else keeps both, and the tick comes off.
+-- Before the roll of a drop. Only those who can win the item compete (L.competes): they lose
+-- a penalty by themselves and spend their points if they ticked the box, unless the roller
+-- unticked them in the table. Everybody else keeps both, and the tick comes off.
 function B.apply(boss,d)
     if not B.available() then return end
     B.migrate()
     local id,why=B.current()
-    local top=L.top(d)
     if not id then
         for name,r in pairs(d.rows) do
-            if r.answer==top and not r.auto and #B.own(name)>0 then
+            if L.competes(d,r) and #B.own(name)>0 then
                 F.say("Roll bonuses were not added: choose the roster of this raid in /rmf roll.")
                 return
             end
@@ -329,7 +336,7 @@ function B.apply(boss,d)
         return
     end
     for name,r in pairs(d.rows) do
-        if r.answer==top and not r.auto and B.enabled(name) then
+        if L.competes(d,r) and B.enabled(name) and not B.skipped(d,name) then
             local n=B.balance(name,id)
             if (n<0 or n>0 and r.use)
                 and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end

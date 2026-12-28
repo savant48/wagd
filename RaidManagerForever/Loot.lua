@@ -88,6 +88,15 @@ function L.top(drop)
     end
     return top
 end
+-- Whose bonus the roll of a drop touches: the highest answer and, within it, the best
+-- wishlist priority. Nobody else can win the item, so they keep points and penalties.
+function L.competes(drop,row)
+    if not row.answer or row.auto or row.answer~=L.top(drop) then return false end
+    for _,r in pairs(drop.rows) do
+        if r.answer==row.answer and not r.auto and (r.p or 4)<(row.p or 4) then return false end
+    end
+    return true
+end
 function L.rows(drop)
     local rows = {}
     for _,row in pairs(drop.rows) do rows[#rows+1]=row end

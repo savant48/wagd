@@ -59,6 +59,23 @@ S.tick(10) S.kill(3003, "Well of Sorrow", 4711) S.open(a, { 17966 }) S.tick(1) S
 S.check("RS36-12", off(c) and off(c, N[3]), "who lost them gets them again with the next vote")
 vote(c, 1, 1, true) S.tick(1) S.roll(a, 1) S.tick(2)
 S.check("RS36-13", not row(1, c).bonus and ready(c) == 9, "switched off: nothing is spent")
+S.as(a, a.F.bonus.setOff, "*", false) S.as(a, a.F.bonus.setOff, N[3], false) S.tick(3)
+-- The same answer: only the better wishlist priority can win, so only it spends.
+S.as(a, function() local id = a.F.bonus.current() a.F.bonus.add(N[2], 12, id) a.F.bonus.add(N[3], -16, id) end)
+for x, p in pairs({ [b] = 2, [c] = 3 }) do
+    x.F.db[x.name].wishlist[279493] = { p = p }
+    S.as(x, x.F.changed)
+end
+S.tick(40) S.kill(3004, "Chillhowl Again", 4711) S.open(a, { 279493, 279493 }) S.tick(1) S.start(a) S.tick(3)
+vote(b, 1, 2, true) vote(c, 1, 2) S.tick(1)
+local before = ready(c)
+S.roll(a, 1) S.tick(2)
+S.check("RS36-15", row(1, b).bonus == 12 and not row(1, c).bonus and ready(c) == before, "P2 spends, P3 in the same answer keeps the penalty")
+-- A row unticked by the roller.
+vote(b, 2, 4) vote(c, 2, 2) S.tick(1)
+S.as(a, a.F.bonus.skip, S.boss(a).drops[2], N[3], true)
+S.roll(a, 2) S.tick(2)
+S.check("RS36-16", not row(2, c).bonus and ready(c) == before, "an unticked row spends nothing")
 S.leave(g, N[3]) S.tick(3)
 S.check("RS36-14", not off(c) and not off(c, N[3]), "leaving the raid forgets them")
 C_Item.GetItemInfoInstant = plain
