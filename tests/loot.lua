@@ -1,0 +1,230 @@
+-- The drop list across a raid: several clients, some of them released versions.
+-- Runs after smoke.lua's stubs; run.py sets OLD_ADDON and RELEASED_ADDON.
+local ML,SUM,AMB="Savant Moltenmind","Summer Rain","Amber Light"
+local active,clients,wire,looter,leader={name="Nobody"},{},{},1,"raid1"
+local order={ML,SUM,AMB}
+local after=C_Timer.After
+local function as(c,fn,...)
+    local before=active
+    active=c
+    names.player=c.name
+    RaidManagerForeverDB=c.savedDB
+    local r=fn(...)
+    active=before
+    if before.savedDB then names.player=before.name RaidManagerForeverDB=before.savedDB end
+    return r
+end
+C_Timer.After=function(delay,fn)
+    local c=active
+    after(delay,c.savedDB and function() as(c,fn) end or fn)
+end
+IsInRaid=function() return true end
+IsInGroup=function() return true end
+GetNumGroupMembers=function() return 3 end
+UnitIsGroupLeader=function(unit)
+    if unit=="player" then return active.name==order[tonumber(leader:sub(5))] end
+    return unit==leader
+end
+IsMasterLooter=function() return active.name==order[looter] end
+C_PartyInfo={GetLootMethod=function() return "master",nil,looter end}
+GetInstanceInfo=function() return "Onyxia's Lair","raid",9,nil,nil,nil,nil,249 end
+GetNumSavedInstances=function() return 0 end
+InCombatLockdown=function() return false end
+
+local junk={[900001]={3,4,"INVTYPE_FINGER"},[900002]={3,9,""},[900003]={2,4,"INVTYPE_CLOAK"}}
+C_Item.GetItemInfoInstant=function(id)
+    local j=junk[id]
+    if j then return id,nil,nil,j[3],nil,j[2] end
+    if id==17966 then return id,nil,nil,"INVTYPE_BAG",nil,1 end
+    return id,nil,nil,""
+end
+C_Item.GetItemInfo=function(id)
+    local q=junk[id] and junk[id][1] or 4
+    return "Gear "..id,"[Gear "..id.."]",q,nil,nil,nil,nil,nil,nil,123
+end
+local BACKPACK,RING,HELM,BLUE,CODEX,GREEN=17966,18813,279033,900001,900002,900003
+local loot,corpse={},"Creature-0-onyxia"
+GetNumLootItems=function() return #loot end
+local function link(id) return "|Hitem:"..id..":0|h[x]|h" end
+GetLootSlotLink=function(i) return loot[i] and link(loot[i]) end
+GetLootSourceInfo=function() return corpse end
+LOOT_ITEM="%s receives loot: %s."
+
+local function client(name,root)
+    root=root or "RaidManagerForever"
+    local c={name=name,F={},savedDB={language="en",guideSeen=true},first=#frames+1,offers=0,cards=0,sent={}}
+    as(c,function()
+        for file in io.lines(root.."/RaidManagerForever.toc") do
+            file=file:gsub("\r","")
+            if file:match("%.lua$") then assert(loadfile(root.."/"..file))("RaidManagerForever",c.F) end
+        end
+    end)
+    c.last=#frames
+    function c.event(e,...)
+        as(c,function(...)
+            for i=c.first,c.last do
+                local f=frames[i]
+                if f.scripts.OnEvent and f.events and f.events[e] then f.scripts.OnEvent(f,e,...) end
+            end
+        end,...)
+    end
+    c.event("PLAYER_LOGIN")
+    c.F.raidPacket=function(packet)
+        c.sent[#c.sent+1]=packet
+        wire[#wire+1]={from=c,packet=packet}
+    end
+    local L=c.F.Loot
+    local offer,present=L.offer,L.present
+    L.offer=function(b) if L.leader(b) then c.offers=c.offers+1 end return offer(b) end
+    L.present=function(b,fresh) c.cards=c.cards+1 return present(b,fresh) end
+    clients[#clients+1]=c
+    return c
+end
+local function deliver()
+    local i=1
+    while wire[i] do
+        local p=wire[i]
+        for _,c in ipairs(clients) do
+            if c~=p.from then as(c,c.F.Loot.receive,p.from.name,p.packet) end
+        end
+        i=i+1
+    end
+    wire={}
+end
+local function step(seconds)
+    for _=1,(seconds or 10)*4 do advance(.25) deliver() end
+end
+-- A new raid: fresh clients, everybody sees the kill.
+local function raid(spec,ml,rl)
+    step(60)
+    clients,wire,looter,leader={},{},ml or 1,"raid"..(rl or 1)
+    local made={}
+    for i,v in ipairs(spec) do made[i]=client(v[1],v[2]) end
+    for _,c in ipairs(made) do c.event("PLAYER_ENTERING_WORLD") end
+    step(30)
+    for _,c in ipairs(made) do c.event("ENCOUNTER_END",1084,"Onyxia",9,40,1) c.sent={} c.offers,c.cards=0,0 end
+    return unpack(made)
+end
+local function boss(c) local run=c.F.Loot.run return run and run.bosses[#run.bosses] end
+local function count(c,id)
+    local n=0
+    for _,d in ipairs(boss(c) and boss(c).drops or {}) do if not id or d.id==id then n=n+1 end end
+    return n
+end
+local function open(c) c.event("LOOT_OPENED") deliver() end
+local function lists(c)
+    local n=0
+    for _,p in ipairs(c.sent) do if p:sub(1,2)=="D:" then n=n+1 end end
+    return n
+end
+local function award(id,to)
+    for _,c in ipairs(clients) do c.event("CHAT_MSG_LOOT","|Hplayer:"..to..":1|h["..to.."]|h receives loot: "..link(id)..".",to) end
+    deliver()
+end
+local full={BACKPACK,RING,HELM,HELM,HELM,HELM,BLUE,CODEX,GREEN}
+
+-- The Master Looter opens the corpse: the whole list is on record everywhere, in silence.
+do
+    loot=full
+    local a,b,old=raid({{ML},{SUM},{AMB,RELEASED_ADDON}})
+    open(a)
+    assert(count(a)==8 and count(b)==8 and count(a,GREEN)==0,"rare and up, no green trash")
+    assert(count(b,HELM)==4 and count(b,BLUE)==1 and count(b,CODEX)==1)
+    assert(count(old)==0,"a released client ignores the list")
+    assert(lists(a)==1 and b.offers==0 and b.cards==0 and a.offers==1)
+    assert(not boss(b).drops[1].started and not boss(b).wire)
+    assert(b.F.Loot.boss==boss(b),"/rmf loot opens on this boss")
+    open(a) step(20)
+    assert(lists(a)==1 and lists(b)==0 and count(a)==8 and count(b)==8,"a reopened corpse says nothing new")
+    for _,to in ipairs({SUM,AMB,SUM,AMB}) do award(HELM,to) step(12) end
+    assert(count(b,HELM)==4)
+    for _,d in ipairs(boss(b).drops) do assert((d.winner~=nil)==(d.id==HELM),"each helm got its own recipient") end
+    -- The vote comes later and lands on the drops already there.
+    as(a,a.F.Loot.start,boss(a)) step(2)
+    -- The released client had the helms from chat and takes the rest, blue ones too, from the vote.
+    assert(count(b)==8 and b.cards>0 and count(old)==8)
+    local started=0
+    for _,d in ipairs(boss(b).drops) do if d.started then started=started+1 end end
+    assert(started==4)
+    print("drop list: Master Looter to the raid, silent, rare and up, then vote OK")
+end
+
+-- Neither the Master Looter nor the leader has the addon: raiders tell each other, once.
+do
+    loot=full
+    local b,c=raid({{SUM},{AMB}},1,1)
+    open(b)
+    assert(count(b)==8 and count(c)==0 and lists(b)==0 and b.offers==0)
+    step(10)
+    assert(lists(b)==1 and count(c)==8)
+    open(c) step(10)
+    assert(lists(c)==0 and count(c)==8 and count(b)==8,"whoever heard it stays silent")
+    for _,d in ipairs(boss(c).drops) do d.winner=nil end
+    print("drop list: from a raider when nobody distributes, without repeats OK")
+end
+
+-- A raider opens first: the Master Looter records quietly and is still offered the loot.
+do
+    loot=full
+    local a,b=raid({{ML},{SUM}})
+    open(b) step(10)
+    assert(count(a)==8 and a.offers==0)
+    open(a)
+    assert(a.offers==1 and count(a)==8 and count(b)==8 and boss(a).wire)
+    step(10)
+    assert(lists(a)==0,"the raid has heard the whole list")
+    print("drop list: a raider first, then the Master Looter OK")
+end
+
+-- Coming later: the question is answered with the list by the one who distributes.
+do
+    loot=full
+    local a,b,c=raid({{ML},{SUM},{AMB}})
+    local receive=c.F.Loot.receive
+    c.F.Loot.receive=function() end
+    open(a)
+    c.F.Loot.receive=receive
+    assert(count(c)==0)
+    a.sent,b.sent={},{}
+    step(20)
+    wire[#wire+1]={from=c,packet="Q:"..GetServerTime()..":1"}
+    step(15)
+    assert(count(c)==8 and lists(a)==1 and lists(b)==0)
+    print("drop list: repeated for a client that asks OK")
+end
+
+-- A released Master Looter: raiders record from their own corpse, and its vote still fits.
+do
+    loot=full
+    local old,b,c=raid({{ML,RELEASED_ADDON},{SUM},{AMB}})
+    open(old)
+    assert(count(old)==6 and count(b)==0,count(old).." "..count(b))
+    open(b) step(10)
+    assert(count(b)==8 and count(c)==8 and count(old)==6)
+    as(old,old.F.Loot.start,boss(old)) step(2)
+    assert(count(b)==8 and count(c)==8,count(b).." "..count(c))
+    local started=0
+    for _,d in ipairs(boss(c).drops) do if d.started then started=started+1 end end
+    assert(started==6)
+    print("drop list: beside a released Master Looter OK")
+end
+
+-- The first releases also pass over a packet kind they do not know.
+do
+    loot=full
+    local a,b=raid({{ML},{SUM,OLD_ADDON}})
+    open(a) step(5)
+    assert(count(a)==8 and count(b)==0)
+    print("drop list: ignored by 1.0.0 OK")
+end
+
+-- A bag container is not a corpse.
+do
+    loot,corpse={HELM},"Item-0-lockbox"
+    local b=raid({{SUM}},1,1)
+    open(b) step(10)
+    assert(count(b)==0 and lists(b)==0)
+    corpse="Creature-0-onyxia"
+    print("drop list: containers from the bags are ignored OK")
+end
+C_Timer.After=after

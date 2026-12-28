@@ -7,8 +7,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-# The released 1.0.0 and 1.0.9, for the compatibility scenarios in live.lua.
-RELEASES = {"OLD_ADDON": "4fec41f", "LAST_ADDON": "0373179"}
+# The released 1.0.0, 1.0.9 and 1.4.19, for the compatibility scenarios in live.lua.
+RELEASES = {"OLD_ADDON": "4fec41f", "LAST_ADDON": "0373179", "RELEASED_ADDON": "dfc1db8"}
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as old:
             tar.extractall(Path(old) / commit)
         release += f"{name}=[[{Path(old).as_posix()}/{commit}/RaidManagerForever]]\n"
     LuaRuntime().execute(release + stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
+    LuaRuntime().execute(release + stubs + (root / "tests" / "loot.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "flb.lua").read_text(encoding="utf-8"))

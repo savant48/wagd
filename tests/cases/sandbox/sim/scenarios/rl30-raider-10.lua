@@ -15,14 +15,14 @@ lockout("Barrow Deeps", 2900, 4711)
 bossDies(3001, "Chillhowl")
 local b = L.run.bosses[1]
 openLoot({ 278615, 278659 }) -- the raider opens the corpse
-expect(#b.drops == 0, "a raider's own look into the corpse adds nothing")
+expect(#b.drops == 2 and not b.wire, "a raider's own look into the corpse only records it")
 expectNoText("Loot Table")
 closeLoot()
 slash("/rmf")
 wait(1)
 expect(G.RaidManagerForeverWindow:IsShown(), "the main window is open")
 startFrom(rl, b.at, { 278615, 278664, 278659, 204, 279493, 18203 }, 3) -- one ID is unknown
-expect(#b.drops == 0, "a packet with an item nobody tracks is refused whole: " .. #b.drops)
+expect(#b.drops == 2, "a packet with an item nobody tracks is refused whole: " .. #b.drops)
 startFrom(rl, b.at, { 278615, 278664, 278659, 18204, 279493 }, 3)
 wait(.5)
 expect(#b.drops == 5, "five drops: " .. #b.drops)

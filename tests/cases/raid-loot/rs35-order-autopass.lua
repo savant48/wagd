@@ -36,7 +36,7 @@ S.start(a, S.boss(a).drops[1]) S.tick(1) S.start(a, S.boss(a).drops[2]) S.tick(1
 S.vote(c, 1, 2) S.tick(1) -- an answer before b knows the drops
 inject(b, N[1], held[2]) inject(b, N[1], held[1]) S.tick(1)
 S.vote(b, 1, 3) S.tick(1)
-S.check("RS35-3", #S.boss(b).drops == 2 and S.boss(a).drops[S.boss(b).drops[1].copy].rows[N[2]].answer == 3, "copies started in reverse order keep their numbers")
+S.check("RS35-3", #S.boss(b).drops == 3 and S.boss(a).drops[S.boss(b).drops[1].copy].rows[N[2]].answer == 3, "copies started in reverse order keep their numbers")
 S.tick(20)
 local r = S.boss(b).drops[2].rows[N[3]].answer or S.boss(b).drops[1].rows[N[3]].answer
 S.check("RS35-4", r == 2, "an answer that came before P is not lost for a raider")

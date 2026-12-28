@@ -577,7 +577,7 @@ local function wearable(id)
     local _,_,_,loc,_,kind=C_Item.GetItemInfoInstant(id)
     return loc and loc~="" and (kind==2 or kind==4)
 end
-local colors={a335ee=4,ff8000=5}
+local colors={["0070dd"]=3,a335ee=4,ff8000=5}
 local function quality(id,link)
     link=F.readable(link) and link or ""
     local n=tonumber(link:match("|cnIQ(%d)")) or colors[(link:match("|c%x%x(%x%x%x%x%x%x)") or ""):lower()]
@@ -585,15 +585,107 @@ local function quality(id,link)
     n=select(3,C_Item.GetItemInfo(id)) or C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
     return F.readable(n) and type(n)=="number" and n or 0
 end
--- Gear, bags, recipes and mounts that are not in the catalog count from epic up: green and blue trash is nobody's concern.
+-- Gear, bags, recipes and mounts that are not in the catalog count from rare up: green trash is nobody's concern.
 function L.track(id,link)
-    return wearable(id) and (F.index[id]~=nil or quality(id,link)>=4)
+    return wearable(id) and (F.index[id]~=nil or quality(id,link)>=3)
 end
-local function collect(ids,slots,stamp,copies,mask,sender)
-    if not ids[1] or not L.masterLoot() or (not stamp and not L.distributes()) then return end
+-- The drop list of a boss travels on its own, without a vote, so every client has it on record.
+-- listed by someone: which drops the raid has heard of, and when. unoffered: drops that
+-- arrived silently and were not yet put before the one who distributes them.
+local heardList,unoffered=setmetatable({},{__mode="k"}),setmetatable({},{__mode="k"})
+local function covered(b,since)
+    local said=heardList[b]
+    if not said or since and said.at<since then return false end
+    for _,d in ipairs(b.drops) do if not said.has[d] then return false end end
+    return true
+end
+local function sayList(b)
+    local parts,said={},{at=GetTime(),has={}}
+    for _,d in ipairs(b.drops) do
+        parts[#parts+1]=F.encode(d.id,4)..F.encode(numberOf(b,d),1)
+        said.has[d]=true
+    end
+    heardList[b]=said
+    for i=1,#parts,40 do
+        L.say("D:"..(b.wire or b.at)..":"..table.concat(parts,"",i,math.min(#parts,i+39)))
+    end
+end
+-- The one who distributes speaks first. Everybody else waits and stays silent when the
+-- whole list was already heard: it covers a Master Looter and a leader without the addon.
+local function tellList(b,delay,since)
+    local function tell()
+        if F.preview or not F.raiding() or not b.drops[1] or covered(b,since) then return end
+        sayList(b)
+    end
+    if not delay and L.distributes() then return tell() end
+    C_Timer.After(L.distributes() and 1 or 2+math.random()*4,tell)
+end
+local function tellLists(since)
+    for _,b in ipairs(not F.preview and L.run and L.run.bosses or {}) do
+        if not b.closed and b.drops[1] then tellList(b,true,since) end
+    end
+end
+-- Records silently: no card, no alert, and the loot window is not taken from its reader.
+local function quietSelect(run,b,d)
+    if not F.preview and (not L.visible() or L.boss==b and not L.drop) then L.select(run,b,d) end
+end
+local function hearList(stamp,ids,copies)
+    if not L.masterLoot() then return end
     local run=L.resolve(true)
     if not run then return end
-    if F.preview then F.exitPreview() end
+    local b,title
+    for _,id in ipairs(ids) do
+        local owner=sources[id]
+        if owner and owner~="" then
+            if title and title~=owner then title=nil break end
+            title=owner
+        end
+    end
+    for _,past in ipairs(run.bosses) do
+        if past.wire==stamp then b=past end
+    end
+    if not b then
+        -- The nearest kill: two can lie within a minute of each other.
+        local best=61
+        for _,past in ipairs(run.bosses) do
+            local off=math.abs(past.at-stamp)
+            if off<best or off==best and past.name==title then b,best=past,off end
+        end
+    end
+    local last=run.bosses[#run.bosses]
+    if not b and title and last and listed[last.name] then
+        for _,past in ipairs(run.bosses) do if past.name==title then b=past end end
+    end
+    if not b and last and not last.closed and stamp>=last.at and not (last.inferred and title) then b=last end
+    if not b then
+        if last and stamp<last.at then return end
+        b=newBoss(run,F,0,title or "Current loot")
+        b.inferred,b.at=true,stamp
+        if RequestRaidInfo then RequestRaidInfo() end
+    end
+    local said=heardList[b] or {has={}}
+    local first
+    for i,id in ipairs(ids) do
+        local d=findDrop(b,id,copies[i])
+        if not d then
+            d=addDrop(b,F,id,copies[i])
+            first=first or d
+        end
+        said.has[d]=true
+    end
+    said.at=GetTime()
+    heardList[b]=said
+    if first then
+        unoffered[b]=true
+        quietSelect(run,b,first)
+        F.refresh()
+    end
+end
+local function collect(ids,slots,stamp,copies,mask,sender,quiet)
+    if not ids[1] or not L.masterLoot() or (not stamp and not quiet and not L.distributes()) then return end
+    local run=L.resolve(true)
+    if not run then return end
+    if F.preview and not quiet then F.exitPreview() end
     local last=run.bosses[#run.bosses]
     -- The boss these items belong to, if they all agree.
     local b,title
@@ -630,7 +722,8 @@ local function collect(ids,slots,stamp,copies,mask,sender)
         end
         if not b and last and not last.closed and not (last.inferred and title) then b=last end
     end
-    if b then b.closed,run.ended=nil,nil
+    if b then
+        if not quiet then b.closed,run.ended=nil,nil end
     else
         b=newBoss(run,F,0,title or "Current loot")
         b.inferred=true
@@ -671,7 +764,7 @@ local function collect(ids,slots,stamp,copies,mask,sender)
             fresh[#fresh+1]=d
         end
         requested[#requested+1]=d
-        if slots and not d.winner then L.bindings[d]={slot=slots[i],source=source(slots[i])} end
+        if slots and not quiet and not d.winner then L.bindings[d]={slot=slots[i],source=source(slots[i])} end
     end
     if slots then
         b.guids=b.guids or {}
@@ -680,14 +773,26 @@ local function collect(ids,slots,stamp,copies,mask,sender)
             if guid then b.guids[guid]=true end
         end
     end
-    b.wire=stamp or b.wire or b.at
-    if #fresh>0 then
-        L.select(run,b,fresh[1])
-        if not stamp then
-            F.queueInspect()
-            L.offer(b)
-            if not b.inferred then F.guild.finish(b) end
+    if quiet then
+        if #fresh>0 then
+            unoffered[b]=true
+            quietSelect(run,b,fresh[1])
         end
+        F.refresh()
+        return b
+    end
+    b.wire=stamp or b.wire or b.at
+    if stamp then
+        -- The table turns to the first item this vote opens, on record already or not.
+        for _,d in ipairs(requested) do
+            if not d.started and not d.winner then L.select(run,b,d) break end
+        end
+    elseif #fresh>0 or unoffered[b] then
+        unoffered[b]=nil
+        L.select(run,b,fresh[1] or b.drops[1])
+        F.queueInspect()
+        L.offer(b)
+        if not b.inferred then F.guild.finish(b) end
     elseif slots and L.leader(b) then F.queueInspect() end
     if stamp then publish(b,requested,mask,sender) end
     F.refresh()
@@ -702,7 +807,15 @@ local function opened()
             ids[#ids+1],slots[#slots+1]=id,i
         end
     end
-    collect(ids,slots)
+    -- Who does not distribute records the corpse too, in case nobody else can tell the raid.
+    local quiet=not L.distributes()
+    if quiet then
+        -- A container from the bags is not a corpse.
+        local guid=slots[1] and source(slots[1])
+        if guid and tostring(guid):sub(1,5)=="Item-" then return end
+    end
+    local b=collect(ids,slots,nil,nil,nil,nil,quiet)
+    if b then tellList(b) end
 end
 
 local function master()
@@ -933,11 +1046,11 @@ function L.catchUp(delay)
     local since=GetTime()
     C_Timer.After(delay,function()
         asking=nil
-        if F.preview or not F.raiding() or not L.run then return end
+        if F.preview or not F.raiding() or not (L.run or instance()) then return end
         if F.locked() then return listen() end
         for _,b in ipairs(liveBosses()) do L.sendVotes(b,false) end
         local mine=L.distributes()
-        if mine then shareAll() end
+        if mine then shareAll() tellLists() end
         -- One question serves everybody whose chat opened at the same moment.
         if mine or not heardAt or heardAt<since then L.say("Q:"..now()..":1") end
     end)
@@ -1114,11 +1227,12 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQBO]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBOD]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
     if kind=="Q" then
+        tellLists(GetTime())
         F.bonus.share()
         if L.distributes() then shareAll()
         elseif not leader then heardAt=GetTime() end
@@ -1139,6 +1253,17 @@ function L.receive(sender,packet)
         local id,to=body:match("^(%d+):(.+)$")
         if id then traded(sender,to,tonumber(id)) end
         return
+    end
+    -- Any raider may tell what dropped.
+    if kind=="D" then
+        if body:find("[^%w_%-]") or #body%5~=0 then return end
+        local ids,copies={},{}
+        for pos=1,#body,5 do
+            local id,n=F.decode(body,pos,4),F.decode(body,pos+4,1)
+            if not wearable(id) or n<1 then return end
+            ids[#ids+1],copies[#copies+1]=id,n
+        end
+        return hearList(stamp,ids,copies)
     end
     if kind=="P" then
         if not leader or not body:match("^[0-3][%w_%-]+$") or (#body-1)%5~=0 then return end

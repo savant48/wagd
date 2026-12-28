@@ -1595,7 +1595,10 @@ local function testRaidLoot()
     leader=false
     event("BOSS_KILL",101,"First")
     event("LOOT_OPENED")
-    assert(#L.run.bosses[1].drops==0)
+    -- A raider's own corpse goes on record without a card, an alert or a slot to give from.
+    assert(#L.run.bosses[1].drops==2 and not L.run.bosses[1].wire and not next(L.bindings))
+    assert(not RaidManagerForeverLootNotice:visible() and not popup:visible())
+    L.run.bosses[1].drops={}
     L.toggleResponse(2)
     assert(L.options.responses==3 and not L.canConfigure())
     filter(nil,"CHAT_MSG_RAID",share,names.raid3)
@@ -1631,8 +1634,13 @@ local function testRaidLoot()
     loot={other,same}
     event("LOOT_OPENED")
     advance(1)
-    for _,out in ipairs(sent) do assert(out[1]:sub(1,2)~="L:") end
     local third=L.run.bosses[#L.run.bosses]
+    -- Opening the corpse tells the raid what dropped, and nothing more: no vote starts.
+    local lists={}
+    for _,out in ipairs(sent) do
+        if out[1]:sub(1,2)=="L:" then lists[#lists+1]=out[1] end
+    end
+    assert(#lists==1 and lists[1]=="L:D:"..third.wire..":"..F.encode(other,4)..F.encode(1,1)..F.encode(same,4)..F.encode(1,1))
     assert(not third.drops[1].started and not third.drops[2].started)
     L.start(third,third.drops[1])
     advance(1)
