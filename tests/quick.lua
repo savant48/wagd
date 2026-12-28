@@ -25,6 +25,7 @@ assert(not shown(),"closed by default outside a raid")
 -- By hand, outside a raid.
 SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(shown() and Q.size()=="grid")
+assert(not tile("water"):IsShown(),"water only in a group")
 for _,key in ipairs({"window","loot","bonus","summon","settings"}) do assert(tile(key):IsShown(),key) end
 assert(not tile("ready"):IsShown() and not tile("pull"):IsShown() and not tile("invites"):IsShown())
 -- Alone, what needs a group is greyed out and says why; the rest stays.
@@ -43,6 +44,7 @@ assert(not shown())
 -- Entering a raid shows it; closing keeps it away until the next raid.
 raid=true event("GROUP_ROSTER_UPDATE") advance(1)
 assert(shown(),"auto in raid")
+assert(tile("water"):IsShown())
 assert(not Q.raised(),"on its own it stays under the windows")
 F.toggle(true)
 press(F.hub.quickButton)

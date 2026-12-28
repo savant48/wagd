@@ -219,6 +219,7 @@ end
 C_ChatInfo={RegisterAddonMessagePrefix=noop,InChatMessagingLockdown=function() return denied end,
     SendAddonMessage=function(tag,msg,ch,to)
         if tag=="RMFSum" then return 0 end -- warlock summons: tests/summon.lua
+        if tag=="RMFEat" then return 0 end -- mage water: tests/food.lua
         assert(not locked and not denied and #msg<=255 and tag=="FWL1")
         sent[#sent+1]={msg,ch,to}
         local result=nextCode

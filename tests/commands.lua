@@ -10,10 +10,11 @@ F.toggleDeveloper=function() called="dev" end
 F.Loot.openBonus=function() called="roll" end
 F.toggle=function() called="window" end
 F.summon.toggle=function() called="summon" end
+F.food.toggle=function() called="water" end
 F.guide.open=function() called="guide" end
 F.quick.toggle=function() called="bar" end
-local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev",roll="roll",summon="summon",guide="guide",bar="bar"}
-assert(#F.commands==10)
+local expected={[""]="window",loot="loot",settings="settings",lootsettings="settings",errors="errors",dev="dev",roll="roll",summon="summon",water="water",guide="guide",bar="bar"}
+assert(#F.commands==11)
 for _,c in ipairs(F.commands) do
     for _,msg in ipairs({c[1],"  "..c[1]:upper().."  "}) do
         called=nil

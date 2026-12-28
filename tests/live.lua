@@ -37,6 +37,7 @@ local clients={}
 local active
 C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
     if tag=="RMFSum" then return 0 end -- warlock summons: tests/summon.lua
+    if tag=="RMFEat" then return 0 end -- mage water: tests/food.lua
     assert(tag=="FGH1" and #msg<=255 and not denied)
     assert(ch=="GUILD" or ch=="WHISPER" and to)
     if nextCode~=0 then local code=nextCode nextCode=0 return code end

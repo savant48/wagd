@@ -12,6 +12,7 @@
 | [06-lfg-notifications.md](06-lfg-notifications.md) | Looking for Group, значки сповіщень |
 | [07-summon.md](07-summon.md) | Summon у рейді |
 | [08-quick-panel.md](08-quick-panel.md) | Віконце швидких дій |
+| [09-mage-food.md](09-mage-food.md) | Вода й булки в мага |
 | [flows.md](flows.md) | 13 наскрізних флоів |
 | [sandbox/](sandbox/) | Проєкт і сценарії для wow-sandbox |
 | [raid-loot/](raid-loot/README.md) | Стенд із кількох клієнтів для луту рейду |
