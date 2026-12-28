@@ -71,6 +71,7 @@ function methods:HighlightText() self.highlighted=self:GetText() end
 methods.SetAutoFocus,methods.SetFontObject,methods.SetMaxLetters=noop,noop,noop
 methods.ClearFocus=noop
 function methods:SetEnabled(value) self.enabled=not not value end
+function methods:IsEnabled() return self.enabled~=false end
 function methods:SetHeight(value) self.height=value end
 methods.SetHighlightTexture,methods.AddLine,methods.ClearAllPoints=noop,noop,noop
 function methods:GetParent() return self.parent end

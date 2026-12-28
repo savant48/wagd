@@ -195,7 +195,8 @@ local function button(parent,x,y,w,h,label,action,noTemplate)
     local press = F.ThemeManager.shape(b,"OVERLAY",1)
     press:Hide()
     b.hover,b.press=hover,press
-    b:SetScript("OnMouseDown",function() press:Show() end)
+    -- The game reports the mouse on a disabled button too; it shows no press.
+    b:SetScript("OnMouseDown",function(self) if not self.IsEnabled or self:IsEnabled() then press:Show() end end)
     b:SetScript("OnMouseUp",function() press:Hide() end)
     b:SetScript("OnHide",function() press:Hide() end)
     b.label = text(b,4,0,w-8,h,label,nil,"CENTER")

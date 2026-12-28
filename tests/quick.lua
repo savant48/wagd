@@ -43,6 +43,17 @@ for _,b in ipairs({panel().close,panel().shrink,tile("window"),tile("loot")}) do
 end
 Q.update() Q.update()
 assert(hidden==0,"a repaint hid a button")
+-- A drag that starts on a button leaves no press lit; a greyed out button shows none at all.
+local window=tile("window")
+window.scripts.OnMouseDown(window,"LeftButton")
+assert(window.press:IsShown())
+panel().StartMoving,panel().StopMovingOrSizing=function() end,function() end
+window.scripts.OnDragStart(window)
+assert(not window.press:IsShown(),"the press stays lit after a drag")
+window.scripts.OnDragStop(window)
+local dead=tile("summon")
+dead.scripts.OnMouseDown(dead,"LeftButton")
+assert(not dead.press:IsShown(),"a greyed out button shows a press")
 party=false Q.update()
 assert(off("loot"))
 SlashCmdList.RAIDMANAGERFOREVER("bar")

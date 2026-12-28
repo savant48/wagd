@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.31
+- Quick panel: dragging it by a button no longer leaves the button lit.
+- Greyed out buttons of the addon show no press.
+
 ## 1.4.30
 - Quick panel: buttons that would do nothing right now are back in place, greyed out. Window and Options now come first.
 

@@ -101,7 +101,13 @@ local function stand()
     if v.x then frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",v.x/s,v.y/s)
     else frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",240/s,-160/s) end
 end
-local function dragStart() GameTooltip:Hide() frame.dragging=true frame:StartMoving() end
+-- A drag that starts on a button takes its mouse release with it: the press would stay lit.
+local function dragStart(self)
+    if self.press then self.press:Hide() end
+    GameTooltip:Hide()
+    frame.dragging=true
+    frame:StartMoving()
+end
 local function dragStop()
     frame:StopMovingOrSizing()
     frame.dragging=nil
