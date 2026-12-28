@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.29
+- Roll bonus: the raid leader's switches moved from the /rmf roll window to the Bonus column of the loot table. The tick in the header turns off penalties for the whole raid; the tick in a row leaves a penalty out of one roll.
+- A bonus a player chose to use can no longer be taken away by the raid leader.
+- Points and penalties are only spent by those who can win the item: with the same answer, the lower priority (P3 against P2) now keeps them.
+- Update the whole raid: if the client that rolls is on an older version, the old rules apply.
+
 ## 1.4.28
 - Guild members: each player's card now has the colour of their class.
 - An alt's card says whose it is ("Alt of …"). The main's card no longer lists alts; searching for the main's name shows the alts too.
