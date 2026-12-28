@@ -81,19 +81,57 @@ local faces={
 local faceByKey={}
 for _,f in ipairs(faces) do faceByKey[f.key]=f end
 local media="Interface\\AddOns\\RaidManagerForever\\Media\\"
--- "only" pins a line to one face, as the names in the font list are.
-local function font(line,size,bold,only)
+-- Settings, "Text size": on top of the UI scale, for the addon's own text only.
+-- Normal is the look the layout was made for and leaves the saved field empty.
+local textSizes={small=.9,big=1.15}
+local function textFactor()
+    local settings=F.guild and F.guild.settings
+    return settings and textSizes[settings.textSize] or 1
+end
+local function setFont(line,px,bold,only)
     local manager=F.ThemeManager
-    manager.fonts[line]={size,bold,only}
     local face=faceByKey[only or manager.face] or faces[1]
     local path=media..(face==faces[1] and "" or "Fonts\\")..face.key.."-"..(bold and not face.single and "Bold" or "Regular")..".ttf"
     -- A file added by an update is unknown until the client restarts.
-    if line:SetFont(path,size*face.scale,"")==false then
-        line:SetFont(media.."NotoSans-"..(bold and "Bold" or "Regular")..".ttf",size,"")
+    if line:SetFont(path,px*face.scale,"")==false then
+        line:SetFont(media.."NotoSans-"..(bold and "Bold" or "Regular")..".ttf",px,"")
     end
+    line.textPx=px
     local shadow=manager.tokens().shadow
     line:SetShadowColor(0,0,0,1)
     line:SetShadowOffset(shadow,-shadow)
+end
+-- The layout has fixed widths. A larger text that would be cut there gives the size
+-- back, never below Normal: Big shows nothing less than Normal does.
+local function fit(line)
+    local set=F.ThemeManager.fonts[line]
+    local factor=textFactor()
+    if not set or factor<=1 then return end
+    local size,want=set[1],set[1]*factor
+    local function apply(px) if px~=line.textPx then setFont(line,px,set[2],set[3]) end end
+    local width=line:GetWidth() or 0
+    if line.wraps then
+        apply(want)
+        local height=line:GetHeight() or 0
+        if height>0 and (line.IsTruncated and line:IsTruncated() or (line:GetStringHeight() or 0)>height+1) then apply(size) end
+        return
+    end
+    local measure=line.GetUnboundedStringWidth or line.GetStringWidth
+    local wide=width>1 and measure(line) or 0
+    local full=wide*want/line.textPx
+    apply(full>width and math.max(size,math.floor(want*width/full*4)/4) or want)
+end
+local function font(line,size,bold,only)
+    F.ThemeManager.fonts[line]={size,bold,only}
+    setFont(line,size*textFactor(),bold,only)
+    if line.fits then fit(line) end
+end
+-- Whatever changes the text or its room later is measured again.
+local function watchFit(line)
+    line.fits=true
+    if not hooksecurefunc then return end
+    hooksecurefunc(line,"SetWordWrap",function(self,wraps) self.wraps=wraps and true or false fit(self) end)
+    for _,method in ipairs({"SetText","SetWidth","SetSize"}) do hooksecurefunc(line,method,fit) end
 end
 -- Colour a registered line so that a skin switch can translate it again.
 local function tint(line,hex)
@@ -110,6 +148,7 @@ local function text(parent,x,y,w,h,label,fontName,align)
     local line = place(parent:CreateFontString(nil,"OVERLAY",fontName or "GameFontHighlight"),x,y,w,h)
     line:SetJustifyH(align or "LEFT")
     line:SetWordWrap(false)
+    watchFit(line)
     font(line,fontName=="GameFontNormalLarge" and M.fontLg or fontName=="GameFontHighlightSmall" and M.fontSm or M.fontMd,fontName=="GameFontNormalLarge" or fontName=="GameFontNormal")
     if fontName=="GameFontNormal" or fontName=="GameFontNormalLarge" then tint(line,gold) end
     F.caption(line,label or "")
@@ -123,6 +162,7 @@ local marks={
     ["×"]={{-.75,-.75,.75,.75},{-.75,.75,.75,-.75}},
     ["‹"]={{.4,.8,-.4,0},{-.4,0,.4,-.8}},
     ["›"]={{-.4,.8,.4,0},{.4,0,-.4,-.8}},
+    ["⌄"]={{-.8,.4,0,-.4},{0,-.4,.8,.4}},
 }
 marks["–"],marks["−"],marks.X=marks["-"],marks["-"],marks["×"]
 -- The text stays on the label, unseen, so it still names the button.
@@ -391,7 +431,7 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     return area
 end
 
-F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()
@@ -890,7 +930,7 @@ local function buildBrowser(page)
     -- Where that would squeeze the stats, they take two lines and the badge joins the second.
     -- Every stat is shown: what does not fit one line wraps between stats, and where two
     -- lines are not enough the row grows and the slot moves under the name.
-    local statLine=13
+    local function statLine() return math.ceil(13*math.max(1,textFactor())) end
     local function measure(line,value)
         line:SetSize(1000,18)
         line:SetText(value)
@@ -932,7 +972,7 @@ local function buildBrowser(page)
             if #c.lines>2 then
                 c.tall,c.statWidth,c.titleWidth=true,fit(0),fit(0)
                 c.lines=wrapStats(row.slotBelow,stats,c.statWidth)
-                c.height=31+#c.lines*statLine+3
+                c.height=31+#c.lines*statLine()+3
             end
         end
         return c
@@ -970,7 +1010,7 @@ local function buildBrowser(page)
             local text={}
             for i,value in ipairs(c.lines) do text[i]=color(value,"statText") end
             row.source:SetText(table.concat(text,"\n"))
-            put(row.source,48,c.tall and 31 or 14,c.statWidth,#text*statLine)
+            put(row.source,48,c.tall and 31 or 14,c.statWidth,#text*statLine())
         else
             put(row.source,48,20,c.statWidth)
         end

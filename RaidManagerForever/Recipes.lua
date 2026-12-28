@@ -222,6 +222,8 @@ end
 
 function fill()
     local owner,id=shown.owner,shown.id
+    -- The addon's own box: "Text size" scales it whole, the game's fonts stay as they are.
+    tip:SetScale(F.ui.textFactor())
     tip:SetOwner(owner,"ANCHOR_NONE")
     tip:ClearLines()
     dock()

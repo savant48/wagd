@@ -188,6 +188,10 @@ local function filterBar(s,x,y,w,infos)
     end
     return F.ui.M.inputH+10,first or second
 end
+-- Folded professions of By player, per character; kept for the session only. A search
+-- or a filter opens all of them so that no match stays hidden, and folding then lasts
+-- only until the query changes.
+local folded,searchFolded,searched={},{},nil
 local function byPlayer(s)
     local people={}
     for i,p in ipairs(S.people) do if matches(p.name,search) then people[#people+1]=i end end
@@ -269,6 +273,12 @@ local function byPlayer(s)
     end
     local bar,drawMenu=filterBar(s,x+14,164,w-28,infos)
     local rows,pending,total={},0,0
+    local folds=folded
+    if query~="" or kind or slot then
+        local key=table.concat({p.name,query,kind or "",slot and slot.label or ""},"\1")
+        if key~=searched then searched,searchFolded=key,{} end
+        folds=searchFolded
+    else searched=nil end
     for j,v in ipairs(p.jobs) do
         local recipes={}
         for _,e in ipairs(books[j]) do
@@ -278,9 +288,12 @@ local function byPlayer(s)
             end
         end
         total=total+#recipes
-        rows[#rows+1]={title=v.name.." ("..v.skill..")",count=#recipes}
-        for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1]} end
-        if #recipes==0 then rows[#rows+1]={empty=true} end
+        local key=p.name.."\1"..v.name
+        rows[#rows+1]={title=v.name.." ("..v.skill..")",count=#recipes,key=key,folded=folds[key]}
+        if not folds[key] then
+            for i=1,#recipes,2 do rows[#rows+1]={recipes[i],recipes[i+1]} end
+            if #recipes==0 then rows[#rows+1]={empty=true} end
+        end
     end
     if pending>0 then rows[#rows+1]={note=T("Still loading: %d"):format(pending)} end
     local filtered=(kind or slot) and total==0 and pending==0
@@ -290,9 +303,18 @@ local function byPlayer(s)
     -- A grid of thin rules instead of boxes around recipes.
     book:rows(rows,30,function(row,y)
         if row.title then
-            book:label(8,y+3,book.w-60,24,row.title,gold,13,true)
-            book:label(book.w-46,y+3,38,24,row.count,muted,10,false,"RIGHT")
-            book:box(0,y+28,book.w,1,"divider")
+            local function fold()
+                folds[row.key]=not folds[row.key] or nil
+                H.redraw()
+            end
+            local head=book:button(0,y+2,book.w,26,"",fold,{"dark",gold},nil,true,13)
+            head.label:ClearAllPoints()
+            F.ui.place(head.label,30,0,book.w-82,26)
+            head.label:SetText(row.title)
+            -- Drawn over the header without a mouse of their own: the whole row is one button.
+            book:button(6,y+5,20,20,row.folded and "›" or "⌄",nil,"nav",nil,false,nil,true)
+            local count=book:button(book.w-48,y+5,40,20,row.count,nil,"nav",nil,false,10,true)
+            F.ui.tint(count.label,muted)
         elseif row.empty then
             book:label(8,y,book.w-16,30,T("No results"),muted)
         elseif row.note then

@@ -24,6 +24,7 @@ local uk = {
     ["Exchange off"]="Обмін вимкнено",
     ["Exchange off: your changes will be sent after you turn it on."]="Обмін вимкнено: ваші зміни відправляться після ввімкнення.",
     ["UI Scale"]="Масштаб інтерфейсу", ["Reset to 85%"]="Скинути до 85%",
+    ["Text size"]="Розмір тексту", ["Small"]="Малий", ["Normal"]="Звичайний", ["Big"]="Великий",
     ["Show players without the addon"]="Показувати гравців без аддону",
     ["Manage permissions"]="Керування правами",
     ["Add"]="Додати", ["Add raid leader"]="Додати рейд-лідера", ["Raid leaders"]="Рейд-лідери",

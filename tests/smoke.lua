@@ -4361,7 +4361,11 @@ local function testProfessionFilters()
     local book=H.body.scrolls.personal
     local function cells()
         local out={}
-        for i=1,book.used.button or 0 do out[#out+1]=book.pool.button[i].label:GetText() end
+        for i=1,book.used.button or 0 do
+            local value=book.pool.button[i].label:GetText()
+            -- The header of a profession folds it: it is not a recipe.
+            if not tostring(value):find("%(%d+%)$") then out[#out+1]=value end
+        end
         return table.concat(out,",")
     end
     assert(cells():find("Iron Plate",1,true))
@@ -4779,6 +4783,100 @@ local function testProfessionFilters()
     print("Professions: type and slot filters, late items, both views, reagent tooltip and placement OK")
 end
 testProfessionFilters()
+local function testTextSizeAndFolds()
+    local H,theme=F.hub,F.ThemeManager
+    local settings=F.guild.settings
+    local language,jobs,own,other=F.language,F.samples.people[1].jobs,F.samples.people[1].name,F.samples.people[2].name
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.language="en"
+
+    -- Text size: every registered line follows it, the window scale does not move.
+    local function sizes(factor)
+        for line,set in pairs(theme.fonts) do
+            assert(math.abs(line.textPx-set[1]*factor)<.001 or line.fits and factor>1 and line.textPx>=set[1] and line.textPx<=set[1]*factor,
+                tostring(line.textPx).." of "..set[1].." at "..factor)
+        end
+    end
+    local scale=settings.uiScale
+    assert(settings.textSize==nil and F.ui.textFactor()==1) sizes(1)
+    H.go(7) H.flush()
+    click("Big") H.flush()
+    assert(settings.textSize=="big" and F.ui.textFactor()==1.15 and settings.uiScale==scale) sizes(1.15)
+    click("Small") H.flush()
+    assert(settings.textSize=="small") sizes(.9)
+    click("Normal") H.flush()
+    assert(settings.textSize==nil,"Normal is not stored") sizes(1)
+    settings.textSize="enormous"
+    assert(F.ui.textFactor()==1,"a value of a later version reads as Normal")
+    settings.textSize=nil
+
+    -- A text too wide for its room gives the size back, never below Normal.
+    local line=F.ui.text(UIParent,0,0,100,20,"")
+    local need=8
+    line.GetWidth=function() return 100 end
+    line.GetStringWidth=function(self) return need*(self.textPx or 11) end
+    theme.setTextSize("big")
+    F.ui.font(line,11)
+    assert(math.abs(line.textPx-12.5)<.001,line.textPx)
+    need=20 F.ui.font(line,11)
+    assert(line.textPx==11,line.textPx)
+    need=2 F.ui.font(line,11)
+    assert(math.abs(line.textPx-12.65)<.001,line.textPx)
+    theme.setTextSize("normal")
+    theme.fonts[line]=nil
+
+    -- Professions, By player: each header folds its own list.
+    F.samples.people[1].jobs={{name="Tailoring",skill=300,recipes={"Robe","Belt","Cape"}},
+        {name="Enchanting",skill=290,recipes={"Glow","Spark"}}}
+    H.go(4) H.flush()
+    click("By player")
+    local function choose(name)
+        H.body.pool.field[1]:SetText(name)
+        local card=H.body.scrolls.players.pool.box[1]
+        card.IsMouseOver=function() return true end
+        card.scripts.OnMouseUp(card,"LeftButton")
+        card.IsMouseOver=nil
+        H.body.pool.field[1]:SetText("")
+    end
+    choose(own)
+    local book=H.body.scrolls.personal
+    local function shown()
+        local out={}
+        for i=1,book.used.button or 0 do out[#out+1]=book.pool.button[i].label:GetText() end
+        return ","..table.concat(out,",")..","
+    end
+    local function has(name) return shown():find(","..name..",",1,true)~=nil end
+    assert(has("Robe") and has("Glow"),"unfolded by default: "..shown())
+    click("Tailoring (300)")
+    assert(not has("Robe") and has("Glow") and has("Tailoring (300)"),shown())
+    -- Kept over other players and tabs.
+    choose(other) choose(own)
+    assert(not has("Robe") and has("Glow"),shown())
+    H.go(1) H.go(4) H.flush()
+    book=H.body.scrolls.personal
+    assert(not has("Robe") and has("Glow"),shown())
+    -- A search opens what it finds and leaves the saved fold alone.
+    local field
+    for i=1,H.body.used.field do
+        local f=H.body.pool.field[i]
+        if f:visible() and f:GetText()=="" then field=f end
+    end
+    field:SetText("rob")
+    assert(has("Robe"),shown())
+    click("Tailoring (300)")
+    assert(not has("Robe"),"folding still works while searching")
+    field:SetText("robe")
+    assert(has("Robe"),"a new query shows its matches again")
+    field:SetText("")
+    assert(not has("Robe") and has("Glow"),shown())
+    click("Tailoring (300)")
+    assert(has("Robe") and has("Glow"),shown())
+
+    F.samples.people[1].jobs,F.language=jobs,language
+    H.go(1)
+    print("Text size and folding professions OK")
+end
+testTextSizeAndFolds()
 
 local function testOwned()
     local O=F.owned

@@ -796,6 +796,19 @@ function M.setFace(face)
     if F.shop then F.shop.refresh() end
 end
 
+-- "small", "normal" or "big". Normal is not stored, so older data needs no change.
+function M.setTextSize(size)
+    local settings=F.guild.settings
+    size=size~="normal" and size or nil
+    if settings.textSize==size then return end
+    settings.textSize=size
+    M.restyle()
+    local H=F.hub
+    if H.win then H.close() H.draw() end
+    F.refresh()
+    if F.shop then F.shop.refresh() end
+end
+
 -- Repaints everything written with a colour, after the palette changed in place.
 function M.repaint()
     M.restyle(true)

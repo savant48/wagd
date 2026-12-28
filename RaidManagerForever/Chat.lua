@@ -257,7 +257,9 @@ local function paint(l,list,mode,append)
         end
         seen[a]=true
         local label=line.label
-        if not append or line.value~=value or line.w~=l.w then
+        local factor=F.ui.textFactor()
+        if not append or line.value~=value or line.w~=l.w or line.factor~=factor then
+            line.factor=factor
             line.value,line.w,line.y=value,l.w,nil
             F.ui.font(label,12)
             F.ui.tint(label,source=="club" and clubTint or guildTint)

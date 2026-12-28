@@ -157,6 +157,14 @@ function N.set(kind,keys,info)
         if s.info.paint then s.info.paint(f) else f.icon:SetTexture(s.info.icon) end
         f:Show()
     end
+    -- The game's font, scaled by "Text size" only when it is not Normal.
+    local factor=F.ui.textFactor()
+    if factor~=(f.factor or 1) and f.count.GetFont then
+        f.was=f.was or {f.count:GetFont()}
+        local was=f.was
+        f.count:SetFont(was[1],was[2]*factor,was[3] or "")
+        f.factor=factor
+    end
     f.count:SetText(#shown>1 and tostring(#shown) or "")
     if fresh then
         s.till=GetTime()+BLINK

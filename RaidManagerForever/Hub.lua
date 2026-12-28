@@ -1119,6 +1119,13 @@ local function settingsPage(s,view)
     s:button(11*step+38,y+18,reset,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain",nil,false,M.fontSm)
     y=y+50
 
+    heading(s,0,y,w,"Text size")
+    for i,size in ipairs({{"small","Small"},{"normal","Normal"},{"big","Big"}}) do
+        s:button((i-1)*118,y+18,110,M.btnH,T(size[2]),function() F.ThemeManager.setTextSize(size[1]) end,
+            (G.settings.textSize or "normal")==size[1] and "on" or "plain")
+    end
+    y=y+50
+
     heading(s,0,y,w,"Font")
     local faces,chosen=U.faces,U.faces[1]
     for _,f in ipairs(faces) do if f.key==F.ThemeManager.face then chosen=f end end
