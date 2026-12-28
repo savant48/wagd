@@ -25,12 +25,11 @@ assert(not shown(),"closed by default outside a raid")
 -- By hand, outside a raid.
 SlashCmdList.RAIDMANAGERFOREVER("bar")
 assert(shown() and Q.size()=="grid")
-assert(not tile("water"):IsShown(),"water only in a group")
-for _,key in ipairs({"window","loot","bonus","summon","settings"}) do assert(tile(key):IsShown(),key) end
+for _,key in ipairs({"window","loot","bonus","summon","water","settings"}) do assert(tile(key):IsShown(),key) end
 assert(not tile("ready"):IsShown() and not tile("pull"):IsShown() and not tile("invites"):IsShown())
 -- Alone, what needs a group is greyed out and says why; the rest stays.
 local function off(key) return tile(key).enabled==false and tile(key).reason end
-assert(off("loot")=="You are not in a group." and off("bonus") and off("summon"))
+assert(off("loot")=="You are not in a group." and off("bonus") and off("summon") and off("water"))
 assert(not off("window") and not off("settings"))
 party=true Q.update()
 assert(not off("loot"))

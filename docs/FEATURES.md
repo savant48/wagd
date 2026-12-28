@@ -115,9 +115,9 @@
 | Правий клік по кнопці біля мінікарти | `F.createMinimapButton` |
 | Сама в рейді (Settings → Show quick panel in raid, типово ввімкнено) | `Q.wanted`; закрита в рейді не з'являється до наступного |
 
-Дії: Window, Loot (`F.Loot.open`), Bonus (`F.Loot.openBonus`), Summon (`F.summon.toggle`), Water (`F.food.toggle`, лише в паті чи рейді; число — черга мага), Options. Блок Raid: збір (`F.guild.invites.quick` — та сама дія, що в шапці: Invites / Stop / Join; є лише коли вона є там) і, для лідера чи асистента рейду, Ready? (`C_PartyInfo.DoReadyCheck`) та Pull 10 (`C_PartyInfo.DoCountdown`). Число на Loot — нерозданий дроп поточного забігу (лише в того, хто роздає), на Summon — черга варлока; на маленькій кнопці їхня сума. У бою віконця немає.
+Дії: Window, Loot (`F.Loot.open`), Bonus (`F.Loot.openBonus`), Summon (`F.summon.toggle`), Water (`F.food.toggle`; число — черга мага), Options. Блок Raid: збір (`F.guild.invites.quick` — та сама дія, що в шапці: Invites / Stop / Join; є лише коли вона є там) і, для лідера чи асистента рейду, Ready? (`C_PartyInfo.DoReadyCheck`) та Pull 10 (`C_PartyInfo.DoCountdown`). Число на Loot — нерозданий дроп поточного забігу (лише в того, хто роздає), на Summon — черга варлока; на маленькій кнопці їхня сума. У бою віконця немає.
 
-Кнопка, яка зараз нічого не зробила б, бліда й не натискається, а тултіп каже чому (`blocked` у дії): Loot, Bonus і Summon — коли гравець не в групі; Bonus — ще й без гільдії; Summon — також поза рейдом, в інстансі та коли жоден варлок не приймає запити (`F.summon.blocked`). Window і Options доступні завжди.
+Кнопка, яка зараз нічого не зробила б, бліда й не натискається, а тултіп каже чому (`blocked` у дії): Loot, Bonus, Summon і Water — коли гравець не в групі; Bonus — ще й без гільдії; Summon — також поза рейдом, в інстансі та коли жоден варлок не приймає запити (`F.summon.blocked`). Water — також коли жоден маг не приймає замовлень (`F.food.blocked`). Window і Options доступні завжди.
 
 ## Вода й булки в мага
 
