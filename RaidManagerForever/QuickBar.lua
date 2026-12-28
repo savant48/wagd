@@ -45,23 +45,26 @@ local function lootWaiting()
     return n
 end
 
--- What needs a party or a raid has no button without one.
-local function grouped() return (IsInGroup() or F.raiding()) and true or false end
--- Why a shown action would do nothing right now, or nil. Such a button is greyed out.
-local function noBonus()
-    if not F.bonus.available() then return "Roll bonuses need a guild." end
+-- Why an action would do nothing right now, or nil. Such a button is greyed out.
+local function alone()
+    if not (IsInGroup() or F.raiding()) then return "You are not in a group." end
 end
+local function noBonus()
+    return alone() or not F.bonus.available() and "Roll bonuses need a guild." or nil
+end
+local function noSummon() return alone() or F.summon.blocked() end
 
 -- name: the grid's caption; title: the tooltip. icon: a cell of Symbols.tga or a file name.
+-- What always works comes first.
 local actions={
     {key="window",name="Window",title="Main window",icon="Home",run=function() F.toggle() end},
-    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting,shown=grouped},
-    {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end,shown=grouped,blocked=noBonus},
-    {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,shown=inRaid,blocked=function() return F.summon.blocked() end,
+    {key="settings",name="Options",title="Settings",icon=6,run=function() F.openSettings() end},
+    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting,blocked=alone},
+    {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end,blocked=noBonus},
+    {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,blocked=noSummon,
         badge=function() return F.summon.waiting() end},
     {key="water",name="Water",title="Water from a mage",icon="Water",run=function() F.food.toggle() end,
-        shown=grouped,blocked=function() return F.food.blocked() end,badge=function() return F.food.waiting() end},
-    {key="settings",name="Options",title="Settings",icon=6,run=function() F.openSettings() end},
+        blocked=function() return F.food.blocked() end,badge=function() return F.food.waiting() end},
 }
 local inviteNames={start={"Invites","Start invites"},stop={"Stop","Stop invites"},join={"Join","Join raid"}}
 local raid={
@@ -72,11 +75,6 @@ local raid={
     {key="ready",name="Ready?",title="Ready check",icon=15,run=function() readyCheck()() end},
     {key="pull",name="Pull 10",title="Pull countdown",icon=1,run=function() countdown()(PULL) end},
 }
-local function mainActions()
-    local list={}
-    for _,a in ipairs(actions) do if not a.shown or a.shown() then list[#list+1]=a end end
-    return list
-end
 -- Which of the raid actions exist right now.
 local function raidActions()
     local list={}
@@ -248,7 +246,7 @@ local function layoutGrid(list)
         end
         return top+math.ceil(#items/3)*(TALL+GAP)-GAP
     end
-    local bottom=rows(mainActions(),30)
+    local bottom=rows(actions,30)
     if #list>0 then
         frame.line:ClearAllPoints()
         frame.line:SetPoint("TOPLEFT",6,-(bottom+6))
@@ -273,7 +271,7 @@ local function layoutStrip(list)
             x=x+SMALL+GAP
         end
     end
-    row(mainActions())
+    row(actions)
     if #list>0 then
         frame.line:ClearAllPoints()
         frame.line:SetPoint("TOPLEFT",x,-8)
@@ -290,7 +288,7 @@ end
 local function layoutMini(list)
     show(frame.icon,5,5,SMALL,SMALL)
     local n=0
-    for _,items in ipairs({mainActions(),list}) do
+    for _,items in ipairs({actions,list}) do
         for _,a in ipairs(items) do
             if a.badge and not (a.blocked and a.blocked()) then n=n+a.badge() end
         end

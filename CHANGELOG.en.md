@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.30
+- Quick panel: buttons that would do nothing right now are back in place, greyed out. Window and Options now come first.
+
 ## 1.4.29
 - Roll bonus: the raid leader's switches moved from the /rmf roll window to the Bonus column of the loot table. The tick in the header turns off penalties for the whole raid; the tick in a row leaves a penalty out of one roll.
 - A bonus a player chose to use can no longer be taken away by the raid leader.
