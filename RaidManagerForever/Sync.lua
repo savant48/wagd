@@ -762,6 +762,9 @@ local function receive(p,n,ch)
         end
         if old and old.rev==v.rev then cached={} end
         commit(d,k,v,p.chain)
+        if d=="ROSTERS" and not v.deleted and old and old.owner and old.owner~=v.owner and v.owner==F.name then
+            F.say(string.format(F.T("The roster %s is yours now."),G.plain(v.name)))
+        end
         if resend and G.put(d,k,G.db[d][k],"BANK_UPD") and G.db.dirty[key] then G.db.dirty[key].held=true end
         if s and s.grants and s.grants[k]==n and d=="ROSTERS" and v.by==n then
             s.grants[k]=nil

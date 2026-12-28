@@ -147,7 +147,38 @@ end
 local function gone(message)
     H.close() F.say(T(message)) G.refresh()
 end
-local function rosterModal(existing)
+local rosterModal
+-- Giving a roster to another raid leader happens at once, apart from the form's Save.
+local function transferModal(id)
+    local r=G.db.ROSTERS[id]
+    if not r or r.deleted then return gone("This roster was deleted.") end
+    if not G.transferable(r) then return H.close() end
+    local from,heir=r.owner,false
+    local options={{false,T("Choose a raid leader")}}
+    for _,n in ipairs(G.sorted(G.members)) do
+        if G.heir(r,n) then options[#options+1]={n,H.nick(n)} end
+    end
+    local s=H.modal(466,330,T("Transfer ownership"))
+    s:label(18,46,430,22,G.plain(r.name).."   •   "..T("Raid Leader").."  "..H.nick(from),white,12,true)
+    local note=s:label(18,72,430,54,T("The new raid leader gets this roster and its coming events. Changes not saved in the form are lost."),muted)
+    note:SetWordWrap(true)
+    if #options==1 then
+        local none=s:label(18,140,430,44,T("No one to give it to: an officer or a raid leader of this team is needed."),"negative")
+        none:SetWordWrap(true)
+    else
+        dropdown(s,18,140,430,330,options,false,function(n) heir=n end)
+    end
+    local why=s:label(18,246,430,20,"","negative",10,false,"CENTER")
+    s:button(180,276,128,34,T("Cancel"),function() H.close() rosterModal(id) end)
+    s:button(318,276,130,34,T("Transfer"),function()
+        local current=G.db.ROSTERS[id]
+        if not current or current.deleted then return gone("This roster was deleted.") end
+        if current.owner~=from then return changedMeanwhile(function() transferModal(id) end) end
+        if not heir then why:SetText(T("Choose a raid leader")) return end
+        if G.transfer(id,heir) then H.close() H.redraw() end
+    end,#options>1 and "primary" or "plain")
+end
+function rosterModal(existing)
     local original=existing and G.db.ROSTERS[existing]
     if existing and (not original or original.deleted) then return gone("This roster was deleted.") end
     local sizeChoice=original and original.size or 10
@@ -200,19 +231,13 @@ local function rosterModal(existing)
     local from=s:field(18,278,211,32,"20:00",plan and plan.from or "20:00",nil,true)
     local to=s:field(237,278,211,32,"23:00",plan and plan.to or "23:00",nil,true)
     s:label(18,318,240,24,T("Description"),muted)
-    -- A raid leader who left the team leaves the roster to whoever an officer names.
-    local owner=original and original.owner
-    local heirs=live and original and G.admin(F.name)
-    if heirs then
-        local options={}
-        for _,n in ipairs(G.sorted(G.members)) do
-            if n==owner or G.edit(nil,n) then options[#options+1]={n,H.nick(n)} end
-        end
-        if not G.members[owner] then table.insert(options,1,{owner,owner}) end
-        s:label(258,318,190,24,T("Raid Leader"),muted)
-        dropdown(s,258,344,190,464,options,owner,function(n) owner=n end)
+    local gives=live and original and G.transferable(original)
+    if gives then
+        local who=s:label(258,318,190,24,T("Raid Leader").."  "..H.nick(original.owner),muted)
+        who:SetWordWrap(false)
+        s:button(258,344,190,32,T("Transfer ownership"),function() transferModal(existing) end,"soft")
     end
-    local about=s:field(18,344,heirs and 232 or 430,32,T("For example: evening raids"),plan and plan.note or not plan and old or "",nil,true)
+    local about=s:field(18,344,gives and 232 or 430,32,T("For example: evening raids"),plan and plan.note or not plan and old or "",nil,true)
     local function days()
         local out={}
         for i=1,#weekdays do out[i]=chosen[i] and "1" or "0" end
@@ -258,14 +283,13 @@ local function rosterModal(existing)
                 return mine and current[field]~=original[field] and current[field]~=value
             end
             if clash(named,"name",title:GetText()) or clash(sized,"size",sizeChoice) or clash(timed,"schedule",schedule)
-                or clash(owner~=original.owner,"owner",owner) or clash(moved,"team",team) then
+                or clash(moved,"team",team) then
                 return changedMeanwhile(function() rosterModal(existing) end)
             end
         end
         if named then r.name=title:GetText() end
         if sized then r.size=sizeChoice end
         if timed then r.schedule=schedule end
-        if original and owner~=original.owner then r.owner=owner or r.owner end
         if #r.core>r.size then
             return refuse(string.format(T("The core has %d players and the raid size is %d."),#r.core,r.size))
         end

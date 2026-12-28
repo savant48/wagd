@@ -466,3 +466,37 @@ do
     assert(shownRosters(meta)==shownRosters(gm))
 end
 print("Teams: switcher, member filter, choice, roster form and officer window OK")
+
+-- Transfer ownership: a raid leader hands a roster and its coming events to another one.
+do
+    for _,c in ipairs(clients) do c.language="en" end
+    active=off
+    for _,n in ipairs({LEAD,META}) do assert(off.guild.put("ROSTERS","@"..n,{role="Raid Leader"},"ROSTER_UPD")) end
+    tick(3)
+    local id=roster(lead,"Handover",{LEAD,META,EXP})
+    local now=GetServerTime()
+    local soon=event(lead,id,"Soon",{LEAD,META},{startTs=now+3600,endTs=now+7200})
+    local done=event(lead,id,"Done",{LEAD},{startTs=now-7200,endTs=now-3600})
+    tick(5)
+    active=exp
+    assert(not exp.guild.transfer(id,META),"a raider cannot give it away")
+    active=meta
+    assert(not meta.guild.transfer(id,META),"another raid leader cannot take it")
+    active=lead
+    assert(not lead.guild.transfer(id,EXP),"a raider cannot receive it")
+    assert(lead.guild.transfer(id,META))
+    tick(8)
+    each(function(c,g)
+        active=c
+        assert(g.db.ROSTERS[id].owner==META,c.name)
+        assert(g.db.EVENTS[soon].owner==META and g.db.EVENTS[done].owner==LEAD,c.name)
+        assert(g.db.EVENTS["r:"..soon..":"..LEAD].status=="Confirmed",c.name)
+    end)
+    active=meta
+    assert(meta.guild.manages(meta.guild.db.ROSTERS[id]) and meta.guild.manages(meta.guild.db.EVENTS[soon]))
+    active=lead
+    assert(not lead.guild.manages(lead.guild.db.ROSTERS[id]) and not lead.guild.transfer(id,LEAD))
+    active=meta
+    assert(meta.guild.put("EVENTS",soon,meta.guild.db.EVENTS[soon],"EVENT_UPD"),"the new leader edits the event")
+end
+print("Teams: a roster and its coming events are handed to another raid leader OK")
