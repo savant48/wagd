@@ -2598,9 +2598,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, the LFG alert, the quick panel, two FLB options, eight switches in Tabs and two response buttons.
-        assert(count==15,count)
-        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
+        -- Auto Sync, the LFG alert, the quick panel, the sound, two FLB options, eight switches in Tabs and two response buttons.
+        assert(count==16,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Play a sound with the icon","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do
@@ -2643,7 +2643,7 @@ local function testTabSettings()
                     end
                     assert(page.rail:IsShown()==(page.limit>0))
                     assert((page.w<H.body.w)==(page.limit>0),"the scrollbar takes width only when it is there")
-                    if size[1]==1600 then assert(page.limit==0) end
+                    if size[1]==1600 then assert(page.limit==0,"limit "..page.limit.." w "..page.w.." h "..page.h) end
                 end
             end
         end
@@ -2667,6 +2667,62 @@ local function testTabSettings()
     print("tab settings: hide, restore, independent exchange switches and minimum window OK")
 end
 testTabSettings()
+local function testNotifySound()
+    local N,settings=F.notify,F.guild.settings
+    local saved={sound=settings.sound,pick=settings.soundPick,volume=settings.soundVolume,
+        time=GetTime,play=PlaySoundFile,after=C_Timer.After}
+    local clock,heard=GetTime()+100,{}
+    GetTime=function() return clock end
+    PlaySoundFile=function(path,channel) assert(channel=="Master") heard[#heard+1]=path:match("Sounds\\(.+)$") end
+    C_Timer.After=function() end
+    settings.sound,settings.soundPick,settings.soundVolume=nil,nil,nil
+    local used=0
+    local function raise(kind,key)
+        used=used+1
+        N.set(kind,{key or "sound"..used},{title="x",icon="x",open=function() end})
+    end
+    local function last(expected) assert(heard[#heard]==expected,tostring(heard[#heard])) end
+    raise("lfg") last("sonar-100.ogg")
+    -- A summon interrupts the pause, another group notification does not.
+    raise("summon") last("horn-100.ogg")
+    raise("request") raise("invite")
+    assert(#heard==2,#heard)
+    clock=clock+5
+    raise("invite") last("fanfare-100.ogg")
+    -- Repainting the same key, other icons, and the player's own request stay silent.
+    clock=clock+5
+    raise("lfg","same") local count=#heard
+    clock=clock+5
+    raise("lfg","same") raise("loot") raise("debt") raise("summon","mine:s:1") raise("queue","on:s")
+    assert(#heard==count,#heard)
+    N.setPick("summon","cuckoo") N.setVolume(40) raise("queue") last("cuckoo-40.ogg")
+    clock=clock+5
+    N.setPick("summon","") count=#heard raise("summon") assert(#heard==count)
+    N.setPick("summon","gone") assert(N.pick("summon")=="horn")
+    N.setSoundOn(false) raise("lfg") assert(#heard==count)
+    -- Every listed sound ships in every volume step.
+    for _,sound in ipairs(N.sounds) do
+        for v=N.volumeStep,N.volumeMax,N.volumeStep do
+            local file=assert(io.open("RaidManagerForever/Media/Sounds/"..sound[1].."-"..v..".ogg","rb"),sound[1])
+            file:close()
+        end
+    end
+    -- The Settings block: the bar follows the mouse in steps and saves on release.
+    N.setSoundOn(true)
+    F.openSettings()
+    local page=F.hub.body.scrolls.settings
+    local bar=page.pool.volume[1]
+    bar.done(60)
+    assert(N.volume()==60)
+    last("horn-60.ogg") -- "gone" fell back to the default
+    for _,kind in ipairs({"summon","queue","invite","lfg","request","reply"}) do N.set(kind,{}) end
+    for _,kind in ipairs({"loot","debt"}) do N.set(kind,{}) end
+    F.hub.win:Hide()
+    settings.sound,settings.soundPick,settings.soundVolume=saved.sound,saved.pick,saved.volume
+    GetTime,PlaySoundFile,C_Timer.After=saved.time,saved.play,saved.after
+    print("notification sounds: groups, priority, silence, volume files and settings OK")
+end
+testNotifySound()
 local function testHeader()
     local H,G=F.hub,F.guild
     local saved={key=G.key,w=H.w,h=H.h,off=H.off}
