@@ -237,7 +237,8 @@ local function tick(box,on,ok)
     box:SetAlpha(ok and 1 or .45)
 end
 -- The roll bonus of one row in the live table: what the coming roll takes, and for the one
--- who rolls a tick to leave it out. A grey number stays with the player.
+-- who rolls a tick to leave a penalty out. Points the player chose have no tick. A grey
+-- number stays with the player.
 local function bonusCell(state,r)
     if r.bonus then return signed(r.bonus) end
     local d,B=state.drop,F.bonus
@@ -252,11 +253,15 @@ local function bonusCell(state,r)
         if manager then return color(plain(n),muted),nil,why end
         return ""
     end
+    if n>0 then
+        if manager then return signed(n),nil,"The player chose to use the bonus: it counts in this roll." end
+        return color(plain(n),muted)
+    end
     local applies=on and not B.skipped(d,r.name)
     if manager and L.leader(state.boss) then
         return applies and signed(n) or color(plain(n),muted),{on=applies,ok=not B.off()},
-            B.off() and "Roll bonus is switched off for the whole raid."
-            or applies and "Counts in this roll. Untick to keep the points." or "Left out of this roll."
+            B.off() and "Penalties are switched off for the whole raid."
+            or applies and "The penalty counts in this roll. Untick to leave it out." or "Left out of this roll."
     end
     return (applies or manager) and color(plain(n),muted) or ""
 end
@@ -295,11 +300,19 @@ local function buildTableBody(win,state)
         text(win,x,137,h[3],20,color(h[2],muted),"GameFontHighlightSmall")
     end
     if not history then
-        -- The tick of the column: the roll bonus of the whole raid.
+        -- The tick of the column: the penalties of the whole raid.
         win.all=tickBox(win,792,138,function()
             F.bonus.setOff("*",not F.bonus.off())
             L.refresh()
         end)
+        if win.all.HookScript then
+            win.all:HookScript("OnEnter",function(self)
+                GameTooltip:SetOwner(self,"ANCHOR_TOP")
+                GameTooltip:SetText(T("Penalties of the whole raid. Points a player chose always count."),1,1,1,1,true)
+                GameTooltip:Show()
+            end)
+            win.all:HookScript("OnLeave",function() GameTooltip:Hide() end)
+        end
         win.all:Hide()
     end
     win.rows=u.list(win,16,161,936,382,10,function(row,w,h)
@@ -664,7 +677,7 @@ local function buildBonus()
     w:SetScript("OnDragStart",function() w:StartMoving() end)
     w:SetScript("OnDragStop",function() w:StopMovingOrSizing() end)
     text(w,16,9,420,31,"Roll bonus","GameFontNormalLarge")
-    text(w,16,42,470,20,"Per roster. Bonuses are switched on and off in the loot table.","GameFontHighlightSmall")
+    text(w,16,42,470,20,"Per roster. Penalties are switched on and off in the loot table.","GameFontHighlightSmall")
     w.rosterCaption=text(w,16,70,90,28,color("ROSTER",muted),"GameFontHighlightSmall")
     w.roster=button(w,110,70,374,28,"",function()
         w.picking=not w.picking
@@ -765,7 +778,7 @@ paintBonus=function()
     local list={}
     if not manager then
         for _,v in ipairs(B.own((F.preview or F).name)) do
-            local label=B.enabled((F.preview or F).name) and v.name or v.name.."   "..color(T("off"),muted)
+            local label=(v.balance>0 or B.enabled((F.preview or F).name)) and v.name or v.name.."   "..color(T("off"),muted)
             list[#list+1]={name=(F.preview or F).name,label=label,roster=v.id,balance=v.balance}
         end
     else
@@ -973,12 +986,12 @@ local function paintCard(card)
     local reward=F.questHead[d.id] and F.partner(s.db[s.name].wishlist,d.id)
     local free=L.free(d.id)
     local points,on=F.bonus.ready(s.name)
-    card.mayUse=on and points>0 and not r.auto or false
+    card.mayUse=points and points>0 and not r.auto or false
     if not card.mayUse then card.use=nil end
     tick(card.box,card.use,card.mayUse)
     local label
     if not points then label=T("Use my bonus roll (the roster of this raid is not known)")
-    elseif not on then label=T("Roll bonus is switched off by the raid leader")
+    elseif points<0 and not on then label=T("Your penalty is switched off by the raid leader")
     elseif points<0 then label=T("Penalty %s applies when nobody answers higher than you"):format(plain(points))
     elseif points==0 then label=T("Use my bonus roll (no points)")
     else

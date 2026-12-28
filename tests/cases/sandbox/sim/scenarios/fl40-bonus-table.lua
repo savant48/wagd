@@ -44,7 +44,8 @@ local function rowOf(name)
 end
 local d = b.drops[1]
 expect(win.all:IsShown(), "the header tick")
-expect(rowOf(plus).use:IsShown() and rowOf(minus).use:IsShown(), "ticks for those who compete")
+expect(rowOf(minus).use:IsShown(), "a tick for the penalty")
+expect(not rowOf(plus).use:IsShown(), "no tick over points the player chose")
 expect(not rowOf(idle).use:IsShown(), "no tick without the player's own box")
 expect(not rowOf(low).use:IsShown(), "no tick below a Need")
 saveScene("01-ticks")

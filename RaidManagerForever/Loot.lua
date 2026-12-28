@@ -1236,7 +1236,7 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQBOD]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBODM]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
@@ -1255,7 +1255,7 @@ function L.receive(sender,packet)
     if kind=="B" then
         return F.bonus.hear(sender,body,leader)
     end
-    if kind=="O" then
+    if kind=="M" or kind=="O" then
         return F.bonus.hearOff(sender,body,leader)
     end
     if kind=="T" then

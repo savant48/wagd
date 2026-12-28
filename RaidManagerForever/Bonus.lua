@@ -112,7 +112,8 @@ function B.own(name)
     return list
 end
 
--- The raid leader's switches: "*" for everybody, a name for one player. They last for this
+-- The raid leader's switches take penalties off; points a player chose to use are never
+-- blocked. "*" is for everybody, a name for one player. They last for this
 -- raid only: nothing is saved, the raid is told, and leaving it forgets them.
 local switches={}
 local function offs()
@@ -122,7 +123,7 @@ local function offs()
 end
 function B.off(name) return offs()[name or "*"] or false end
 function B.enabled(name) return not B.off() and not B.off(name) end
--- The ticks of the loot table: this player takes no bonus on this drop. Only the client
+-- The ticks of the loot table: this player takes no penalty on this drop. Only the client
 -- that rolls needs them, so they are neither sent nor saved.
 local skipped=setmetatable({},{__mode="k"})
 function B.skipped(drop,name) return skipped[drop] and skipped[drop][name] or false end
@@ -132,7 +133,8 @@ function B.skip(drop,name,off)
 end
 function B.reset() switches={} skipped=setmetatable({},{__mode="k"}) end
 local function tell(name)
-    L.say("O:"..now()..":"..(offs()[name] and "0" or "1")..name)
+    -- M, not the O of earlier versions: they would block the points too.
+    L.say("M:"..now()..":"..(offs()[name] and "0" or "1")..name)
 end
 function B.setOff(name,off)
     name=name or "*"
@@ -161,7 +163,7 @@ local function spent(id,boss,d,name)
 end
 -- What a player has for the next Need roll of this raid: the balance (nil while the roster
 -- is unknown) and whether the raid leader lets it count. A roll already heard of but not
--- yet in the journal is taken off.
+-- yet in the journal is taken off. The second value: penalties count.
 function B.ready(name)
     if not B.available() then return end
     local id=B.current()
@@ -295,7 +297,7 @@ function B.share()
         announce(id)
         -- The group leader's switches are the ones that count: later comers get them too.
         if UnitIsGroupLeader("player") and F.raiding() then
-            L.say("O:"..now()..":reset")
+            L.say("M:"..now()..":reset")
             for name in pairs(switches) do tell(name) end
         end
     end
@@ -320,8 +322,8 @@ function B.add(name,value,id)
 end
 
 -- Before the roll of a drop. Only those who can win the item compete (L.competes): they lose
--- a penalty by themselves and spend their points if they ticked the box, unless the roller
--- unticked them in the table. Everybody else keeps both, and the tick comes off.
+-- a penalty by themselves, unless the roller switched it off, and spend their points if they
+-- ticked the box, which nobody else can undo. Everybody else keeps both, and the tick comes off.
 function B.apply(boss,d)
     if not B.available() then return end
     B.migrate()
@@ -336,9 +338,9 @@ function B.apply(boss,d)
         return
     end
     for name,r in pairs(d.rows) do
-        if L.competes(d,r) and B.enabled(name) and not B.skipped(d,name) then
+        if L.competes(d,r) then
             local n=B.balance(name,id)
-            if (n<0 or n>0 and r.use)
+            if (n>0 and r.use or n<0 and B.enabled(name) and not B.skipped(d,name))
                 and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
         end
         if not (r.bonus and r.bonus>0) then r.use=nil end
