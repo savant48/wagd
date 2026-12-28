@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.23
+- Quick panel: buttons that would do nothing right now are greyed out, and the tooltip says why. Outside a group these are Loot, Bonus and Summon.
+
 ## 1.4.22
 - Settings → Text size: Small, Normal, Big. Changes the addon's own text only, on top of the UI scale, with no /reload.
 - Professions → By player: a profession header folds its recipes, so the second profession is in view without a long scroll.
