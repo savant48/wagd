@@ -14,7 +14,8 @@ end
 local everyone = { home[1], home[2] } for _, n in ipairs(raid) do everyone[#everyone + 1] = n end
 local ev = raidEvent("Barrow Deeps", { core = everyone, invites = everyone })
 for _, n in ipairs({ raid[2], home[1], home[2] }) do
-    record(n, "EVENTS", "r:" .. ev .. ":" .. n, { event = ev, ts = G2.db.EVENTS[ev].startTs, player = n, role = "RDD", status = "Confirmed" }, "EVENT_RSVP")
+    local start = G2.db.EVENTS[ev].startTs
+    record(n, "EVENTS", "r:" .. ev .. ":" .. n, { event = ev, ts = start, rev = (start - 60) * 1000, player = n, role = "RDD", status = "Confirmed" }, "EVENT_RSVP")
 end
 enterRaid("The Barrow Deeps", 3052)
 lockout("The Barrow Deeps", 3052, 4711)

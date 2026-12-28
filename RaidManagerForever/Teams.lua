@@ -302,7 +302,8 @@ local function moved(old)
     for _,key in ipairs(G.sorted(G.db.EVENTS)) do
         local a=G.db.EVENTS[key]
         local ev=a and a.player==F.name and a.status=="Confirmed" and G.db.EVENTS[a.event]
-        if ev and ev.endTs and G.leftEvent(a.event,ev,F.name) then
+        -- After the start the answer stays: it is closed.
+        if ev and ev.endTs and not G.raidStarted(ev) and G.leftEvent(a.event,ev,F.name) then
             G.put("EVENTS",key,{event=a.event,ts=a.ts,player=F.name,role=a.role,team=G.team(F.name),
                 status=ev.invites[F.name] and "Declined" or "Cancelled"},"EVENT_RSVP",1.5)
         end

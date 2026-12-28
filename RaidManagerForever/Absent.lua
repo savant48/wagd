@@ -81,7 +81,7 @@ function A.show(id,late)
     m:label(16,10,W-70,22,T("Accepted but did not come"),H.gold,U.M.fontMd,true)
     m:button(W-40,8,28,24,"X",A.hide,"plain")
     if late then
-        m:label(16,34,W-32,18,v.title..(v.title~=v.raid and "   •   "..v.raid or ""),H.white,12,true)
+        m:label(16,34,W-32,18,G.plain(v.title)..(v.title~=v.raid and "   •   "..v.raid or ""),H.white,12,true)
         m:label(16,52,W-32,18,date("%d.%m.%Y   %H:%M",v.startTs).."–"..date("%H:%M",v.endTs),H.muted,11)
         m:label(16,72,W-32,18,T("Decide about each player."),H.muted,11)
     else

@@ -308,7 +308,7 @@ local function row(list,e,y,width)
     local names=person(e.borrower).."  "..U.color("›",muted).."  "..person(e.lender)
     local title=list:label(8,y+7,left,18,names,white,M.fontMd,true)
     title:SetAlpha(alpha)
-    local note=date("%d.%m %H:%M",e.createdAt)..(e.comment and "  •  "..e.comment or "")
+    local note=date("%d.%m %H:%M",e.createdAt)..(e.comment and "  •  "..G.plain(e.comment) or "")
     local detail=list:label(8,y+29,left,16,note,muted,M.fontSm)
     detail:SetAlpha(alpha)
     if e.comment then list:full(detail,8,y+29,left,16) end

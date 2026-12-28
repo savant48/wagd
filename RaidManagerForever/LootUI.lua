@@ -171,7 +171,7 @@ local function choose(which,x)
         for _,id in ipairs(F.guild.lootChoice.list) do
             local event=F.guild.db.EVENTS[id]
             if event and not event.deleted then
-                entry(u.stamp(event.startTs).."    "..event.title.."  ("..F.hub.nick(event.owner)..")",function() F.guild.chooseEvent(id) end)
+                entry(u.stamp(event.startTs).."    "..F.guild.plain(event.title).."  ("..F.hub.nick(event.owner)..")",function() F.guild.chooseEvent(id) end)
             end
         end
     end

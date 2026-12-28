@@ -42,7 +42,7 @@ local function status(id,name)
     if a then return a.status end
     return ev and name==ev.owner and "Confirmed" or "Pending"
 end
-local function title(ev) return ev.title and ev.title~="" and ev.title or ev.raid end
+local function title(ev) return ev.title and ev.title~="" and G.plain(ev.title) or ev.raid end
 
 local function joinable(b)
     if not G.active() or b.rl==F.name or F.roster[b.rl] or status(b.event,F.name)~="Confirmed" then return false end
@@ -140,7 +140,7 @@ end
 
 function I.start(id)
     local ev=G.active() and event(id)
-    if not ev or not G.manages(ev) then return end
+    if not ev or G.orphan(ev) or not G.manages(ev) then return end
     if IsInGroup() and not UnitIsGroupLeader("player") then
         F.say("You must be the group leader to start invites.")
         return
@@ -395,7 +395,7 @@ local function headerAction()
     end
     local best,rank
     for id,ev in pairs(G.db.EVENTS) do
-        if not id:match("^%a:") and event(id) and now()>=ev.startTs-3600 and now()<=ev.endTs and G.manages(ev) then
+        if not id:match("^%a:") and event(id) and now()>=ev.startTs-3600 and now()<=ev.endTs and not G.orphan(ev) and G.manages(ev) then
             -- My own event, then one of my team, then anybody's.
             local team=G.eventTeam(ev)
             local score=(ev.owner==F.name and 0 or team and team==G.team(F.name) and 1e10 or 2e10)+ev.startTs
@@ -461,7 +461,7 @@ function I.card(list,id,top,w)
     local action
     if active and active.rl==F.name then action="stop"
     elseif active and joinable(active) then action="join"
-    elseif G.manages(ev) and now()<=ev.endTs and not G.db.EVENTS["l:"..id]
+    elseif not G.orphan(ev) and G.manages(ev) and now()<=ev.endTs and not G.db.EVENTS["l:"..id]
         and (ev.startTs-now()<7200 or date("%Y%m%d",ev.startTs)==date("%Y%m%d",now())) then action="start" end
     if not action then return top end
     list:button(11,top,w-22,M.btnLgH,T(styles[action][1]),function() run(action,id) end,styles[action][2])

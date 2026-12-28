@@ -696,6 +696,8 @@ function H.close()
     H.overlay.frame:Hide()
     H.dialog:begin()
     H.overlay:begin()
+    -- Data that arrived under the dialog is drawn now.
+    if H.stale then H.stale=nil F.guild.refresh() end
 end
 -- The open dropdown of Settings, by key. A dialog, another tab or Escape closes it.
 local openList
