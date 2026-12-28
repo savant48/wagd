@@ -867,14 +867,12 @@ local function guildLayouts(list,people,g)
             if reserve>0 and w-8-reserve<10+roles+6 then buttonY=73 end
             base=buttonY+26
         end
-        -- Alts take their own row under the class line; what lies below moves down.
+        -- An alt says whose it is on its own row under the class line; what lies below moves down.
         c.extra=0
-        if p.alts then
-            local alts={}
-            for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
-            c.alts=T("Alts")..": "..table.concat(alts,", ")
-            heights[c.alts]=heights[c.alts] or list:textHeight(c.alts,w-20,11)
-            c.extra=heights[c.alts]+2
+        if p.altOf then
+            c.altOf=T("Alt of %s"):format(H.nick(p.altOf))
+            heights[c.altOf]=heights[c.altOf] or list:textHeight(c.altOf,w-20,11)
+            c.extra=heights[c.altOf]+2
             base=base+c.extra
             if c.narrow then buttonY=buttonY+c.extra end
         end
@@ -897,10 +895,12 @@ end
 local function guildRow(list,id,g,y,c)
     local p,w=S.people[id],list.w
     local offset=filter~="All" and p.main~=filter
-    local card=list:glow(list:box(0,y,w,50,offset and "rowAlt" or "card"))
+    -- The card takes the class colour; a match by the off spec only is paler.
+    local tint=H.classColors[p.classID] and H.classTint(p)
+    local card=list:glow(list:box(0,y,w,50,tint and (offset and tint.."_dim" or tint) or offset and "rowAlt" or "card"))
     local narrow,available,extra,buttonY=c.narrow,c.available,c.extra,y+c.buttonY
-    if c.alts then
-        local line=list:label(10,y+47,w-20,19,c.alts,muted,11)
+    if c.altOf then
+        local line=list:label(10,y+47,w-20,19,c.altOf,muted,11)
         line:SetWordWrap(true)
         line:SetHeight(extra)
     end
@@ -968,7 +968,7 @@ H.builders[2]=function(s)
     for id,p in ipairs(S.people) do
         local listed=not live or G.members[p.name] and (G.settings.showMembersWithoutAddon or G.usesAddon(p.name))
             and (not only or G.team(p.name)==mine)
-        if listed and (filter=="All" or p.main==filter or p.off==filter) and (p.name.." "..p.classID.." "..p.spec):lower():find(q,1,true) then
+        if listed and (filter=="All" or p.main==filter or p.off==filter) and (p.name.." "..p.classID.." "..p.spec.." "..(p.altOf or "")):lower():find(q,1,true) then
             people[#people+1]=id
         end
     end
