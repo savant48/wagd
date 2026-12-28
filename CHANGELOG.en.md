@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.19
+- Guild members: a large guild with “Show players without the addon” no longer freezes the game.
+
 ## 1.4.18
 - Edit roster → “Transfer ownership”: the owner, an officer or the Guild Master hands a roster and its coming events to another raid leader. It replaces the “Raid Leader” list in that form.
 
