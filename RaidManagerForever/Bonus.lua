@@ -65,12 +65,28 @@ function B.managed()
     return list
 end
 
+-- The journal in its own order. A roll only takes a balance towards zero, so a record
+-- claiming more than there was cannot create points or a penalty.
 function B.balance(name,id)
-    local sum=0
-    for _,v in pairs(journal()) do
-        if v.player==name and v.roster==id then sum=sum+v.n end
+    local list={}
+    for key,v in pairs(journal()) do
+        if v.player==name and v.roster==id then list[#list+1]={key=key,op=v} end
     end
-    return clamp(sum)
+    table.sort(list,function(a,b)
+        if a.op.at~=b.op.at then return a.op.at<b.op.at end
+        local x,y=a.op.item~=nil,b.op.item~=nil
+        if x~=y then return y end
+        return a.key<b.key
+    end)
+    local sum=0
+    for _,e in ipairs(list) do
+        local n=e.op.n
+        if e.op.item~=nil then
+            n=n<0 and math.max(n,-math.max(sum,0)) or math.min(n,math.max(-sum,0))
+        end
+        sum=clamp(sum+n)
+    end
+    return sum
 end
 -- Newest first, for one player of one roster.
 function B.history(name,id)
@@ -87,12 +103,10 @@ function B.history(name,id)
 end
 -- Every roster where the player has something left.
 function B.own(name)
-    local list,sum={},{}
-    for _,v in pairs(journal()) do
-        if v.player==name then sum[v.roster]=(sum[v.roster] or 0)+v.n end
-    end
+    local list={}
     for id,r in pairs(rosters()) do
-        if live(id) and (sum[id] or 0)~=0 then list[#list+1]={id=id,name=r.name,balance=clamp(sum[id])} end
+        local balance=live(id) and B.balance(name,id) or 0
+        if balance~=0 then list[#list+1]={id=id,name=r.name,balance=balance} end
     end
     table.sort(list,function(a,b) return a.name<b.name end)
     return list

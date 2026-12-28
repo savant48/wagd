@@ -2,7 +2,7 @@
 ## Title: RaidManagerForever [Shopping]
 ## Notes: Shopping list for recipe reagents, filled from the Professions page. Turn off to hide its buttons.
 ## Author: RaidManagerForever
-## Version: 1.4.16
+## Version: 1.4.18
 ## Dependencies: RaidManagerForever
 ## SavedVariablesPerCharacter: RaidManagerForeverShoppingDB
 ## IconTexture: Interface\AddOns\RaidManagerForever_Shopping\Media\Cart

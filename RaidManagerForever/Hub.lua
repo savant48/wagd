@@ -556,6 +556,43 @@ function Surface:rows(items,step,draw)
     end
     self:finish(#items*step)
 end
+-- Rows of different heights in a list too long to keep drawn: item i lies from
+-- tops[i] to tops[i+1]. Only what is in view is drawn, with a few rows around it.
+local SPARE=3
+function Surface:window(tops,draw)
+    local n,from,to=#tops-1,nil,nil
+    -- The first item that ends below y.
+    local function at(y)
+        local lo,hi=1,n
+        while lo<hi do
+            local mid=math.floor((lo+hi)/2)
+            if tops[mid+1]>y then hi=mid else lo=mid+1 end
+        end
+        return lo
+    end
+    self.paintRows=function()
+        local first,last=at(self.offset),math.min(n,at(self.offset+self.h))
+        if from and first>=from and last<=to then return end
+        from,to=math.max(1,first-SPARE),math.min(n,last+SPARE)
+        local held=job
+        if held then held.atomic=true end
+        self:begin()
+        for i=from,to do draw(i,tops[i]) end
+        if held then held.atomic=nil end
+    end
+    self:finish(tops[n+1])
+end
+-- The height of a text wrapped to a width, without drawing it.
+function Surface:textHeight(value,width,size)
+    local t=self.ruler
+    if not t then t=U.text(self.frame,0,0,1,1,"") t:Hide() self.ruler=t end
+    U.font(t,size)
+    t:SetWordWrap(true)
+    t:SetWidth(width)
+    t:SetHeight(0)
+    t:SetText(value)
+    return math.ceil(t:GetStringHeight())
+end
 -- Makes a box light up softly while the mouse is on it or on anything inside it.
 -- "host" is the card around it, when that one takes the clicks and must stay dark.
 function Surface:glow(b,host)
@@ -696,6 +733,8 @@ function H.close()
     H.overlay.frame:Hide()
     H.dialog:begin()
     H.overlay:begin()
+    -- Data that arrived under the dialog is drawn now.
+    if H.stale then H.stale=nil F.guild.refresh() end
 end
 -- The open dropdown of Settings, by key. A dialog, another tab or Escape closes it.
 local openList

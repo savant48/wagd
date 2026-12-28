@@ -109,7 +109,7 @@ nextCode=3
 tick(4)
 assert(#g.db.ROSTERS[id].core==2 and not next(h.db.dirty))
 local e=h.id()
-local start=GetServerTime()
+local start=GetServerTime()+10
 h.put("EVENTS",e,{owner=b.name,roster=id,raid="Barrow Deeps",size=10,title="Test Raid",startTs=start,endTs=start+900,
     invites={[a.name]="RDD",[b.name]="HEAL"}},"EVENT_CREATE")
 tick(2)

@@ -25,6 +25,8 @@ function G.shares(d)
     local off=G.settings and G.settings.noSync
     return not (optional[d] and off and off[d])
 end
+-- Text another player wrote, shown as it is: "|" would start a colour or a link.
+function G.plain(s) return type(s)=="string" and (s:gsub("|","||")) or s end
 function G.usesAddon(n)
     return G.members[n] and (n==F.name or G.peers[n] or G.db.WISHLIST[n] or G.db.PROFS[n]) and true or false
 end
@@ -60,7 +62,7 @@ function G.refresh()
             if not H.overlay.frame:IsShown() then
                 H.redraw()
                 F.refresh()
-            end
+            else H.stale=true end
         end
     end)
 end
@@ -194,8 +196,9 @@ local function allowed(d,k,v,n,old,relayed)
         if old and (old.roster~=v.roster or old.player~=v.player or old.n~=v.n) then return false end
         if v.item~=nil then
             -- Spent by a roll: written by whoever rolls, the Master Looter without rights too.
-            local head="s:"..v.roster..":"
-            return type(v.item)=="number" and k:sub(1,#head)==head
+            local head,tail="s:"..v.roster..":",":"..v.player
+            return type(v.item)=="number" and k:sub(1,#head)==head and k:sub(-#tail)==tail
+                and math.abs(v.n)<=F.bonus.limit
         end
         local roster=G.db.ROSTERS[v.roster]
         return kept or roster~=nil and not roster.deleted and G.canWrite(roster.owner,G.validTeam(roster.team),n)
@@ -259,7 +262,13 @@ local function allowed(d,k,v,n,old,relayed)
         end
         return true
     end
-    if v.player then return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts end
+    if v.player then
+        -- An answer given after the raid started changes nothing. Both times must have
+        -- passed, so an answer survives an event that was moved.
+        local ev=v.event and G.db.EVENTS[v.event]
+        if ev and ev.startTs and v.rev and v.rev/1000>=math.max(tonumber(v.ts) or 0,ev.startTs)+60 then return false end
+        return (not v.role or H.roleStyle(v.role)) and type(v.status)=="string" and k=="r:"..v.event..":"..n and v.player==n and v.ts
+    end
     if v.run then
         -- "p:": what a player without rights saw. It counts once two players agree (G.eventLoot).
         local offer=type(v.author)=="string"
@@ -753,6 +762,9 @@ local function receive(p,n,ch)
         end
         if old and old.rev==v.rev then cached={} end
         commit(d,k,v,p.chain)
+        if d=="ROSTERS" and not v.deleted and old and old.owner and old.owner~=v.owner and v.owner==F.name then
+            F.say(string.format(F.T("The roster %s is yours now."),G.plain(v.name)))
+        end
         if resend and G.put(d,k,G.db[d][k],"BANK_UPD") and G.db.dirty[key] then G.db.dirty[key].held=true end
         if s and s.grants and s.grants[k]==n and d=="ROSTERS" and v.by==n then
             s.grants[k]=nil
@@ -908,7 +920,8 @@ function G.scan()
         local cutoff=GetServerTime()-2592000
         for _,d in ipairs({"ROSTERS","EVENTS"}) do
             for k,v in pairs(db[d]) do
-                if (v.deletedAt or v.startTs or v.ts or math.huge)<cutoff then
+                -- A deleted roster is remembered for good, or an old copy would bring it back.
+                if not (d=="ROSTERS" and v.deleted) and (v.deletedAt or v.startTs or v.ts or math.huge)<cutoff then
                     db[d][k],db.dirty[d..":"..k]=nil,nil
                 end
             end

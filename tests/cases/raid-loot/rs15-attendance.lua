@@ -17,7 +17,7 @@ end
 local function night(opts)
     opts = opts or {}
     local w = E.world({ people = { { L, 2, role = opts.role or RL }, { R1, 2, role = RL }, { X, 2 }, { Y, 2 }, { Z, 2 } } })
-    local ev = S.eventBy(opts.owner and w[opts.owner] or w[L], "Night", { invites = all, to = opts.to or 7200 })
+    local ev = S.eventBy(opts.owner and w[opts.owner] or w[L], "Night", { invites = all, from = 5, to = opts.to or 7200 }) -- answers close at the start
     for _, n in ipairs({ X, Z }) do S.as(w[n], w[n].F.guild.rsvp, { id = ev }, "Confirmed") end S.tick(5)
     for _, n in ipairs({ L, R1 }) do watch(w[n]) end
     local g = S.raid({ L, X, Y }, L) S.enter("The Barrow Deeps", nil, 3052)

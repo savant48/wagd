@@ -54,10 +54,11 @@ function G.view()
     end
     local offers=G.offers()
     for id,v in pairs(db.EVENTS) do
-        if not v.deleted and v.startTs and (idx[v.roster] or v.auto) and G.eventShown(id,v) then
+        local orphan=G.orphan(v)
+        if not v.deleted and v.startTs and (idx[v.roster] or v.auto or orphan) and G.eventShown(id,v) then
             local t=date("*t",v.startTs)
-            local e={id=id,group=idx[v.roster],title=v.title,day=t.day,month=t.month,year=t.year,raid=v.raid,
-                time=date("%H:%M",v.startTs).."–"..date("%H:%M",v.endTs),size=v.size,sign={},comment=v.comment,
+            local e={id=id,group=idx[v.roster],orphan=orphan or nil,title=G.plain(v.title),day=t.day,month=t.month,year=t.year,raid=v.raid,
+                time=date("%H:%M",v.startTs).."–"..date("%H:%M",v.endTs),size=v.size,sign={},comment=G.plain(v.comment),
                 owner=person(v.owner),auto=v.auto}
             local came={}
             local loot,unconfirmed=G.eventLoot(id,offers)
@@ -91,7 +92,7 @@ function G.view()
                     status=status,origin=out and "OUTSIDE" or "CORE"}
             end
             for _,n in ipairs(sorted(v.invites)) do if not G.leftEvent(id,v,n) then add(n,v.invites[n]) end end
-            local roster=db.ROSTERS[v.roster or ""]
+            local roster=not orphan and db.ROSTERS[v.roster or ""] or nil
             local members={}
             if roster then
                 for _,list in ipairs({roster.core or {},roster.bench or {}}) do
@@ -252,8 +253,50 @@ function G.move(id,name,dest)
     if next(best) then r.progress=best end
     G.put("ROSTERS",id,r,"ROSTER_UPD",3)
 end
+-- Who may give a roster away: an officer, or the raid leader who owns it.
+function G.transferable(r) return G.admin(F.name) or r.owner==F.name and G.edit(r.owner) end
+-- Who may receive it: officers and raid leaders; a team's roster goes to nobody of another team.
+function G.heir(r,n)
+    if n==r.owner or not G.members[n] or not G.edit(nil,n) then return false end
+    local team,own=G.validTeam(r.team),G.team(n)
+    return G.admin(n) or not team or not own or own==team
+end
+function G.transfer(id,name)
+    local r=G.db.ROSTERS[id]
+    if not r or r.deleted or not G.transferable(r) or not G.heir(r,name) then return end
+    local old,now=r.owner,GetServerTime()
+    -- Its events that have not ended go along, or the new leader could not change them.
+    -- They are sent before the roster: a client that lacks one judges it by the old owner.
+    for _,eid in ipairs(G.sorted(G.db.EVENTS)) do
+        local v=G.db.EVENTS[eid]
+        if v.roster==id and v.owner==old and v.startTs and not v.deleted and not v.auto and v.endTs>now then
+            local ev=G.copy(v)
+            ev.owner=name
+            ev.invites[name]=ev.invites[name] or G.person(name).main
+            G.welcome(ev,G.eventTeam(ev),name)
+            -- An owner counts as coming without an answer: keep that for the one handing over.
+            if old==F.name and not G.raidStarted(ev) and not G.db.EVENTS["r:"..eid..":"..old] then
+                G.rsvp({id=eid},"Confirmed")
+            end
+            G.put("EVENTS",eid,ev,"EVENT_UPD")
+        end
+    end
+    r=G.pruneRoster(r)
+    r.owner=name
+    local best=G.progress(id)
+    if next(best) then r.progress=best end
+    return G.put("ROSTERS",id,r,"ROSTER_UPD",3)
+end
+function G.raidStarted(v) return v and v.startTs and GetServerTime()>=v.startTs or false end
+-- A raid whose roster was deleted: it stays for its loot and attendance.
+function G.orphan(v)
+    local r=not v.auto and G.db.ROSTERS[v.roster or ""]
+    return r and r.deleted or false
+end
 function G.rsvp(e,status)
     local v=G.db.EVENTS[e.id]
+    if not v or v.deleted then F.say(F.T("This event was deleted.")) G.refresh() return end
+    if G.raidStarted(v) then F.say(F.T("The raid has started: answers are closed.")) G.refresh() return end
     G.put("EVENTS","r:"..e.id..":"..F.name,{event=e.id,ts=v.startTs,player=F.name,role=v.invites[F.name] or H.main,status=status,
         team=G.team(F.name)},"EVENT_RSVP",1.5)
 end

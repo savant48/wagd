@@ -138,8 +138,49 @@ local function dropdown(s,x,y,w,height,options,current,change)
     picker.label:SetWidth(w-36)
     H.symbol(picker,11,w-24,8,16,gold)
 end
-local function rosterModal(existing)
+-- A form stays open while officers keep syncing. Saving starts from the record as it is
+-- now and changes only what was changed in the window.
+local function changedMeanwhile(again)
+    F.say(T("Someone else changed this while the window was open. Check and save again."))
+    H.close() H.redraw() again()
+end
+local function gone(message)
+    H.close() F.say(T(message)) G.refresh()
+end
+local rosterModal
+-- Giving a roster to another raid leader happens at once, apart from the form's Save.
+local function transferModal(id)
+    local r=G.db.ROSTERS[id]
+    if not r or r.deleted then return gone("This roster was deleted.") end
+    if not G.transferable(r) then return H.close() end
+    local from,heir=r.owner,false
+    local options={{false,T("Choose a raid leader")}}
+    for _,n in ipairs(G.sorted(G.members)) do
+        if G.heir(r,n) then options[#options+1]={n,H.nick(n)} end
+    end
+    local s=H.modal(466,330,T("Transfer ownership"))
+    s:label(18,46,430,22,G.plain(r.name).."   •   "..T("Raid Leader").."  "..H.nick(from),white,12,true)
+    local note=s:label(18,72,430,54,T("The new raid leader gets this roster and its coming events. Changes not saved in the form are lost."),muted)
+    note:SetWordWrap(true)
+    if #options==1 then
+        local none=s:label(18,140,430,44,T("No one to give it to: an officer or a raid leader of this team is needed."),"negative")
+        none:SetWordWrap(true)
+    else
+        dropdown(s,18,140,430,330,options,false,function(n) heir=n end)
+    end
+    local why=s:label(18,246,430,20,"","negative",10,false,"CENTER")
+    s:button(180,276,128,34,T("Cancel"),function() H.close() rosterModal(id) end)
+    s:button(318,276,130,34,T("Transfer"),function()
+        local current=G.db.ROSTERS[id]
+        if not current or current.deleted then return gone("This roster was deleted.") end
+        if current.owner~=from then return changedMeanwhile(function() transferModal(id) end) end
+        if not heir then why:SetText(T("Choose a raid leader")) return end
+        if G.transfer(id,heir) then H.close() H.redraw() end
+    end,#options>1 and "primary" or "plain")
+end
+function rosterModal(existing)
     local original=existing and G.db.ROSTERS[existing]
+    if existing and (not original or original.deleted) then return gone("This roster was deleted.") end
     local sizeChoice=original and original.size or 10
     local s=H.modal(466,464,T(original and "Edit roster" or "Create new roster"))
     s:label(18,46,240,25,T("Roster name"),muted)
@@ -190,34 +231,68 @@ local function rosterModal(existing)
     local from=s:field(18,278,211,32,"20:00",plan and plan.from or "20:00",nil,true)
     local to=s:field(237,278,211,32,"23:00",plan and plan.to or "23:00",nil,true)
     s:label(18,318,240,24,T("Description"),muted)
-    -- A raid leader who left the team leaves the roster to whoever an officer names.
-    local owner=original and original.owner
-    local heirs=live and original and G.admin(F.name)
-    if heirs then
-        local options={}
-        for _,n in ipairs(G.sorted(G.members)) do
-            if n==owner or G.edit(nil,n) then options[#options+1]={n,H.nick(n)} end
-        end
-        if not G.members[owner] then table.insert(options,1,{owner,owner}) end
-        s:label(258,318,190,24,T("Raid Leader"),muted)
-        dropdown(s,258,344,190,464,options,owner,function(n) owner=n end)
+    local gives=live and original and G.transferable(original)
+    if gives then
+        local who=s:label(258,318,190,24,T("Raid Leader").."  "..H.nick(original.owner),muted)
+        who:SetWordWrap(false)
+        s:button(258,344,190,32,T("Transfer ownership"),function() transferModal(existing) end,"soft")
     end
-    local about=s:field(18,344,heirs and 232 or 430,32,T("For example: evening raids"),plan and plan.note or not plan and old or "",nil,true)
+    local about=s:field(18,344,gives and 232 or 430,32,T("For example: evening raids"),plan and plan.note or not plan and old or "",nil,true)
+    local function days()
+        local out={}
+        for i=1,#weekdays do out[i]=chosen[i] and "1" or "0" end
+        return table.concat(out)
+    end
+    local seen={title=title:GetText(),size=sizeChoice,days=days(),from=from:GetText(),to=to:GetText(),about=about:GetText()}
+    local why=s:label(18,446,430,16,"","negative",10,false,"CENTER")
     if original then
         s:button(18,410,128,34,T("Delete"),function()
-            G.confirm(T("Delete roster?"),function() G.delete("ROSTERS",existing) end)
+            -- Raids that have not started go with their roster; past ones keep their loot.
+            local planned={}
+            for id,v in pairs(G.db.EVENTS) do
+                if v.roster==existing and v.startTs and not v.deleted and not v.auto and v.startTs>GetServerTime()
+                    and G.manages(v) then planned[#planned+1]=id end
+            end
+            local text=#planned>0 and string.format(T("Delete roster and planned events (%d)?"),#planned) or T("Delete roster?")
+            G.confirm(text,function()
+                for _,id in ipairs(planned) do G.delete("EVENTS",id) end
+                G.delete("ROSTERS",existing)
+            end)
         end,"bad")
     end
     s:button(180,410,128,34,T("Cancel"),H.close)
     s:button(318,410,130,34,T(original and "Save" or "Create"),function()
         if not live then return H.demo() end
-        local r=original and G.pruneRoster(original) or {owner=F.name,core={F.name},bench={}}
-        if #r.core>sizeChoice or not title:GetText():find("%S") then return end
-        local schedule=composeSchedule(chosen,from:GetText(),to:GetText(),about:GetText())
-        if not schedule then F.say(T("Check the raid times.")) return end
-        r.name,r.schedule,r.size=title:GetText(),schedule,sizeChoice
-        r.owner=owner or r.owner
+        local current=original and G.db.ROSTERS[existing]
+        if original and (not current or current.deleted) then return gone("This roster was deleted.") end
+        local r=original and G.pruneRoster(current) or {owner=F.name,core={F.name},bench={}}
+        local function refuse(message) why:SetText(message) F.say(message) end
+        if not title:GetText():find("%S") then return refuse(T("Enter a roster name.")) end
         local moved=team~=startTeam
+        local named=not original or title:GetText()~=seen.title
+        local sized=not original or sizeChoice~=seen.size
+        local timed=not original or days()~=seen.days or from:GetText()~=seen.from
+            or to:GetText()~=seen.to or about:GetText()~=seen.about
+        local schedule
+        if timed then
+            schedule=composeSchedule(chosen,from:GetText(),to:GetText(),about:GetText())
+            if not schedule then return refuse(T("Check the raid times.")) end
+        end
+        if original and current~=original then
+            local function clash(mine,field,value)
+                return mine and current[field]~=original[field] and current[field]~=value
+            end
+            if clash(named,"name",title:GetText()) or clash(sized,"size",sizeChoice) or clash(timed,"schedule",schedule)
+                or clash(moved,"team",team) then
+                return changedMeanwhile(function() rosterModal(existing) end)
+            end
+        end
+        if named then r.name=title:GetText() end
+        if sized then r.size=sizeChoice end
+        if timed then r.schedule=schedule end
+        if #r.core>r.size then
+            return refuse(string.format(T("The core has %d players and the raid size is %d."),#r.core,r.size))
+        end
         if #teams>0 and (moved or not original) then r.team=team end
         -- Whoever is on the list now stays on it, from whichever team they are.
         for _,key in ipairs({"core","bench"}) do
@@ -433,6 +508,7 @@ local function eventFields(s,g,height,original)
 end
 local function eventModal(event)
     local original=event and G.db.EVENTS[event.id]
+    if event and (not original or original.deleted) then return gone("This event was deleted.") end
     local g=S.groups[event and event.group or group]
     local height=H.h-22
     local s=H.modal(650,height,T(original and "Edit event" or "Create raid event").."   •   "..T(g.name or names[group]))
@@ -469,20 +545,32 @@ local function eventModal(event)
         updateCount()
         local bg=list:box(0,y,list.w,29,"inset")
         local label=list:label(10,y,237,29,H.name(p),white,12,true)
-        local main,off
-        local function selectRole(useOff)
-            invited[p.name]=useOff and p.off or p.main
+        local main,off,kept
+        -- The saved role stays until a role is clicked, also when the profile no longer has it.
+        local saved=original and original.invites[p.name]
+        local function paint(role)
             local style=H.roleStyle(p.main)
-            F.ui.style(main,style[1],not useOff and "found" or nil)
-            main:SetAlpha(useOff and .5 or 1)
+            F.ui.style(main,style[1],role==p.main and "found" or nil)
+            main:SetAlpha(role==p.main and 1 or .5)
             if off then
-                F.ui.style(off,"role_off",useOff and "found" or nil)
-                off:SetAlpha(useOff and 1 or .55)
+                F.ui.style(off,"role_off",role==p.off and "found" or nil)
+                off:SetAlpha(role==p.off and 1 or .55)
+            end
+            if kept then
+                F.ui.style(kept,"role_off",role==saved and "found" or nil)
+                kept:SetAlpha(role==saved and 1 or .55)
             end
         end
-        main=list:button(255,y+5,46,19,p.main,function() selectRole(false) end,H.roleStyle(p.main),nil,false,10)
-        if p.off then off=list:button(307,y+5,46,19,p.off,function() selectRole(true) end,"plain",nil,false,10) end
-        selectRole(original and p.off and original.invites[p.name]==p.off)
+        local function selectRole(role)
+            invited[p.name]=role
+            paint(role)
+        end
+        main=list:button(255,y+5,46,19,p.main,function() selectRole(p.main) end,H.roleStyle(p.main),nil,false,10)
+        if p.off then off=list:button(307,y+5,46,19,p.off,function() selectRole(p.off) end,"plain",nil,false,10) end
+        if saved and saved~=p.main and saved~=p.off then
+            kept=list:button(359,y+5,46,19,saved,function() selectRole(saved) end,"plain",nil,false,10)
+        end
+        selectRole(saved or p.main)
         local roleSource=list:label(363,y,list.w-(live and 401 or 375),29,T(source),muted,11,false,"RIGHT")
         if live and p.name~=(original and original.owner or F.name) then
             local remove
@@ -490,6 +578,7 @@ local function eventModal(event)
                 invited[p.name]=nil
                 main:Hide() label:Hide() roleSource:Hide() bg:Hide() remove:Hide()
                 if off then off:Hide() end
+                if kept then kept:Hide() end
                 updateCount()
             end,"bad")
         end
@@ -523,15 +612,55 @@ local function eventModal(event)
         append(live and S.people[S.index[name]] or {name=name,main="RDD",classID="UNKNOWN"},"Outside roster")
         guest:SetText("")
     end,"soft")
+    -- What the form showed when it opened.
+    local initial=original and read()
+    local shown={}
+    for n,role in pairs(invited) do shown[n]=role end
+    local everyoneAtStart=everyone
+    -- The record as it is now, with only what was changed here; nil when both changed one thing.
+    local function merge(current,v)
+        local out,clash=G.copy(current),false
+        for _,k in ipairs({"title","comment","raid","startTs","endTs"}) do
+            if v[k]~=initial[k] then
+                if current[k]~=original[k] and current[k]~=v[k] then clash=true end
+                out[k]=v[k]
+            end
+        end
+        if everyone~=everyoneAtStart then
+            if current.team~=original.team and current.team~=everyone then clash=true end
+            out.team=everyone
+        end
+        local names={}
+        for n in pairs(shown) do names[n]=true end
+        for n in pairs(invited) do names[n]=true end
+        for n in pairs(names) do
+            if invited[n]~=shown[n] then
+                if current.invites[n]~=original.invites[n] and current.invites[n]~=invited[n] then clash=true end
+                out.invites[n]=invited[n]
+            end
+        end
+        for n in pairs(current.invites) do
+            if not invited[n] and G.leftEvent(event.id,original,n) then out.invites[n]=nil end
+        end
+        if clash or out.endTs<=out.startTs then return end
+        return out
+    end
     s:button(18,height-54,135,36,T("Cancel"),H.close)
     s:button(166,height-54,466,36,T(original and "Save" or "Create event and notify players"),function()
         if not live then return H.demo() end
+        local current=original and G.db.EVENTS[event.id]
+        if original and (not current or current.deleted) then return gone("This event was deleted.") end
         local v=read()
         if not v then return end
-        invited[v.owner]=invited[v.owner] or H.main
-        v.invites,v.team=invited,everyone
-        v.guests=original and G.copy(original.guests) or nil
-        for n in pairs(invited) do G.welcome(v,G.eventTeam(v),n) end
+        if original and current~=original and initial then
+            v=merge(current,v)
+            if not v then return changedMeanwhile(function() eventModal(event) end) end
+        else
+            invited[v.owner]=invited[v.owner] or H.main
+            v.invites,v.team=invited,everyone
+            v.guests=original and G.copy(original.guests) or nil
+        end
+        for n in pairs(v.invites) do G.welcome(v,G.eventTeam(v),n) end
         if G.put("EVENTS",event and event.id or G.id(),v,event and "EVENT_UPD" or "EVENT_CREATE") then
             H.close() H.redraw()
         end
@@ -707,42 +836,80 @@ local function roster(s,g)
     end
     return y
 end
-local function guildRow(list,id,g,y)
+-- Where everything in each member's card goes. The list draws only the cards in view,
+-- but needs every height to lay them out.
+local function guildLayouts(list,people,g)
+    local w,edit=list.w,g and canEdit()
+    local rosters,widths,heights={},{},{}
+    for i,r in ipairs(S.groups) do
+        if i<=(S.shown or i) then
+            for _,members in ipairs({r.core,r.bench}) do
+                for _,id in ipairs(members) do
+                    local of=rosters[id] or {}
+                    rosters[id]=of
+                    if of[#of]~=i then of[#of+1]=i end
+                end
+            end
+        end
+    end
+    local cards,tops={},{0}
+    for n,id in ipairs(people) do
+        local p=S.people[id]
+        local c={bench=edit and not has(g.bench,id),core=edit and not has(g.core,id),badges={}}
+        local reserve=(c.bench and 54 or 0)+(c.core and 59 or 0)
+        local roles=p.off and 81 or 40
+        -- A narrow list gives the name a full line and moves roles and buttons down.
+        c.narrow=w-8-reserve-roles-22<120
+        c.available=c.narrow and w-28 or w-8-reserve-roles-22
+        local base,buttonY=50,7
+        if c.narrow then
+            buttonY=47
+            if reserve>0 and w-8-reserve<10+roles+6 then buttonY=73 end
+            base=buttonY+26
+        end
+        -- Alts take their own row under the class line; what lies below moves down.
+        c.extra=0
+        if p.alts then
+            local alts={}
+            for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
+            c.alts=T("Alts")..": "..table.concat(alts,", ")
+            heights[c.alts]=heights[c.alts] or list:textHeight(c.alts,w-20,11)
+            c.extra=heights[c.alts]+2
+            base=base+c.extra
+            if c.narrow then buttonY=buttonY+c.extra end
+        end
+        c.buttonY=buttonY
+        local x,top=10,base+2
+        for _,i in ipairs(rosters[id] or {}) do
+            local text=T(names[i])
+            -- A long name is cut at the card's edge; hovering shows it whole.
+            widths[i]=widths[i] or H.measure(text,11,true)+14
+            local width=math.min(widths[i],w-17)
+            if x+width>w-7 then x,top=10,top+21 end
+            c.badges[#c.badges+1]={x=x,top=top,width=width,text=text,cut=widths[i]>width}
+            x=x+width+5
+        end
+        c.height=x==10 and base or top+25
+        cards[n],tops[n+1]=c,tops[n]+c.height+8
+    end
+    return cards,tops
+end
+local function guildRow(list,id,g,y,c)
     local p,w=S.people[id],list.w
     local offset=filter~="All" and p.main~=filter
     local card=list:glow(list:box(0,y,w,50,offset and "rowAlt" or "card"))
-    local bench=g and canEdit() and not has(g.bench,id)
-    local core=g and canEdit() and not has(g.core,id)
-    local reserve=(bench and 54 or 0)+(core and 59 or 0)
-    local roles=p.off and 81 or 40
-    -- A narrow list gives the name a full line and moves roles and buttons down.
-    local narrow=w-8-reserve-roles-22<120
-    local available=narrow and w-28 or w-8-reserve-roles-22
-    local base,buttonY=50,y+7
-    if narrow then
-        buttonY=y+47
-        if reserve>0 and w-8-reserve<10+roles+6 then buttonY=y+73 end
-        base=buttonY-y+26
-    end
-    -- Alts take their own row under the class line; what lies below moves down.
-    local extra=0
-    if p.alts then
-        local alts={}
-        for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
-        local line=list:label(10,y+47,w-20,19,T("Alts")..": "..table.concat(alts,", "),muted,11)
+    local narrow,available,extra,buttonY=c.narrow,c.available,c.extra,y+c.buttonY
+    if c.alts then
+        local line=list:label(10,y+47,w-20,19,c.alts,muted,11)
         line:SetWordWrap(true)
-        line:SetHeight(0)
-        extra=math.ceil(line:GetStringHeight())+2
         line:SetHeight(extra)
-        base=base+extra
-        if narrow then buttonY=buttonY+extra end
     end
     local right=w-8
-    if bench then
+    if c.bench then
         right=right-54
         list:button(right,buttonY,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
     end
-    if core then
+    if c.core then
         right=right-59
         list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
     end
@@ -756,19 +923,11 @@ local function guildRow(list,id,g,y)
     local team=live and G.teamName(G.team(p.name))
     local about=list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(team and "   •   "..team or "")..(p.note and "   •   "..p.note or ""),muted,11)
     list:full(about,10,y+28,w-20,19)
-    local x,top=10,y+base+2
-    for i,r in ipairs(S.groups) do
-        if i<=(S.shown or i) and (has(r.core,id) or has(r.bench,id)) then
-            local text=T(names[i])
-            local width=H.measure(text,11,true)+14
-            if x+width>w-7 then x,top=10,top+21 end
-            list:badge(x,top,width,17,text,"cbd5e1","badge")
-            x=x+width+5
-        end
+    for _,b in ipairs(c.badges) do
+        local label=list:badge(b.x,y+b.top,b.width,17,b.text,"cbd5e1","badge")
+        if b.cut then list:full(label,b.x,y+b.top,b.width,17) end
     end
-    local height=x==10 and base or top-y+25
-    card:SetHeight(height)
-    return y+height+8
+    card:SetHeight(c.height)
 end
 H.builders[2]=function(s)
     view()
@@ -851,9 +1010,8 @@ H.builders[2]=function(s)
         end,filter==r and "primary" or "plain")
     end
     local list=s:scroll("guild",x+13,187+offset,width-21,h-200-offset)
-    local y=0
-    for _,id in ipairs(people) do y=guildRow(list,id,g,y) end
-    list:finish(y)
+    local cards,tops=guildLayouts(list,people,g)
+    list:window(tops,function(i,y) guildRow(list,people[i],g,y,cards[i]) end)
 end
 
 
@@ -912,7 +1070,7 @@ local function eventCard(list,index,y)
     -- A narrow day panel stacks everything that otherwise shares a line.
     local narrow=w<250
     list:label(11,y+39,96,18,e.time,white,11)
-    local leader=e.auto and T("Auto-created")
+    local leader=e.auto and T("Auto-created") or e.orphan and T("Roster deleted")
         or T("RL").."  "..H.name(S.people[S.groups[e.group].leader])
     if narrow then list:label(11,y+57,w-22,18,leader,white,10,true)
     else list:label(107,y+39,w-118,18,leader,white,10,true,"RIGHT") end
@@ -929,15 +1087,21 @@ local function eventCard(list,index,y)
     list:box(11,rule,w-22,1,"divider")
     local action,below=rule+10,rule+46
     local mine=invited(e)
+    -- Answers close when the raid starts.
+    local closed=live and G.raidStarted(G.db.EVENTS[e.id])
+    local function answer(status)
+        if not live then return H.demo end
+        if not closed then return function() G.rsvp(e,status) end end
+    end
     if run then
         local title=T("Loot Table").."    •    "..string.format(T("Bosses %d   /   Items %d"),#run.bosses,drops)
         list:button(11,action,w-22,27,title,function() eventHistory(e) end,"on",nil,false,11)
     elseif mine and mine.origin~="OUTSIDE" then
         local half=narrow and w-22 or (w-29)/2
-        list:button(11,action,half,27,T("Confirm"),live and function() G.rsvp(e,"Confirmed") end or H.demo,mine.status=="Confirmed" and "goodActive" or "good")
-        list:button(narrow and 11 or 18+half,narrow and action+31 or action,half,27,T("Decline"),live and function() G.rsvp(e,"Declined") end or H.demo,mine.status=="Declined" and "badActive" or "bad")
+        list:button(11,action,half,27,T("Confirm"),answer("Confirmed"),mine.status=="Confirmed" and "goodActive" or closed and "plain" or "good")
+        list:button(narrow and 11 or 18+half,narrow and action+31 or action,half,27,T("Decline"),answer("Declined"),mine.status=="Declined" and "badActive" or closed and "plain" or "bad")
     else
-        list:button(11,action,w-22,27,T(mine and "Cancel signup" or "Sign up"),live and function() G.rsvp(e,mine and "Cancelled" or "Confirmed") end or H.demo,mine and "bad" or "soft")
+        list:button(11,action,w-22,27,T(mine and "Cancel signup" or "Sign up"),answer(mine and "Cancelled" or "Confirmed"),closed and "plain" or mine and "bad" or "soft")
     end
     local inside,outside={},{}
     for _,a in ipairs(e.sign) do table.insert(a.origin=="OUTSIDE" and outside or inside,a) end
@@ -964,8 +1128,9 @@ local function eventCard(list,index,y)
             end
         end
         if G.manages(G.db.EVENTS[e.id]) then
-            if not e.auto then list:button(11,top,(w-30)/2,24,T("Edit event"),function() eventModal(e) end) end
-            list:button(e.auto and 11 or 19+(w-30)/2,top,e.auto and w-22 or (w-30)/2,24,T("Delete"),function()
+            local fixed=e.auto or e.orphan
+            if not fixed then list:button(11,top,(w-30)/2,24,T("Edit event"),function() eventModal(e) end) end
+            list:button(fixed and 11 or 19+(w-30)/2,top,fixed and w-22 or (w-30)/2,24,T("Delete"),function()
                 G.confirm(T("Delete event?"),function() G.delete("EVENTS",e.id) end)
             end,"bad")
             top=top+31
