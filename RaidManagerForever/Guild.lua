@@ -836,42 +836,80 @@ local function roster(s,g)
     end
     return y
 end
-local function guildRow(list,id,g,y)
+-- Where everything in each member's card goes. The list draws only the cards in view,
+-- but needs every height to lay them out.
+local function guildLayouts(list,people,g)
+    local w,edit=list.w,g and canEdit()
+    local rosters,widths,heights={},{},{}
+    for i,r in ipairs(S.groups) do
+        if i<=(S.shown or i) then
+            for _,members in ipairs({r.core,r.bench}) do
+                for _,id in ipairs(members) do
+                    local of=rosters[id] or {}
+                    rosters[id]=of
+                    if of[#of]~=i then of[#of+1]=i end
+                end
+            end
+        end
+    end
+    local cards,tops={},{0}
+    for n,id in ipairs(people) do
+        local p=S.people[id]
+        local c={bench=edit and not has(g.bench,id),core=edit and not has(g.core,id),badges={}}
+        local reserve=(c.bench and 54 or 0)+(c.core and 59 or 0)
+        local roles=p.off and 81 or 40
+        -- A narrow list gives the name a full line and moves roles and buttons down.
+        c.narrow=w-8-reserve-roles-22<120
+        c.available=c.narrow and w-28 or w-8-reserve-roles-22
+        local base,buttonY=50,7
+        if c.narrow then
+            buttonY=47
+            if reserve>0 and w-8-reserve<10+roles+6 then buttonY=73 end
+            base=buttonY+26
+        end
+        -- Alts take their own row under the class line; what lies below moves down.
+        c.extra=0
+        if p.alts then
+            local alts={}
+            for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
+            c.alts=T("Alts")..": "..table.concat(alts,", ")
+            heights[c.alts]=heights[c.alts] or list:textHeight(c.alts,w-20,11)
+            c.extra=heights[c.alts]+2
+            base=base+c.extra
+            if c.narrow then buttonY=buttonY+c.extra end
+        end
+        c.buttonY=buttonY
+        local x,top=10,base+2
+        for _,i in ipairs(rosters[id] or {}) do
+            local text=T(names[i])
+            -- A long name is cut at the card's edge; hovering shows it whole.
+            widths[i]=widths[i] or H.measure(text,11,true)+14
+            local width=math.min(widths[i],w-17)
+            if x+width>w-7 then x,top=10,top+21 end
+            c.badges[#c.badges+1]={x=x,top=top,width=width,text=text,cut=widths[i]>width}
+            x=x+width+5
+        end
+        c.height=x==10 and base or top+25
+        cards[n],tops[n+1]=c,tops[n]+c.height+8
+    end
+    return cards,tops
+end
+local function guildRow(list,id,g,y,c)
     local p,w=S.people[id],list.w
     local offset=filter~="All" and p.main~=filter
     local card=list:glow(list:box(0,y,w,50,offset and "rowAlt" or "card"))
-    local bench=g and canEdit() and not has(g.bench,id)
-    local core=g and canEdit() and not has(g.core,id)
-    local reserve=(bench and 54 or 0)+(core and 59 or 0)
-    local roles=p.off and 81 or 40
-    -- A narrow list gives the name a full line and moves roles and buttons down.
-    local narrow=w-8-reserve-roles-22<120
-    local available=narrow and w-28 or w-8-reserve-roles-22
-    local base,buttonY=50,y+7
-    if narrow then
-        buttonY=y+47
-        if reserve>0 and w-8-reserve<10+roles+6 then buttonY=y+73 end
-        base=buttonY-y+26
-    end
-    -- Alts take their own row under the class line; what lies below moves down.
-    local extra=0
-    if p.alts then
-        local alts={}
-        for i,name in ipairs(p.alts) do alts[i]=H.nick(name) end
-        local line=list:label(10,y+47,w-20,19,T("Alts")..": "..table.concat(alts,", "),muted,11)
+    local narrow,available,extra,buttonY=c.narrow,c.available,c.extra,y+c.buttonY
+    if c.alts then
+        local line=list:label(10,y+47,w-20,19,c.alts,muted,11)
         line:SetWordWrap(true)
-        line:SetHeight(0)
-        extra=math.ceil(line:GetStringHeight())+2
         line:SetHeight(extra)
-        base=base+extra
-        if narrow then buttonY=buttonY+extra end
     end
     local right=w-8
-    if bench then
+    if c.bench then
         right=right-54
         list:button(right,buttonY,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
     end
-    if core then
+    if c.core then
         right=right-59
         list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
     end
@@ -885,22 +923,11 @@ local function guildRow(list,id,g,y)
     local team=live and G.teamName(G.team(p.name))
     local about=list:label(10,y+28,w-20,19,p.classID:sub(1,1)..p.classID:sub(2):lower().."   •   "..p.spec..(team and "   •   "..team or "")..(p.note and "   •   "..p.note or ""),muted,11)
     list:full(about,10,y+28,w-20,19)
-    local x,top=10,y+base+2
-    for i,r in ipairs(S.groups) do
-        if i<=(S.shown or i) and (has(r.core,id) or has(r.bench,id)) then
-            local text=T(names[i])
-            -- A long name is cut at the card's edge; hovering shows it whole.
-            local full=H.measure(text,11,true)+14
-            local width=math.min(full,w-17)
-            if x+width>w-7 then x,top=10,top+21 end
-            local label=list:badge(x,top,width,17,text,"cbd5e1","badge")
-            if full>width then list:full(label,x,top,width,17) end
-            x=x+width+5
-        end
+    for _,b in ipairs(c.badges) do
+        local label=list:badge(b.x,y+b.top,b.width,17,b.text,"cbd5e1","badge")
+        if b.cut then list:full(label,b.x,y+b.top,b.width,17) end
     end
-    local height=x==10 and base or top-y+25
-    card:SetHeight(height)
-    return y+height+8
+    card:SetHeight(c.height)
 end
 H.builders[2]=function(s)
     view()
@@ -983,9 +1010,8 @@ H.builders[2]=function(s)
         end,filter==r and "primary" or "plain")
     end
     local list=s:scroll("guild",x+13,187+offset,width-21,h-200-offset)
-    local y=0
-    for _,id in ipairs(people) do y=guildRow(list,id,g,y) end
-    list:finish(y)
+    local cards,tops=guildLayouts(list,people,g)
+    list:window(tops,function(i,y) guildRow(list,people[i],g,y,cards[i]) end)
 end
 
 
