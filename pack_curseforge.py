@@ -57,6 +57,7 @@ def build_archive(repo: Path) -> Path:
         "Media/Symbols.tga",
         "Media/Coins.tga",
         "Media/Home.tga",
+        "Media/Water.tga",
         "Media/Ring.tga",
         "Media/Round/Fill.tga",
         "Media/Round/Rim2.tga",
