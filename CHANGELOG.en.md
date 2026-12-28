@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.17
+- Rosters and events: if another officer changed the record while your window was open, Save no longer overwrites their changes. When both changed the same thing, the window opens again.
+- Edit event no longer changes an invited player's saved role.
+- Deleting a roster deletes its planned events; past ones stay in the calendar, marked “Roster deleted”.
+- A deleted roster no longer comes back after a month.
+- Confirm, Decline and Sign up close when the raid starts.
+- Fixed a Lua error on the card of a deleted event; the roster form says why it cannot save.
+- Roll bonus: taking points after a roll can no longer turn a balance into its opposite.
+- A long roster name no longer runs past the member card. Other players' text with “|” is shown as written.
+
 ## 1.4.16
 - Raid Loot: a repeated kill event, however late, no longer adds the boss a second time.
 - Cyrillic in notes and comments no longer depends on the language settings of the computer.
