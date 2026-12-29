@@ -108,7 +108,7 @@ local function member(s,c,id,x,y,w,place,at)
     end
     local badges={}
     local twice=#(at[id] or {})>1
-    if place=="bench" or place~=p.main then badges[1]={p.main}
+    if place=="bench" or place~=p.main then badges[1]={F.spec.badge(p)}
     elseif p.off then badges[1]={p.off,true} end
     local inner=twice and w-29 or w
     card(s,p,x,y,inner,badges)
@@ -198,7 +198,7 @@ local function unassigned(s,x,y,w,h,at)
             list:grab(box,{name=p.name,main=p.main,from="guild",h=29,paint=desk.carried(p)})
         end
         dot(list,p,0,top)
-        local badges={{p.main}}
+        local badges={{F.spec.badge(p)}}
         if p.off and H.measure(p.name,11)<=list.w-18-6-78 then badges[2]={p.off,true} end
         card(list,p,0,top,list.w,badges,18)
     end)
@@ -213,13 +213,25 @@ H.builders[H.BOARD]=function(s)
     -- Header.
     local team=live and G.shownTeam()
     -- The arrows of the history stand before it, as in the usual header.
-    local x=108
-    H.symbol(s:box(76,7,24,24,"chromeless"),2,3,3,18,gold)
-    -- What the size buttons, the page turner and the cross leave.
-    local room=w-x-24-54-134
-    for _,n in ipairs({10,20,40}) do if count[n] or n==size then room=room-70 end end
-    local title=s:label(x,0,room,M.headerH,T("Rosters").."  •  "..(team and G.teamName(team) or H.title()),gold,M.fontLg,true)
-    x=x+math.min(room,title:GetStringWidth())+24
+    local left=232
+    local room=w-20-left-GAP
+    local per=math.max(1,math.min(#columns,math.floor((room+GAP)/(MIN+GAP))))
+    -- What the size buttons, the page turner and the cross leave. The name is never cut:
+    -- first the word before it goes, then the icon.
+    local x,free=108,w-24-54-(#columns>per and 134 or 0)
+    for _,n in ipairs({10,20,40}) do if count[n] or n==size then free=free-70 end end
+    local name=team and G.teamName(team) or H.title()
+    local title=s:label(x,0,1000,M.headerH,T("Rosters").."  •  "..name,gold,M.fontLg,true)
+    title:SetWidth(0)
+    local wide=H.wholeText(title)
+    if x+wide>free then title:SetText(name) wide=H.wholeText(title) end
+    if x+wide>free then
+        x=76
+        title:ClearAllPoints()
+        U.place(title,x,0,1000,M.headerH)
+        title:SetWidth(0)
+    else H.symbol(s:box(76,7,24,24,"chromeless"),2,3,3,18,gold) end
+    x=x+wide+24
     for _,n in ipairs({10,20,40}) do
         if count[n] or n==size then
             s:button(x,7,64,M.btnH,n.." ("..(count[n] or 0)..")",n~=size and function() B.open(n) end or nil,n==size and "on" or "plain")
@@ -230,9 +242,6 @@ H.builders[H.BOARD]=function(s)
 
     local top=M.headerH+10
     local ph=h-top-10
-    local left=232
-    local room=w-20-left-GAP
-    local per=math.max(1,math.min(#columns,math.floor((room+GAP)/(MIN+GAP))))
     first=math.max(1,math.min(first,#columns-per+1))
     local right=w-54
     if #columns>per then

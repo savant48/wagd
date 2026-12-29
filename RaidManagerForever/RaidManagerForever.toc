@@ -23,6 +23,7 @@ Notify.lua
 GearUI.lua
 Hub.lua
 Nav.lua
+Spec.lua
 ThemeEditor.lua
 Sync.lua
 Alts.lua

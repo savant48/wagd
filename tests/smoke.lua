@@ -2810,6 +2810,14 @@ local function testHeader()
     H.draw()
     title,plate=parts()
     assert(plate.relativeTo==title.relativeTo+title:GetStringWidth()+16)
+    -- The longest name the game allows is whole, at its usual size, and pushes the player on.
+    G.key="Alliance:"..string.rep("W",24)
+    H.off="HEAL"
+    H.draw()
+    title,plate=parts()
+    assert(title and title.value==string.rep("W",24))
+    assert(plate.relativeTo==title.relativeTo+title:GetStringWidth()+16)
+    assert(plate.relativeTo+plate.width<=H.w-233,"the player reaches the next button")
     G.key,H.w,H.h,H.off=saved.key,saved.w,saved.h,saved.off
     H.draw()
     H.win:Hide()
@@ -4582,6 +4590,58 @@ local function testNavigation()
     print("history: back, forward, what returns, what is skipped, dialogs, guide, mouse buttons OK")
 end
 testNavigation()
+-- The role by the talents: the points of the three trees, as the game's talent window counts them.
+local function testTalents()
+    local H,R,G=F.hub,F.spec,F.guild
+    local me,db=F.me,RaidManagerForeverDB
+    local saved={me.main,me.off,me.class,db.autoRole,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel}
+    local lines={PALADIN={594,267,184},DRUID={574,134,573},PRIEST={613,56,78},MAGE={237,8,6}}
+    local points,sent={{0,0,0},{0,0,0}},0
+    C_SpecializationInfo={GetCombatConfigIDForSpecGroup=function(n) return points[n] and 100+n end}
+    C_Traits={GetConfigInfo=function() return {treeIDs={1}} end,
+        GetGroupDisplayInfoByTreeID=function()
+            local out={} for i,l in ipairs(lines[me.class]) do out[i]={groupID=i,skillLineID=l} end return out
+        end,
+        GetGroupCurrencyInfo=function(config,ids)
+            local out={} for i=#ids,1,-1 do out[#out+1]={traitNodeGroupID=ids[i],currencyInfos={{spent=points[config-100][i]}}} end return out
+        end}
+    G.profile=function() sent=sent+1 end
+    UnitLevel=function() return 60 end
+    local function fresh(class,main,a,b,c)
+        me.class,me.main,me.off,db.autoRole,sent=class,main,nil,nil,0
+        points[1]={a,b,c}
+        R.apply()
+        return me.main
+    end
+    assert(fresh("PALADIN",nil,0,11,40)=="MDD" and sent==1 and H.main=="MDD" and not H.unsure)
+    assert(fresh("PALADIN",nil,31,20,0)=="HEAL" and fresh("PALADIN",nil,0,40,11)=="TANK")
+    assert(fresh("DRUID",nil,31,0,20)=="RDD" and fresh("PRIEST",nil,20,31,0)=="HEAL" and fresh("MAGE",nil,0,0,51)=="RDD")
+    -- The old default RDD is corrected; another role was chosen by hand and stays.
+    assert(fresh("PALADIN","RDD",0,40,11)=="TANK" and fresh("PALADIN","HEAL",0,40,11)=="HEAL" and sent==0)
+    -- No points: nothing is set, and the plate asks.
+    assert(fresh("PALADIN",nil,0,0,0)==nil and sent==0)
+    R.show() assert(H.unsure and H.main=="MDD")
+    -- A respec is followed, but not half way; the second group and a repeat change nothing.
+    fresh("PALADIN",nil,0,11,40)
+    points[1]={5,0,0} R.apply() assert(me.main=="MDD" and sent==1)
+    points[1]={0,0,0} points[2]={51,0,0} me.off="HEAL"
+    points[1]={11,40,0} R.apply() assert(me.main=="TANK" and me.off=="HEAL" and sent==2)
+    R.apply() assert(sent==2)
+    -- A choice by hand wins until "By talents".
+    me.main="HEAL" R.byHand() R.apply() assert(me.main=="HEAL" and not R.auto())
+    R.byTalents() assert(me.main=="TANK" and R.auto())
+    -- A client that answers with an error changes nothing.
+    C_Traits.GetGroupCurrencyInfo=function() error("no") end
+    assert(R.detect()==nil)
+    -- Other players: what an old version sent for want of a choice, and what nobody knows.
+    assert(R.of("PALADIN","RDD")=="MDD" and R.of("MAGE",nil)=="RDD" and R.of("SHAMAN","RDD")=="RDD")
+    local role,unsure=R.of("PALADIN",nil) assert(role=="MDD" and unsure)
+    role,unsure=R.of("ROGUE",nil) assert(role=="MDD" and not unsure)
+    me.main,me.off,me.class,db.autoRole,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel=unpack(saved,1,11)
+    H.draw()
+    print("role by talents: trees, old default, respec, own choice, unknown players OK")
+end
+testTalents()
 
 local function testTierPiece()
     local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece}

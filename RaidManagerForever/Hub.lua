@@ -37,6 +37,11 @@ local roleStyles={
     MDD={"role_MDD",roleColors.MDD}, RDD={"role_RDD",roleColors.RDD},
     off={"role_off","roleOffText"},
 }
+-- The whole width of a label, whatever is cut on the screen.
+function H.wholeText(label)
+    local measure=label.GetUnboundedStringWidth or label.GetStringWidth
+    return math.ceil(measure(label))
+end
 function H.roleStyle(r) return roleStyles[r] end
 function H.classTint(p) return "class_"..tostring(p.classID) end
 
@@ -443,7 +448,8 @@ function Surface:badge(x,y,w,h,label,tint,variant)
 end
 function Surface:role(x,y,r,off)
     if not r then return end
-    local t=roleStyles[off and "off" or r]
+    -- "?" stands for a player whose role nobody knows yet.
+    local t=roleStyles[(off or r=="?") and "off" or r]
     self:box(x,y,M.roleW,M.roleH,t[1])
     return self:label(x,y,M.roleW,M.roleH,r,t[2],M.fontXs,true,"CENTER")
 end
@@ -1621,28 +1627,36 @@ H.builders[7]=function(s)
     page:finish(height,toTop and 0 or nil)
     toTop=false
 end
-local function setRoles()
+local function setRoles(main)
     if F.guild.active() then
-        F.me.main,F.me.off=H.main,H.off
+        if main then F.me.main=main F.spec.byHand() end
+        F.me.off=H.off
+        F.spec.show()
         F.guild.profile("PROFILE_UPD")
     else
         S.people[1].main,S.people[1].off=H.main,H.off
     end
     H.draw()
 end
-local function rolePicker()
+local rolePicker
+function rolePicker()
     local s=H.modal(325,255,T("My role and offspec"),188,45)
     -- This window alone is a tenth smaller; its anchor is given in its own scale.
     s.frame:SetScale(.9)
     s.frame:ClearAllPoints()
     U.place(s.frame,188/.9,45/.9,325,255)
-    s:label(16,46,290,20,T("Main role"),muted)
+    local real=F.guild.active()
+    s:label(16,46,150,20,T("Main role"),muted)
+    if real then
+        local auto=F.spec.auto()
+        s:button(170,44,139,22,T("By talents"),function() F.spec.byTalents() H.draw() rolePicker() end,auto and "good" or "plain",nil,false,M.fontXs)
+    end
     for i,r in ipairs(roles) do
         s:button(16+(i-1)*74,70,69,30,r,function()
             H.main=r
             if H.off==r then H.off=nil end
-            setRoles() rolePicker()
-        end,H.main==r and "primary" or "plain")
+            setRoles(r) rolePicker()
+        end,H.main==r and not (real and H.unsure) and "primary" or "plain"):SetEnabled(not real or F.spec.can(F.me.class,r))
     end
     s:label(16,113,290,20,T("Offspec"),muted)
     for i,r in ipairs({"—","TANK","RDD","MDD","HEAL"}) do
@@ -1650,7 +1664,7 @@ local function rolePicker()
             if H.main==r then return end
             H.off=i>1 and r or nil
             setRoles() rolePicker()
-        end,((not H.off and i==1) or H.off==r) and "good" or "plain"):SetEnabled(H.main~=r)
+        end,((not H.off and i==1) or H.off==r) and "good" or "plain"):SetEnabled(H.main~=r and (not real or F.spec.can(F.me.class,r)))
     end
     s:label(16,181,290,20,T("Note"),muted)
     local mine=F.guild.active() and F.me or S.people[1]
@@ -2020,32 +2034,32 @@ function H.draw()
     -- Guild name and player plate are as wide as their text, measured on the widgets
     -- themselves: a ruler at another scale comes out short and the client cuts the
     -- name. The title is never cut: when a narrow header is full, the emblem before it
-    -- goes first, then the title is set smaller.
+    -- goes first, then the rank, whose place the sync buttons take.
     local y=7
     local nameW=H.measure(F.name,M.fontMd,true)+2
     local rolesW=M.roleW+(H.off and M.roleW+8 or 0)
     local plateW=10+nameW+12+rolesW+8+15+8
     local titleX=111
-    local room=(G.active() and w-530 or w-233)-8-titleX-16-plateW
+    local active=G.active()
+    local room=(active and w-530 or w-233)-8-titleX-16-plateW
     local title=H.title()
     H.titleShown=title
+    local slide=0
     local heading=s:label(titleX,0,1000,M.headerH,title,gold,M.fontLg,true)
     -- No width of its own: the client cannot cut it, whatever the measurement says.
     heading:SetWidth(0)
-    local function wide()
-        local measure=heading.GetUnboundedStringWidth or heading.GetStringWidth
-        return math.ceil(measure(heading))
-    end
-    local titleW=wide()
+    local titleW=H.wholeText(heading)
     if titleW<=room then s:button(76,7,24,M.btnH,"",nil,"primary",0)
     else
         room,titleX=room+titleX-76,76
         position(heading,titleX,0,1000,M.headerH)
         heading:SetWidth(0)
+        if active and titleW>room then slide=148 room=room+slide end
+        -- Only a name longer than the game allows gets here.
         for size=M.fontLg-1,9,-1 do
             if titleW<=room then break end
             U.font(heading,size,true)
-            titleW=wide()
+            titleW=H.wholeText(heading)
         end
     end
     local px=titleX+titleW+16
@@ -2054,13 +2068,13 @@ function H.draw()
     U.font(player.label,M.fontMd,true)
     symbol(player,11,plateW-23,4,15,muted)
     local rx=px+10+nameW+12
-    s:button(rx,y+4,M.roleW,M.roleH,H.main,rolePicker,roleStyles[H.main],nil,false,M.fontXs,true)
+    s:button(rx,y+4,M.roleW,M.roleH,H.unsure and active and "?" or H.main,rolePicker,roleStyles[H.unsure and active and "off" or H.main],nil,false,M.fontXs,true)
     if H.off then s:button(rx+M.roleW+8,y+4,M.roleW,M.roleH,H.off,rolePicker,roleStyles.off,nil,false,M.fontXs,true) end
     -- What the guide can ring.
     local anchors={role={x=px,y=y,w=plateW,h=M.btnH}}
     H.anchors=anchors
     if G.active() then
-        H.indicator=s:button(w-530,y,131,M.btnH,"",nil,"soft",0,true)
+        H.indicator=s:button(w-530+slide,y,131,M.btnH,"",nil,"soft",0,true)
         H.indicator.enter=function()
             if held(G.status()) then H.syncTip(H.indicator) end
         end
@@ -2075,7 +2089,7 @@ function H.draw()
                     button:SetEnabled(due==0)
                 end
             end
-            local sync=s:button(w-390,y,118,M.btnH,T("Sync"),function()
+            local sync=s:button(w-390+slide,y,118,M.btnH,T("Sync"),function()
                 if G.sync() then countdown(H.manualSync) end
             end,"soft")
             H.manualSync=sync
@@ -2083,9 +2097,11 @@ function H.draw()
             sync:SetScript("OnUpdate",countdown)
             countdown(sync)
         end
-        H.rankBadge=s:button(w-263,y,140,M.btnH,"",nil,"plain",8,true)
-        H.guildRank()
-        if G.invites then G.invites.header(s,w,y,px+plateW) end
+        if slide==0 then
+            H.rankBadge=s:button(w-263,y,140,M.btnH,"",nil,"plain",8,true)
+            H.guildRank()
+        end
+        if G.invites then G.invites.header(s,w,y,px+plateW,slide) end
     else
         H.indicator=nil
         s:button(w-233,y,110,M.btnH,T(H.officer and "Officer" or "Raider"),function() H.officer=not H.officer H.draw() end,H.officer and "on" or "plain",8,true)

@@ -1049,7 +1049,7 @@ function G.scan()
     G.trackLeft(members,complete)
     G.trackTeam()
     local mine=db.WISHLIST[F.name]
-    if not mine or mine.updatedAt~=F.me.updatedAt or mine.team~=G.teamChoice() or not G.accountPublished(mine.account) then G.profile() end
+    if not mine or mine.updatedAt~=F.me.updatedAt or mine.main~=F.me.main or mine.team~=G.teamChoice() or not G.accountPublished(mine.account) then G.profile() end
     if G.entered and not G.started then
         G.started=true
         if G.lfg then G.lfg.login() end
@@ -1087,7 +1087,7 @@ function G.init()
     if not G.live then return end
     local result=C_ChatInfo.RegisterAddonMessagePrefix(G.prefix)
     G.ready=result==0 or result==3
-    H.main,H.off=F.me.main or "RDD",F.me.off
+    F.spec.show()
     switch(nil)
     G.scan()
     C_Timer.NewTicker(1,watch)

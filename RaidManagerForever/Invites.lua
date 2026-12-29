@@ -436,14 +436,18 @@ end
 
 -- The same action for the quick panel.
 I.quick,I.run=headerAction,run
-function I.header(surface,w,y,edge)
+function I.header(surface,w,y,edge,slide)
     local action,id=headerAction()
     headerKey=action and action..id
     if not action then return end
-    local x,width=w-664,128
+    -- "slide": the sync buttons stand in the place of the rank badge.
+    local x,width=w-664+slide,128
     if x<edge+6 then
         -- Narrow window: take the free Sync slot, else the rank badge.
-        if G.settings.autoUpdate~=false then x,width=w-394,126
+        if G.settings.autoUpdate~=false then x,width=w-394+slide,126
+        elseif slide>0 then
+            x,width=w-394+slide,126
+            if H.manualSync then H.manualSync:SetScript("OnUpdate",nil) H.manualSync:Hide() H.manualSync=nil end
         else x,width=w-263,140 if H.rankBadge then H.rankBadge:Hide() H.rankBadge=nil end end
     end
     local button=surface:button(x,y,width,M.btnH,T(styles[action][1]),function() run(action,id) end,styles[action][2])

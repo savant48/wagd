@@ -24,6 +24,7 @@
 | [GearUI.lua](../RaidManagerForever/GearUI.lua) | Одразу після `Notify.lua`. `F.gear`: вкладка Gear Check, пошук гільдійців і модель (власний фрейм подій `F.gear.watcher` бере тіла моделей ще до відкриття вікна, сцени чекають у прихованому фреймі й переїжджають на ляльку); спорядження й побажання малює спільна з My Character `F.ui.paperDoll` (`options`: `name`, `draw`, `center`, `compact`). `F.ui` та `F.hub` використовує лише під час виконання |
 | [Hub.lua](../RaidManagerForever/Hub.lua) | `F.hub`, оболонка, компонування, налаштування, чат, модалки, пули віджетів і прокрутка |
 | [Nav.lua](../RaidManagerForever/Nav.lua) | Одразу після `Hub.lua`. `F.nav`: історія сторінок головного вікна, стрілки в шапці й бічні кнопки миші, [нижче](#історія-сторінок) |
+| [Spec.lua](../RaidManagerForever/Spec.lua) | `F.spec`: основна роль за талантами й роль невідомого гравця, [Дані та протокол](DATA-AND-SYNC.md#роль-за-талантами) |
 | [Sync.lua](../RaidManagerForever/Sync.lua) | `F.guild`, гільдійний стан, сканування членства, права, вихідна черга та протокол FGH1. Секундний тікер стежить за блокуванням гри ([Стан черги](DATA-AND-SYNC.md#стан-черги)) |
 | [Alts.lua](../RaidManagerForever/Alts.lua) | Перед `Live.lua`. Персонажі акаунта, мейн, поле `account` власного запису WISHLIST та групування альтів (`G.alts`) |
 | [Live.lua](../RaidManagerForever/Live.lua) | Проєкція гільдійних даних для UI, керування правами, RSVP і передача історії роздачі в календар |

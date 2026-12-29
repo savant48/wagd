@@ -12,8 +12,10 @@ function G.person(n)
     local v=F.db[n] or {}
     -- Another player's text: keep it on one line and out of the client's escape codes.
     local note=type(v.note)=="string" and v.note:sub(1,240):gsub("[%z\1-\31\127]"," "):gsub("|","||") or ""
-    return {name=n,note=note~="" and note or nil,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
-        classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
+    local class=m.class or v.class or "UNKNOWN"
+    local main,unsure=F.spec.of(class,v.main)
+    return {name=n,note=note~="" and note or nil,main=main,unsure=unsure,off=H.roleStyle(v.off) and v.off,
+        classID=class,online=m.online,jobs={},spec=G.role(n)}
 end
 -- The place of a player in a roster's Core. "roles" is optional and names only those put
 -- there by another role than their profile's; anything unreadable in it means the profile.

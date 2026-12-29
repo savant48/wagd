@@ -14,7 +14,7 @@ local CLASSES={{"WARRIOR","Warrior"},{"MAGE","Mage"},{"HUNTER","Hunter"},{"ROGUE
 local RING={}
 for _,c in ipairs(CLASSES) do RING[c[1]]="ring_"..c[1] end
 -- Classes with one possible role. The others are not guessed.
-local CLASS_ROLE={MAGE="RDD",WARLOCK="RDD",HUNTER="RDD",ROGUE="MDD"}
+local CLASS_ROLE=F.spec.only
 local PROFESSIONS={{171,"Alchemy"},{333,"Enchanting"},{202,"Engineering"},{197,"Tailoring"},{164,"Blacksmithing"},
     {165,"Leatherworking"},{186,"Mining"},{182,"Herbalism"},{393,"Skinning"}}
 local mainProfession={}
@@ -92,9 +92,9 @@ function home.collect()
         if (m.level or 0)>=MAX_LEVEL then data.top=data.top+1 end
         if m.class then data.classes[m.class]=(data.classes[m.class] or 0)+1 end
         if G.usesAddon(name) then data.addon=data.addon+1 end
-        -- The raw record: G.person() would call every unknown player RDD.
+        -- The raw record: G.person() would guess a role for an unknown player.
         local record=F.db[name]
-        local main=record and record.main
+        local main=record and F.spec.known(m.class,record.main)
         local role=main and data.roles[main]
         if role then
             role.chosen,data.chosen=role.chosen+1,data.chosen+1

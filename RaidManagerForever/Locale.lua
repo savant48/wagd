@@ -107,6 +107,7 @@ local uk = {
     ["Interface language"] = "Мова інтерфейсу",
     ["My role and offspec"] = "Моя роль та офспек",
     ["Main role"] = "Основна роль",
+    ["By talents"] = "За талантами",
     ["Offspec"] = "Офспек",
     ["Officer"] = "Офіцер",
     ["Raider"] = "Рейдер",
