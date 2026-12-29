@@ -104,7 +104,7 @@ local function member(s,c,id,x,y,w,place,at)
     local p=S.people[id]
     local box=s:glow(s:box(x,y,w,25,H.classTint(p)))
     if c.edit and not G.fighting() then
-        s:grab(box,{roster=c.g.id,key=c.key,name=p.name,from="roster",at=c.key..":"..place,h=29,paint=desk.carried(p)})
+        s:grab(box,{roster=c.g.id,key=c.key,name=p.name,main=p.main,from="roster",at=c.key..":"..place,h=29,paint=desk.carried(p)})
     end
     local badges={}
     local twice=#(at[id] or {})>1
@@ -119,7 +119,8 @@ local function member(s,c,id,x,y,w,place,at)
         tip(s:playerHover(x+w-29,y+5,24,15),p.name,T("Also in: %s"):format(table.concat(others,", ")))
     end
 end
-local function column(s,c,at)
+-- "core" is the target of the whole Core: any place in it but the cells.
+local function column(s,c,at,core)
     local w=s.w
     local across=w>=700 and 4 or w>=350 and 2 or 1
     local cell=math.floor((w-(across-1)*6)/across)
@@ -148,14 +149,13 @@ local function column(s,c,at)
         end
         y=y+height+6
     end
-    -- A player put on a free place keeps their own role.
     local free=c.g.size-#c.g.core
     if free>0 then
         s:box(0,y,w,25,"inset")
         s:label(8,y,w-16,25,T("Free places: %d"):format(free),muted,11)
-        s:target(0,y,w,25,{accepts=function(item) return c.edit and (item.key~=c.key or item.at==c.key..":bench") end,drop=drop("core")})
         y=y+31
     end
+    local coreEnd=y
     local rows=math.ceil(#c.bench/across)
     local height=26+rows*28
     s:box(0,y,w,height,"inset")
@@ -165,6 +165,8 @@ local function column(s,c,at)
         member(s,c,id,5+(i-1)%across*(cell+6),y+24+math.floor((i-1)/across)*28,across==1 and w-10 or cell-10,"bench",at)
     end
     s:target(0,y,w,height,{accepts=accepts("bench"),drop=drop("bench")})
+    -- Last: the first target under the mouse takes the card.
+    s:target(0,0,w,coreEnd-4,core)
     s:finish(y+height+4)
 end
 
@@ -193,7 +195,7 @@ local function unassigned(s,x,y,w,h,at)
         local p=S.people[id]
         local box=list:glow(list:box(0,top,list.w,25,H.classTint(p)))
         if not G.fighting() then
-            list:grab(box,{name=p.name,from="guild",h=29,paint=desk.carried(p)})
+            list:grab(box,{name=p.name,main=p.main,from="guild",h=29,paint=desk.carried(p)})
         end
         dot(list,p,0,top)
         local badges={{p.main}}
@@ -216,7 +218,7 @@ H.builders[H.BOARD]=function(s)
     x=x+math.min(math.max(150,w-600),title:GetStringWidth())+24
     for _,n in ipairs({10,20,40}) do
         if count[n] or n==size then
-            s:button(x,7,64,M.btnH,n.." ("..(count[n] or 0)..")",function() B.open(n) end,n==size and "on" or "plain")
+            s:button(x,7,64,M.btnH,n.." ("..(count[n] or 0)..")",n~=size and function() B.open(n) end or nil,n==size and "on" or "plain")
             x=x+70
         end
     end
@@ -266,7 +268,11 @@ H.builders[H.BOARD]=function(s)
         end
         s:full(s:label(cx+10,top+27,cw-20,18,c.time,muted,10),cx+10,top+27,cw-20,18)
         s:box(cx+1,top+49,cw-2,1,"divider")
-        column(s:scroll("column"..i,cx+6,top+56,cw-8,ph-62),c,at)
+        -- The head of the column and everything around the cells: the role of the profile.
+        local core={accepts=function(item) return c.edit and item.at~=c.key..":"..item.main end,
+            drop=function(item) put(item,c.g.id,"core",desk.ownRole(item)) end}
+        s:target(cx,top,cw,50,core)
+        column(s:scroll("column"..i,cx+6,top+56,cw-8,ph-62),c,at,core)
     end
 end
 

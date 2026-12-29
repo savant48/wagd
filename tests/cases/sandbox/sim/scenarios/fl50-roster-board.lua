@@ -62,8 +62,8 @@ end
 local function spot(r, what)
     local list = pane("column" .. r)
     local order = { TANK = 1, HEAL = 2, MDD = 3, RDD = 4 }
-    local t = list.pool.target[order[what] or what == "bench" and list.used.target or 5]
-    return centre(t, t:GetWidth() * .4, 12)
+    local t = list.pool.target[order[what] or ({ bench = 5, core = 6 })[what]]
+    return centre(t, t:GetWidth() * .4, what == "core" and t:GetHeight() - 14 or 12)
 end
 local function put(from, to) drag(from, to) wait(.4) end
 local function button(text, list)
@@ -108,9 +108,24 @@ is(5, "Yara Flamekiss", "core:RDD", "from the guild")
 put(card("column5", "Yara Flamekiss"), { 5, 5 })
 is(5, "Yara Flamekiss", "core:RDD", "past every target nothing happens")
 
+-- Past the cells: the role of the profile, whatever it was here before.
+put(card("column3", who(1, 6)), spot(3, "core"))
+is(3, who(1, 6), "core:MDD", "the free places")
+put(card("column3", who(1, 6)), spot(3, "core"))
+is(3, who(1, 6), "core:MDD", "already there")
+put(card("column3", who(1, 6)), spot(3, "TANK"))
+local head = H.body.pool.target[1 + 4]
+put(card("column3", who(1, 6)), centre(head))
+is(4, who(1, 6), "core:MDD", "the name of another roster")
+is(3, who(1, 6), nil, "and gone")
+put(card("people", "Bran Steelgrip"), spot(6, "core"))
+is(6, "Bran Steelgrip", "core:TANK", "from the guild")
+local chosen = button("10 (6)", H.body)
+expect(chosen and not chosen:IsMouseEnabled(), "the chosen size takes no clicks")
+
 -- 3. Nobody is said to be missing: a roster decides its own tanks and healers.
 expectNoText("needs TANK") expectNoText("needs HEAL") expectNoText("Missing:")
-expectText("Free places: 3")
+expectText("Free places: 2")
 
 -- 4. A sync in the middle keeps the page.
 record(LYRA, "ROSTERS", "board6", { owner = LYRA, core = { who(6, 1), who(1, 1) }, bench = {}, size = 10, name = "Out Of Meta 10 #6" }, "ROSTER_UPD")
