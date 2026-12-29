@@ -397,6 +397,9 @@ function R.build(page)
             empty:SetText(T(next(G.members) and "Nobody with the addon found." or "You are not in a guild."))
         end
     end
+    page.save=function() return {query=query,selected=selected,members=members:scrolled()} end
+    page.load=function(p) query,selected=p.query,p.selected end
+    page.scrolled=function(p) members:scrolled(p.members) end
     search:SetScript("OnTextChanged",function(self)
         if self:GetText()==query then return end
         query=self:GetText()

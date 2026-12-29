@@ -214,6 +214,10 @@ local function person(name)
     return H.name({name=name,classID=class})
 end
 
+H.places[6]={
+    save=function() return {scope=scope,filter=filter,query=query} end,
+    load=function(p) scope,filter,query=p.scope,p.filter,p.query end,
+}
 local draft
 local function candidates(search)
     local out={}

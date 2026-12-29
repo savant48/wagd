@@ -554,6 +554,18 @@ H.onOpen[4]=function()
         if H.section==4 then H.filter() end
     end)
 end
+H.places[4]={
+    save=function()
+        return {byJob=byJob,player=player,name=S.people[player] and S.people[player].name,job=job,recipe=recipe,
+            search=search,personal=personal,craft=craft,kind=kind,slot=slot,revealed=revealed}
+    end,
+    load=function(p)
+        byJob,player,job,recipe=p.byJob,p.player,p.job,p.recipe
+        -- The list may have been sorted anew.
+        for i,person in ipairs(S.people) do if person.name==p.name then player=i end end
+        search,personal,craft,kind,slot,revealed=p.search,p.personal,p.craft,p.kind,p.slot,p.revealed
+    end,
+}
 H.builders[4]=function(s)
     if G.active() then
         local selected=S~=F.samples and S.people[player] and S.people[player].name

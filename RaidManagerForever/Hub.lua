@@ -1,7 +1,7 @@
 local _, F = ...
 local U,T,S = F.ui,F.T,F.samples
 local M=U.M
-local H = {section=9, chat=false, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}}
+local H = {section=9, chat=false, officer=true, main="RDD", off="HEAL", builders={}, onOpen={}, places={}}
 F.hub=H
 local gold,muted,white,green="f5d77f","94a3b8","e2e8f0","6ee7b7"
 local roles={"TANK","RDD","MDD","HEAL"}
@@ -1448,6 +1448,11 @@ local function settingsPage(s,view)
     if key then
         s:button(172,y+18,112,M.btnH,T("Clear"),function() setHotkey(false) H.redraw() end)
     end
+    local side=F.nav.mouse()
+    option(s,300,y+19,math.min(270,w-300),"Mouse side buttons: back / forward",side,function()
+        RaidManagerForeverDB.mouseNav=not side
+        H.redraw()
+    end,T("tip_mousenav"))
     y=y+50
 
     if G.active() and G.key then
@@ -1578,6 +1583,10 @@ function H.fitted(s,key,top,view,draw,guess)
 end
 local managing,toTop=false,false
 H.onOpen[7]=function() managing,toTop,openList=false,true,nil end
+H.places[7]={
+    save=function() return {managing=managing,themes=F.themeEditor.shown} end,
+    load=function(p) managing,toTop,F.themeEditor.shown=p.managing,false,p.themes end,
+}
 -- /rmf lootsettings: straight to the response buttons, or why they are not there.
 function H.lootSettings()
     if F.deferred(H.lootSettings) then return end
@@ -1836,15 +1845,21 @@ local function grip(kind)
 end
 function H.width() return H.w or 1180 end
 
-function H.go(i)
-    H.cancelDrag()
-    if not H.tabShown(i) then i=1 end
-    H.close()
-    GameTooltip:Hide()
-    H.section=i
-    widen(i==H.BOARD)
-    if H.onOpen[i] then H.onOpen[i]() end
-    H.draw()
+-- "restore" puts back what the page showed, before it is drawn. The history of the
+-- pages (Nav.lua) asks H.places[section] for that: save() returns it, load(it) sets it,
+-- gone(it) tells that the place no longer exists, title() names it.
+function H.go(i,restore)
+    F.nav.step(function()
+        H.cancelDrag()
+        if not H.tabShown(i) then i=1 end
+        H.close()
+        GameTooltip:Hide()
+        H.section=i
+        widen(i==H.BOARD)
+        if H.onOpen[i] then H.onOpen[i]() end
+        if restore then restore() end
+        H.draw()
+    end)
 end
 local waitNames={WISHLIST="Wishlist",ROSTERS="Rosters",BONUS="Roll bonus",EVENTS="Calendar",PROFS="Professions",
     BANK="Bank",DEBTS="Usury",LFG="Looking for Group",LOOT="Raid Loot"}
@@ -1971,6 +1986,7 @@ function H.draw()
         position(H.handles.corner,w-20,h-20,20,20)
         s:box(0,0,w,h,"window")
         s:box(0,0,w,M.headerH,"header")
+        F.nav.header(s)
         H.raids:Hide()
         H.dock.frame:Hide()
         H.chatLive=false
@@ -2000,18 +2016,20 @@ function H.draw()
     position(H.handles.corner,w-20,h-20,20,20)
     s:box(0,0,w,h,"window")
     s:box(0,0,w,M.headerH,"header")
-    s:button(12,7,24,M.btnH,"",nil,"primary",0)
+    F.nav.header(s)
     -- Guild name and player plate are as wide as their text, measured on the widgets
     -- themselves: a ruler at another scale comes out short and the client cuts the
-    -- name. The title is never cut, only set smaller when a narrow header is full.
+    -- name. The title is never cut: when a narrow header is full, the emblem before it
+    -- goes first, then the title is set smaller.
     local y=7
     local nameW=H.measure(F.name,M.fontMd,true)+2
     local rolesW=M.roleW+(H.off and M.roleW+8 or 0)
     local plateW=10+nameW+12+rolesW+8+15+8
-    local room=(G.active() and w-530 or w-233)-8-47-16-plateW
+    local titleX=111
+    local room=(G.active() and w-530 or w-233)-8-titleX-16-plateW
     local title=H.title()
     H.titleShown=title
-    local heading=s:label(47,0,1000,M.headerH,title,gold,M.fontLg,true)
+    local heading=s:label(titleX,0,1000,M.headerH,title,gold,M.fontLg,true)
     -- No width of its own: the client cannot cut it, whatever the measurement says.
     heading:SetWidth(0)
     local function wide()
@@ -2019,11 +2037,18 @@ function H.draw()
         return math.ceil(measure(heading))
     end
     local titleW=wide()
-    if titleW>room then
-        U.font(heading,M.fontMd,true)
-        titleW=wide()
+    if titleW<=room then s:button(76,7,24,M.btnH,"",nil,"primary",0)
+    else
+        room,titleX=room+titleX-76,76
+        position(heading,titleX,0,1000,M.headerH)
+        heading:SetWidth(0)
+        for size=M.fontLg-1,9,-1 do
+            if titleW<=room then break end
+            U.font(heading,size,true)
+            titleW=wide()
+        end
     end
-    local px=47+titleW+16
+    local px=titleX+titleW+16
     local player=s:button(px,y,plateW,M.btnH,H.nick(F.name,F.me.class),rolePicker,"plain",nil,true,M.fontMd)
     player.label:SetWidth(nameW)
     U.font(player.label,M.fontMd,true)

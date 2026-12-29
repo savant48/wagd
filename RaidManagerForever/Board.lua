@@ -212,10 +212,14 @@ H.builders[H.BOARD]=function(s)
     local w,h=s.w,s.h
     -- Header.
     local team=live and G.shownTeam()
-    local x=44
-    H.symbol(s:box(12,7,24,24,"chromeless"),2,3,3,18,gold)
-    local title=s:label(x,0,math.max(150,w-600),M.headerH,T("Rosters").."  •  "..(team and G.teamName(team) or H.title()),gold,M.fontLg,true)
-    x=x+math.min(math.max(150,w-600),title:GetStringWidth())+24
+    -- The arrows of the history stand before it, as in the usual header.
+    local x=108
+    H.symbol(s:box(76,7,24,24,"chromeless"),2,3,3,18,gold)
+    -- What the size buttons, the page turner and the cross leave.
+    local room=w-x-24-54-134
+    for _,n in ipairs({10,20,40}) do if count[n] or n==size then room=room-70 end end
+    local title=s:label(x,0,room,M.headerH,T("Rosters").."  •  "..(team and G.teamName(team) or H.title()),gold,M.fontLg,true)
+    x=x+math.min(room,title:GetStringWidth())+24
     for _,n in ipairs({10,20,40}) do
         if count[n] or n==size then
             s:button(x,7,64,M.btnH,n.." ("..(count[n] or 0)..")",n~=size and function() B.open(n) end or nil,n==size and "on" or "plain")
@@ -283,11 +287,18 @@ function B.size()
     return 260+(size==40 and math.max(720,n*300) or n*(size==20 and 230 or 214)),650
 end
 function B.open(n)
-    if n~=size then first=1 end
-    size,query,filter=n,"","All"
-    H.go(H.BOARD)
+    F.nav.step(function()
+        if n~=size then first=1 end
+        size,query,filter=n,"","All"
+        H.go(H.BOARD)
+    end)
 end
 function B.close() H.go(2) end
+H.places[H.BOARD]={
+    title=function() return T("All %ds"):format(size) end,
+    save=function() return {size=size,first=first,query=query,filter=filter} end,
+    load=function(p) size,first,query,filter=p.size,p.first,p.query,p.filter end,
+}
 -- Escape goes back to the tab.
 H.closers[#H.closers+1]=function()
     if H.section~=H.BOARD then return end

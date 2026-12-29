@@ -440,6 +440,7 @@ local function fetchOffline()
     SetGuildRosterShowOffline(false)
 end
 H.onOpen[home.section]=function() fetched,firstRoster=nil,1 end
+H.places[home.section]={save=function() return firstRoster end,load=function(p) firstRoster=p end}
 
 H.builders[home.section]=function(s)
     if G.active() then fetchOffline() end

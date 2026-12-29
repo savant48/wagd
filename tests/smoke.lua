@@ -2609,9 +2609,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, the LFG alert, the quick panel, the sound, two FLB options, eight switches in Tabs and two response buttons.
-        assert(count==16,count)
-        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Play a sound with the icon","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
+        -- Auto Sync, the LFG alert, the quick panel, the mouse buttons, the sound, two FLB options, eight switches in Tabs and two response buttons.
+        assert(count==17,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Mouse side buttons: back / forward","Play a sound with the icon","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do
@@ -4474,6 +4474,114 @@ local function testBossSwitches()
     print("Raid Browser boss switches: several, All, Clear, filters, shared items and demand OK")
 end
 testBossSwitches()
+-- The history of the window: back and forward, what a place brings back, what is no step.
+local function testNavigation()
+    local H,N=F.hub,F.nav
+    local saved={F.me.wishlist,F.db,RaidManagerForeverDB.mouseNav}
+    local first,second=F.raids[1],F.raids[2]
+    F.me.wishlist={}
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    local function on(way) return N.buttons[way].enabled end
+    local function at(title)
+        local shown
+        for _,w in ipairs(frames) do
+            if w:visible() and w.variant=="subtabActive" and w.label then shown=w.label.value end
+        end
+        assert(H.section==1 and shown==title,tostring(shown).." instead of "..title)
+    end
+    local function subtab(name) click(name) advance(1) end
+    H.go(9) H.go(1) subtab("Raid Browser")
+
+    -- Another character, the demand for an item, and back to that character.
+    F.db=setmetatable({["Nav Friend"]={class="MAGE",updatedAt=now,equip={},wishlist={}}},{__index=saved[2]})
+    F.showCharacter("Nav Friend")
+    local id=first.bosses[1].items[1]
+    F.showLoot("Selected item",{id},id)
+    at("Demand")
+    assert(on(-1) and not on(1))
+    N.go(-1)
+    at("My Character")
+    assert(F.raidPlace.title()=="Nav Friend" and on(1))
+    N.go(1) at("Demand")
+    local asked=F.raidPlace.id()
+    -- A second demand does not lose the first one.
+    N.go(-1)
+    local other=first.bosses[2].items[1]
+    F.showLoot("Selected item",{id},id)
+    F.showLoot("Selected item",{other},other)
+    assert(F.raidPlace.id()~=asked and not on(1))
+    N.go(-1)
+    assert(F.raidPlace.save().page.focus==id)
+    N.go(-1)
+    assert(F.raidPlace.title()=="Nav Friend")
+    -- A player whose data is gone is passed over.
+    F.showLoot("Selected item",{id},id)
+    F.db=saved[2]
+    N.go(-1) at("Raid Browser")
+
+    -- Raid, bosses, search and scrolling return; choosing them was no step.
+    local before=F.raidPlace.id()
+    local page=F.raidPlace.save().page
+    page.raid,page.picks,page.text,page.items=second,{[second.bosses[1]]=true,[second.bosses[2]]=true},"",3
+    F.raidPlace.load({tab=1,page=page})
+    assert(F.raidPlace.id()==before)
+    H.go(6)
+    F.raidPlace.load({tab=1,page={raid=first,picks={},text="zzz",nav=0,items=0}})
+    H.go(6)
+    N.go(-1) N.go(-1)
+    page=F.raidPlace.save().page
+    assert(page.raid==first and page.text=="zzz")
+    F.raidPlace.load({tab=1,page={raid=second,picks={[second.bosses[1]]=true,[second.bosses[2]]=true},text="",nav=0,items=3}})
+    H.go(3) N.go(-1)
+    page=F.raidPlace.save().page
+    assert(page.raid==second and page.picks[second.bosses[2]] and page.text=="" and page.items==3,page.items)
+    -- The same page again is no step, and a new one drops the way forward.
+    assert(on(1)) H.go(1) assert(on(1)) H.go(7) assert(not on(1))
+    -- A hidden tab is passed over.
+    H.go(5) H.go(9)
+    local hidden=F.guild.settings.hiddenTabs
+    F.guild.settings.hiddenTabs={BANK=true}
+    N.go(-1) assert(H.section==7)
+    F.guild.settings.hiddenTabs=hidden
+    N.go(1) assert(H.section==5)
+
+    -- An open dialog holds the page.
+    H.modal(300,200,"Form")
+    N.go(-1) assert(H.section==5 and H.overlay.frame:IsShown())
+    H.close()
+    -- The guide leaves nothing behind.
+    local back=on(-1)
+    N.quietly(function() H.go(3) end) H.go(5)
+    assert(on(-1)==back)
+
+    -- The side buttons of the mouse: over the window only, and only while switched on.
+    H.go(9)
+    local win=RaidManagerForeverWindow
+    event("GLOBAL_MOUSE_DOWN","Button4") assert(H.section==9)
+    win.IsMouseOver=function() return true end
+    event("GLOBAL_MOUSE_DOWN","LeftButton") assert(H.section==9)
+    event("GLOBAL_MOUSE_DOWN","Button4") assert(H.section~=9)
+    event("GLOBAL_MOUSE_DOWN","Button5") assert(H.section==9)
+    local above=widget()
+    GetMouseFoci=function() return {above} end
+    event("GLOBAL_MOUSE_DOWN","Button4") assert(H.section==9)
+    above.parent=win
+    RaidManagerForeverDB.mouseNav=false
+    event("GLOBAL_MOUSE_DOWN","Button4") assert(H.section==9)
+    RaidManagerForeverDB.mouseNav=nil
+    event("GLOBAL_MOUSE_DOWN","Button4") assert(H.section~=9)
+    win.IsMouseOver,GetMouseFoci=nil,nil
+
+    -- No more than fifty steps are kept.
+    for i=1,60 do H.go(i%2==0 and 9 or 7) end
+    local n=0
+    while on(-1) do N.go(-1) n=n+1 end
+    assert(n==49,n)
+    F.me.wishlist,F.db,RaidManagerForeverDB.mouseNav=unpack(saved,1,3)
+    H.go(1) subtab("Raid Browser")
+    print("history: back, forward, what returns, what is skipped, dialogs, guide, mouse buttons OK")
+end
+testNavigation()
 
 local function testTierPiece()
     local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece}

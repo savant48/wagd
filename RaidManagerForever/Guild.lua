@@ -42,13 +42,26 @@ local function view()
     end
 end
 function G.openRoster(id)
-    selectedId,reveal_card=id,true
-    local team=G.active() and G.rosterTeam(id)
-    if team and not G.teamShown(team) then G.viewTeam=team end
-    local pane=H.body.scrolls and H.body.scrolls.roster
-    if pane then pane.offset=0 end
-    H.go(2)
+    F.nav.step(function()
+        selectedId,reveal_card=id,true
+        local team=G.active() and G.rosterTeam(id)
+        if team and not G.teamShown(team) then G.viewTeam=team end
+        local pane=H.body.scrolls and H.body.scrolls.roster
+        if pane then pane.offset=0 end
+        H.go(2)
+    end)
 end
+H.places[2]={
+    save=function()
+        return {id=selectedId,group=group,first=firstCard,filter=filter,query=query,team=G.viewTeam,guild=live and G.key}
+    end,
+    load=function(p)
+        selectedId,group,firstCard,filter,query,reveal_card=p.id,p.group,p.first,p.filter,p.query,false
+        if p.guild and p.guild==G.key then G.viewTeam=p.team end
+    end,
+    -- Only a roster the player picked: without one the page shows the first there is.
+    gone=function(p) return p.guild and p.id and not (G.db and G.db.ROSTERS and G.db.ROSTERS[p.id]) end,
+}
 -- Best kill count in the raids of this size, and in any other the roster has run.
 function G.raidProgress(size,best)
     local result={}
@@ -757,11 +770,29 @@ local function count(e)
 end
 local reveal=false
 local function openEvent(e,i)
-    day,month,year,eventIndex=e.day,e.month or 12,e.year or 2026,i
-    selectedMonth,selectedYear=month,year
-    reveal=true
-    H.go(3)
+    F.nav.step(function()
+        day,month,year,eventIndex=e.day,e.month or 12,e.year or 2026,i
+        selectedMonth,selectedYear=month,year
+        reveal=true
+        H.go(3)
+    end)
 end
+H.places[3]={
+    save=function()
+        local e=S.events[eventIndex or 0]
+        return {day=day,month=month,year=year,pickedMonth=selectedMonth,pickedYear=selectedYear,
+            index=eventIndex,id=live and e and e.id,live=live}
+    end,
+    load=function(p)
+        view()
+        if p.live~=live then return end
+        day,month,year,selectedMonth,selectedYear=p.day,p.month,p.year,p.pickedMonth,p.pickedYear
+        eventIndex,reveal=p.index,false
+        if not live then return end
+        eventIndex=nil
+        for i,e in ipairs(S.events) do if p.id and e.id==p.id then eventIndex=i end end
+    end,
+}
 local function canEdit()
     if live then return S.groups[group] and G.manages(G.db.ROSTERS[S.groups[group].id]) end
     return H.officer or S.groups[group].leader==1

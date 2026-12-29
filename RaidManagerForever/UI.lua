@@ -166,6 +166,8 @@ local marks={
     ["×"]={{-.75,-.75,.75,.75},{-.75,.75,.75,-.75}},
     ["‹"]={{.4,.8,-.4,0},{-.4,0,.4,-.8}},
     ["›"]={{-.4,.8,.4,0},{.4,0,-.4,-.8}},
+    ["←"]={{-1,0,1,0},{-1,0,-.25,.72},{-1,0,-.25,-.72}},
+    ["→"]={{-1,0,1,0},{1,0,.25,.72},{1,0,.25,-.72}},
     ["⤢"]={{-.8,-.8,.8,.8},{.1,.8,.8,.8},{.8,.8,.8,.1},{-.8,-.8,-.1,-.8},{-.8,-.8,-.8,-.1}},
     ["⌄"]={{-.8,.4,0,-.4},{0,-.4,.8,.4}},
 }
@@ -433,6 +435,11 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
         if reset then offset = 0 end
         if revealIndex then self:reveal(revealIndex) end
         paint()
+    end
+    -- Where the list is scrolled to; "to" brings it back there.
+    function area:scrolled(to)
+        if to then offset=to paint() end
+        return offset
     end
     function area:reveal(i)
         if i <= offset or i > offset+visible then offset = i-1 end
@@ -1269,6 +1276,16 @@ local function buildBrowser(page)
         items:update(several and grouped(results) or results,previous ~= key or previousArmor ~= armor or previousSlot ~= slotFilter)
         previous,previousArmor,previousSlot = key,armor,slotFilter
     end
+    page.save=function()
+        return {raid=raid,picks=picks(),text=search:GetText(),armor=armor,slots=slotFilter,
+            nav=nav:scrolled(),items=items:scrolled()}
+    end
+    page.load=function(p)
+        raid,ticked[p.raid],armor,slotFilter=p.raid,p.picks,p.armor,p.slots
+        query=itemQuery(p.text)
+        if search:GetText()~=p.text then search:SetText(p.text) end
+    end
+    page.scrolled=function(p) nav:scrolled(p.nav) items:scrolled(p.items) end
 end
 
 
@@ -1828,6 +1845,18 @@ local function buildLoot(page)
         end
         previous,previousSource,previousQuery,previousScope=focus,source,query,all
     end
+    page.save=function()
+        return {title=lootTitle,drops=drops,focus=focus,asked=asked,raid=demandRaid,boss=demandBoss,text=demandText,
+            all=all,scope=scopeRaid,menu=menu:scrolled(),players=candidates:scrolled()}
+    end
+    page.load=function(p)
+        lootTitle,drops,focus,asked=p.title,p.drops,p.focus,p.asked
+        demandRaid,demandBoss,demandText=p.raid,p.boss,p.text
+        syncScope()
+        -- Entering or leaving a raid picks the players anew.
+        if p.scope==scopeRaid then all=p.all end
+    end
+    page.scrolled=function(p) menu:scrolled(p.menu) candidates:scrolled(p.players) end
 end
 
 local sourceColors = {Worn="sourceWorn", Bag="sourceBag", Token="sourceToken", Bank="sourceBank", Loot="sourceLoot"}
@@ -1950,6 +1979,15 @@ local function buildSets(page)
         grid:update(rows,reset or cached~=shownCached)
         reset,shownCached = false,cached
     end
+    page.save=function()
+        return {family=family,slot=filterSlot,most=most,cached=cached,scope=scopeRaid,grid=grid:scrolled()}
+    end
+    page.load=function(p)
+        syncScope()
+        family,filterSlot,most=p.family,p.slot,p.most
+        if p.scope==scopeRaid then cached=p.cached end
+    end
+    page.scrolled=function(p) grid:scrolled(p.grid) end
     page.filters = function(values)
         local previous = {family=family,slot=filterSlot,most=most,cached=cached}
         family, filterSlot, most, cached, reset = values.family,values.slot,values.most,values.cached,true
@@ -2071,8 +2109,10 @@ local function build(pause)
     for _,index in ipairs({1,2,4,3,5}) do
         tabs[index]=button(area,x,0,widths[index],M.subTabH,labels[index],function()
             if test and index==1 then return end
-            if index==2 then viewed=(test or F).name end
-            selectTab(index)
+            F.nav.step(function()
+                if index==2 then viewed=(test or F).name end
+                selectTab(index)
+            end)
         end)
         x=x+widths[index]+6
     end
@@ -2374,16 +2414,45 @@ function F.showLoot(title,ids,id,sourceRaid,sourceBoss)
         local head=F.partner(F.me.wishlist,wanted) or F.head()
         if head then ids,id={head},head end
     end
-    lootTitle,drops,focus,asked=title,ids,id or ids[1],id
-    demandRaid,demandBoss,demandText=sourceRaid,sourceBoss,""
-    selectTab(3)
+    F.nav.step(function()
+        lootTitle,drops,focus,asked=title,ids,id or ids[1],id
+        demandRaid,demandBoss,demandText=sourceRaid,sourceBoss,""
+        selectTab(3)
+    end)
 end
 function F.showCharacter(name)
     if F.deferred(function() F.showCharacter(name) end) then return end
     if test and not test.db[name] then F.closeTestView() end
-    viewed = name
-    selectTab(2)
+    F.nav.step(function()
+        viewed = name
+        selectTab(2)
+    end)
 end
+-- The raid pages for the history of the window (Nav.lua). Every list of drops is a page
+-- of its own, and so is every character.
+local pageTitles={"Raid Browser","My Character","Demand","Set Priority","Gear Check"}
+F.raidPlace={
+    test=function() return test~=nil end,
+    blocked=function() return test~=nil or dialog:IsShown() end,
+    id=function()
+        if tab==2 then return "1:2:"..tostring(viewed or F.name) end
+        if tab==3 then return "1:3:"..tostring(drops)..":"..tostring(asked) end
+        return "1:"..tab
+    end,
+    title=function() return tab==2 and viewed and viewed~=F.name and viewed or pageTitles[tab] end,
+    save=function()
+        local page=pages[tab]
+        return {tab=tab,viewed=viewed,page=page.save and page.save()}
+    end,
+    load=function(p)
+        local page=pages[p.tab]
+        if p.tab==2 then viewed=p.viewed end
+        if p.page then page.load(p.page) end
+        selectTab(p.tab)
+        if p.page then page.scrolled(p.page) end
+    end,
+    gone=function(p) return p.tab==2 and p.viewed and p.viewed~=F.name and not F.db[p.viewed] end,
+}
 -- Opened from the loot table, Settings returns to it when the window closes.
 function F.openSettings(fromLoot)
     if F.deferred(function() F.openSettings(fromLoot) end) then return end
@@ -2397,7 +2466,7 @@ function F.toggle(quiet)
     if F.mainVisible() then win:Hide() return end
     if F.deferred(function() F.toggle(quiet) end) then return end
     local section=F.hub.section
-    if section~=1 then reopen(section) else selectTab(tab) end
+    F.nav.step(function() if section~=1 then reopen(section) else selectTab(tab) end end)
     if not quiet then F.guide.firstOpen() end
 end
 

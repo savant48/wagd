@@ -65,7 +65,7 @@ end
 
 local function show(step)
     at=step
-    if step.section and step.section~=H.section then H.go(step.section) else H.draw() end
+    if step.section and step.section~=H.section then F.nav.quietly(function() H.go(step.section) end) else H.draw() end
 end
 
 -- The box around every anchor of the step.

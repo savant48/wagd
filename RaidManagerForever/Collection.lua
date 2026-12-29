@@ -324,6 +324,10 @@ function G.shareJobs(selected)
 end
 local bankTab,query,selected=1,"",nil
 local M=F.ui.M
+H.places[5]={
+    save=function() return {tab=bankTab,query=query,selected=selected} end,
+    load=function(p) bankTab,query,selected=p.tab,p.query,p.selected end,
+}
 
 function H.bankGrid(s,x,y,w,h)
     local size=math.max(12,math.min(M.iconMd,math.floor((w-24-26)/14),math.floor((h-18-12)/7)))
