@@ -1,4 +1,4 @@
--- FL-50: the roster board: every ten side by side, dragging between rosters, who is missing, the size of the
+-- FL-50: the roster board: every ten side by side, dragging between rosters, the size of the
 -- window, Escape and × back to the tab, a fight, no rights, a sync, a deleted roster, 20 and 40, Ukrainian.
 -- ROS-24..ROS-31.
 local sim, scene = require("sim"), require("scene")
@@ -108,19 +108,9 @@ is(5, "Yara Flamekiss", "core:RDD", "from the guild")
 put(card("column5", "Yara Flamekiss"), { 5, 5 })
 is(5, "Yara Flamekiss", "core:RDD", "past every target nothing happens")
 
--- 3. Who is missing.
-press("needs HEAL", pane("column4"))
-expectText("Already here, other role")
-saveScene("missing")
-press("Put", pane("hole"))
-expect(#rec(4).core == 10, "Put adds the first one")
-expect(not pane("hole").viewport:IsVisible(), "the place is taken: the list of the unassigned is back")
-press("needs TANK", pane("column6"))
-press("Move", pane("hole"))
-expect(#rec(6).core == 8, "Move brings one over")
-local total = 0
-for r = 1, 6 do total = total + #rec(r).core + #rec(r).bench end
-expect(total == 60 - 2 - 1 - 1 - 3 - 1 + 1 + 1, "Put added one, Move none: " .. total)
+-- 3. Nobody is said to be missing: a roster decides its own tanks and healers.
+expectNoText("needs TANK") expectNoText("needs HEAL") expectNoText("Missing:")
+expectText("Free places: 3")
 
 -- 4. A sync in the middle keeps the page.
 record(LYRA, "ROSTERS", "board6", { owner = LYRA, core = { who(6, 1), who(1, 1) }, bench = {}, size = 10, name = "Out Of Meta 10 #6" }, "ROSTER_UPD")
@@ -143,9 +133,6 @@ expect(H.w == w0 and H.h == h0, "at its own size")
 expect(math.abs(H.win:GetLeft() - x0) < 1 and math.abs(H.win:GetTop() - y0) < 1, "and place")
 press("All 10s", H.body)
 expect(H.w == w1 and H.h == h1, "the board keeps its size")
-press("needs HEAL", pane("column1"))
-key("ESCAPE") wait(.4)
-expect(board(), "Escape closes the list of candidates first")
 
 -- 6. A fight.
 local at = card("column1", who(1, 1))
@@ -193,7 +180,6 @@ setRank(ME, 3)
 wait(1)
 nav("Rosters & Members")
 press("All 10s", H.body)
-expect(not button("needs TANK", pane("column3")) or not button("needs TANK", pane("column3")).action, "no question to ask")
 drag(centre(pane("column1").pool.box[2], 40, 12), spot(2, "TANK")) wait(.3)
 expect(#rec(1).core == b1, "a raider moves nobody")
 

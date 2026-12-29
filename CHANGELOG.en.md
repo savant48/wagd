@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.38
+- The wide roster window no longer says that tanks or healers are missing: how many to take is up to the raid leader. "needs TANK", "Missing" at the top and the list of players who fit are gone. Free places are still shown.
+
 ## 1.4.37
 - Rosters & Members: the All 10s, All 20s and All 40s buttons open a wide window with every roster of that size side by side.
 - Drag players there between rosters, to the Bench and back, and from the Unassigned list into a roster. Drop a player on Unassigned to take them off the roster. Changes apply at once; events already created stay as they are.
