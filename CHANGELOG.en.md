@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.39
+- Rosters: drop a player anywhere on Core team without aiming at a role. They go to TANK, HEAL, MDD or RDD by the role they chose in their profile. The same in the wide window: on the roster's name or on the free places.
+- Wide window: the selected size at the top no longer reacts to clicks.
+
 ## 1.4.38
 - The wide roster window no longer says that tanks or healers are missing: how many to take is up to the raid leader. "needs TANK", "Missing" at the top and the list of players who fit are gone. Free places are still shown.
 

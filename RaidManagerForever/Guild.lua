@@ -787,7 +787,7 @@ end
 -- Lets a player's card be dragged. "from" is the list it is taken out of.
 local function draggable(s,box,g,p,from,at)
     if not canEdit() or G.fighting() then return end
-    s:grab(box,{roster=g.id,name=p.name,from=from,at=at,h=29,paint=carried(p)})
+    s:grab(box,{roster=g.id,name=p.name,main=p.main,from=from,at=at,h=29,paint=carried(p)})
 end
 -- The roster and the rights are looked up again: both may have changed under the hand.
 local function changeable(id)
@@ -802,8 +802,10 @@ local function drop(item,dest,role)
     if dest and not G.members[item.name] then return end
     G.move(item.roster,item.name,dest,role)
 end
+-- Dropped on Core team past every cell: the player goes to the role of their own profile.
+local function ownRole(item) return live and G.person(item.name).main or item.main end
 -- What the roster board (Board.lua) shares with this tab.
-G.desk={place=placeOf,schedule=scheduleText,carried=carried,changeable=changeable,peaceful=peaceful,edit=function(id) rosterModal(id) end,
+G.desk={ownRole=ownRole,place=placeOf,schedule=scheduleText,carried=carried,changeable=changeable,peaceful=peaceful,edit=function(id) rosterModal(id) end,
     view=function() view() return S,names,times,live end}
 local function memberCard(s,g,p,x,y,w,bench)
     draggable(s,s:glow(s:box(x,y,w,29,H.classTint(p))),g,p,bench and "bench" or "core",bench and "bench" or "core"..placeOf(g,p))
@@ -879,6 +881,7 @@ local function roster(s,g)
     -- More players than the raid size is allowed, but stands out.
     s:label(0,91+lower,w,24,T("Core team").."   ("..T("%d of %d"):format(#g.core,g.size)..")",#g.core>g.size and "negative" or gold,13,true)
     local y=coreGrid(s,g,126+lower)
+    local coreTop,coreEnd=85+lower,y
     s:box(0,y,w,1,"divider")
     s:label(0,y+9,w,24,T("Bench / Unassigned").."   ("..#g.bench..")","info",12,true)
     local benchTop=y+5
@@ -892,6 +895,9 @@ local function roster(s,g)
     y=y+math.ceil(#g.bench/cols)*35+9
     s:target(0,benchTop,w,y-benchTop-5,{accepts=function(item) return item.at~="bench" end,
         drop=function(item) drop(item,"bench") end})
+    -- After its cells: the first target under the mouse takes the card.
+    s:target(0,coreTop,w,coreEnd-coreTop-4,{accepts=function(item) return item.at~="core"..item.main end,
+        drop=function(item) drop(item,"core",ownRole(item)) end})
     local events={}
     for i,e in ipairs(S.events) do if e.group==group then events[#events+1]=i end end
     s:box(0,y,w,1,"divider")

@@ -1,6 +1,6 @@
 -- FL-49: a roster by mouse: any place in Core, Core and Bench, from the guild and back, 11 of 10, past every
 -- target, a sync in the middle, a scrolled list, a narrow window, no rights, a fight, the event form, who left the
--- guild. ROS-16..ROS-23.
+-- guild. ROS-16..ROS-23, ROS-26.
 local sim, scene = require("sim"), require("scene")
 wait(3)
 local F = addon()
@@ -134,6 +134,23 @@ is(NES, "core:TANK", "the + button returns to the same place")
 put(card(pane(), NES), spot("bench"))
 put(card(pane(), NES), spot("HEAL"))
 is(NES, "core:HEAL", "from the bench to any place")
+put(card(pane(), NES), spot("TANK"))
+-- On the words "Core team", past the cells: the role of the profile.
+local whole = pane().pool.target[6]
+local function heading() return centre(whole, 60, 16) end
+press(card(pane(), NES)) carry(heading())
+expect(whole.fill:IsShown() and not target("TANK").fill:IsShown(), "the whole Core team is lit")
+saveScene("core-team")
+release()
+is(NES, "core:MDD", "dropped on Core team")
+expect(not (rec().roles or {})[NES], "and nothing is saved for the profile's role")
+put(card(pane(), NES), spot("TANK"))
+put(card(pane(), NES), spot("bench"))
+put(card(pane(), NES), heading())
+is(NES, "core:MDD", "from the bench: not the place it had")
+put(member("Sly Fox"), heading())
+is("Sly Fox", "core:MDD", "from the guild")
+GF.move("drag1", "Sly Fox") wait(.4)
 put(card(pane(), NES), spot("TANK"))
 
 -- 4. From the guild to a place and to the bench.
