@@ -1,4 +1,4 @@
--- FL-21: without the Shopping module a recipe cell shows the reagent box anywhere on it; with it the reagents are only
+-- FL-43: without the Shopping module a recipe cell shows the reagent box anywhere on it; with it the reagents are only
 -- on the cart button. The game tooltip only on the written name; both views, a long name, the smallest window. PROF-13.
 wait(3)
 local sim = require("sim")

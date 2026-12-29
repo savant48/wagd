@@ -1,4 +1,4 @@
--- FL-28: the info button on the raid pages, alone and in a raid, both languages, the smallest window. Case WISH info.
+-- FL-44: the info button on the raid pages, alone and in a raid, both languages, the smallest window. Case WISH info.
 openAddon("Raids & Wishlist")
 local win = G.RaidManagerForeverWindow
 local function tip(name)

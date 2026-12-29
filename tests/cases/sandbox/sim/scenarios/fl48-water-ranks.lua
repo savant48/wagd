@@ -1,4 +1,4 @@
--- FL-42: the mage's queue names the water of every player's level, and what the bags lack. MF-10..MF-13.
+-- FL-48: the mage's queue names the water of every player's level, and what the bags lack. MF-10..MF-13.
 openAddon("Home")
 slash("/rmf")
 local me, lyra, anna = addon().name, "Lyra Dawnwhisper", "Anna Stormvale"

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.34
+- Loot: the roll closes the answers, and everybody sees the ones it counted. If somebody has not answered yet, Roll says how many and asks for a second click.
+- Loot: the Restart button opens the vote for an item again until it is given. Answers stay, spent bonuses and penalties return.
+- Loot: items no longer land on the wrong boss when somebody did not see the kill.
+- Loot: `/rmf loot` works only in a raid, past raids are in the calendar. A blue trash item outside the loot list gives only an icon.
+- Water: the mage sees which water and food each player needs by level, and conjures it with its own button.
+- Water: your own word in chat becomes an ordinary order you can cancel, and waits up to 10 minutes for a mage. Capital letters work too. Warriors and rogues order food by default.
+- Water: an order no longer gets stuck when another trade opens right away. Water is off in battlegrounds, and the mage does not have to answer again afterwards.
+- Raid assembly, summon and water windows lie over the main window.
+- Quick panel: closed in one raid, it comes back in the next one and stays visible for other characters. It does not appear by itself in battlegrounds.
+- After a Restart, players on an earlier version see the first rolls until the item is given. Their points and the recipient are right.
+
 ## 1.4.33
 - Looking for Group: sign up ahead. The leader presses Accept and the place is held without an invite. Everyone sees who is signed up. Before the start, Invite all calls everybody at once.
 - A player can leave the list and the leader can remove them. You are told when the group you signed up for changes or closes.
