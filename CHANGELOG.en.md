@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.33
+- Looking for Group: sign up ahead. The leader presses Accept and the place is held without an invite. Everyone sees who is signed up. Before the start, Invite all calls everybody at once.
+- A player can leave the list and the leader can remove them. You are told when the group you signed up for changes or closes.
+- Ten minutes before the start the leader and those signed up get a reminder.
+- A listing no longer disappears when its leader logs back in before the start. A request waits for an answer as long as the listing is up.
+- Players on an earlier version do not see who is signed up. If they are signed up themselves, they get a whisper.
+
 ## 1.4.31
 - Quick panel: dragging it by a button no longer leaves the button lit.
 - Greyed out buttons of the addon show no press.
