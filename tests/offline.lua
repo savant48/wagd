@@ -83,11 +83,14 @@ local function testOffline(root,measure)
     local result={}
 
     -- A newcomer with an empty database; the relay is a raider, the roles are Airyn's.
-    -- The guild list still says she is online.
-    for _,mode in ipairs({"silent","line",12}) do
+    -- The guild list still says she is online. "never": nobody has a wishlist of hers.
+    for _,mode in ipairs({"silent","line",12,"never"}) do
         reset()
-        answer=mode~="silent" and mode or nil
+        answer=mode~="silent" and mode~="never" and mode or nil
         local b=start(peer,root)
+        if mode~="never" then
+            b.guild.db.WISHLIST[airyn]={class="MAGE",wishlist={},equip={},tier="000000",updatedAt=1,rev=GetServerTime()*1000,by=airyn}
+        end
         roles(b,20,airyn) scan(b)
         cache[airyn]=true
         local a=start(me,root)
@@ -97,7 +100,7 @@ local function testOffline(root,measure)
             local n=count(airyn)
             result[#result+1]=mode.." "..round..": "..n
             -- The game says nothing: single whispers, a pause between them. It answers: one.
-            if not measure then assert(n<=(mode=="silent" and 10 or round==1 and 1 or 0),result[#result]) end
+            if not measure then assert(n<=(mode=="never" and 0 or mode=="silent" and 10 or round==1 and 1 or 0),result[#result]) end
         end
         if not measure then
             assert(not a.guild.db.ROSTERS["@Role Holderaa"],"a relayed grant nobody confirmed is not taken")
@@ -175,6 +178,7 @@ local function testOffline(root,measure)
             -- Quiet: in the game since before our login, nothing heard from them yet.
             local a
             if quiet then
+                tick(20) -- the relay has the author's wishlist
                 clients={}
                 a=start(me)
                 clients={a,b} tick(20)

@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.4.36
-- The chat no longer fills with "No player named … is currently playing" when the person who assigned the raid leader roles is not in the game or has removed the addon. Now it is one line at most.
+- The chat no longer fills with "No player named … is currently playing" when the person who assigned the raid leader roles is not in the game or has removed the addon. Now it is one line at most, and players without the addon are never written to.
 - When a player leaves in the middle of a sync, the addon stops writing to them at once. After they return, an ordinary sync brings them everything.
 
 ## 1.4.35

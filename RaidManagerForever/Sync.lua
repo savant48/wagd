@@ -110,10 +110,14 @@ local function askRoster()
     rosterAsked=GetTime()
     if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
 end
+-- Everybody with the addon publishes a wishlist record at login, and it is passed on.
+local function known(n) return heard[n]~=nil or G.usesAddon(n) end
 -- Whether a whisper to them would only print "No player named ... is currently playing."
 -- The guild list is a cache: a player who has just written to us is here, whatever it says.
 -- `direct`: a single message (LFG, invites), given until a missed heartbeat of the leader.
 local function away(n,direct)
+    -- Nobody without the addon is ever written to.
+    if G.members[n] and not known(n) then return true end
     if missing[n] and GetTime()-missing[n]<600 then return true end
     local member=G.members[n]
     if not member or member.online then return false end
@@ -644,6 +648,7 @@ end
 local function ask(s,author)
     local list=s.asks[author]
     if session~=s or not list then return end
+    list.started=true
     local all=GetTime()-(heard[author] or -100)<60
     repeat
         local k=table.remove(list,1)
@@ -724,6 +729,14 @@ local function receive(p,n,ch)
     elseif c=="SYNC_DONE" then
         if s and s.peer==n and p.id==s.id then
             if not s.bank then G.synced=true end
+            for author,list in pairs(s.asks or {}) do
+                if known(author) then
+                    if not list.started then ask(s,author) end
+                else
+                    s.asks[author]=nil
+                    for key,by in pairs(s.grants) do if by==author then s.grants[key]=nil end end
+                end
+            end
             local function done()
                 if session==s then session=nil status() G.refresh() end
             end
@@ -778,7 +791,9 @@ local function receive(p,n,ch)
             -- A cache does not authenticate the author of a grant. Ask the author directly.
             if not G.admin(n) or not allowed(d,k,v,n,old) then
                 local by=v.by
-                if G.members[by] and not away(by) then
+                -- An author we know nothing of waits for the end of this sync: their wishlist
+                -- comes after the roles and shows that they have the addon.
+                if G.members[by] and (not known(by) and G.members[by].online or not away(by)) then
                     asked[by]=asked[by] or {}
                     -- An author not heard since login may have no addon any more.
                     if GetTime()-(asked[by][k] or -1000)>=(heard[by] and 15 or 300) then
@@ -788,7 +803,7 @@ local function receive(p,n,ch)
                         if list then list[#list+1]=k
                         else
                             s.asks[by]={k}
-                            ask(s,by)
+                            if known(by) then ask(s,by) end
                         end
                     end
                 end
