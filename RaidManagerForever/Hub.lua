@@ -1749,12 +1749,51 @@ local function layout(w,h,c)
     local scale=(F.guild.settings.uiScale or 85)/100
     local maxW=math.max(980,math.floor((UIParent:GetWidth()-F.developerWidth()-20)/scale))
     local maxH=math.max(500,math.floor((UIParent:GetHeight()-20)/scale))
+    if H.wide then
+        H.w=clamp(math.floor(w+.5),760,maxW)
+        H.h=clamp(math.floor(h+.5),500,maxH)
+        return
+    end
     H.w=clamp(math.floor(w+.5),980,maxW)
     H.h=clamp(math.floor(h+.5),500,maxH)
     H.chatW=clamp(math.floor(c+.5),190,math.min(380,H.w-760))
 end
 local function saveSize()
+    if H.wide then RaidManagerForeverDB.board={width=H.w,height=H.h} return end
     RaidManagerForeverDB.layout={width=H.w,height=H.h,chat=H.chatW}
+end
+-- The roster board (Board.lua) takes the window over: no menu, no chat, a size and a place
+-- of its own. Leaving it gives the window back as it was.
+H.BOARD=10
+local usual,boardSpot
+-- A place on the screen, in units that do not depend on the window's scale.
+local function spot()
+    local point,relative,anchor,x,y=H.win:GetPoint(1)
+    local scale=H.win:GetScale()
+    return {point,relative,anchor,(x or 0)*scale,(y or 0)*scale}
+end
+local function putAt(at)
+    local scale=H.win:GetScale()
+    H.win:ClearAllPoints()
+    H.win:SetPoint(at[1] or "CENTER",at[2] or UIParent,at[3] or at[1] or "CENTER",at[4]/scale,at[5]/scale)
+end
+local function widen(on)
+    if on then
+        if not H.wide then
+            usual={w=H.w,h=H.h,at=spot()}
+            H.wide=true
+            putAt(boardSpot or {"CENTER",UIParent,"CENTER",0,0})
+        end
+        local saved=RaidManagerForeverDB.board
+        saved=type(saved)=="table" and saved or {}
+        local w,h=F.guild.board.size()
+        layout(tonumber(saved.width) or w,tonumber(saved.height) or h)
+    elseif H.wide then
+        boardSpot=spot()
+        H.wide=nil
+        layout(usual.w,usual.h,H.chatW)
+        putAt(usual.at)
+    end
 end
 local function grip(kind)
     local handle=CreateFrame("Frame",nil,H.win)
@@ -1803,6 +1842,7 @@ function H.go(i)
     H.close()
     GameTooltip:Hide()
     H.section=i
+    widen(i==H.BOARD)
     if H.onOpen[i] then H.onOpen[i]() end
     H.draw()
 end
@@ -1918,6 +1958,27 @@ function H.draw()
     s.frame:SetSize(w,h)
     H.overlay.frame:SetSize(w,h)
     F.fitMain()
+    if H.wide then
+        H.indicator,H.usuryNav,H.lfgNav,H.quickButton,H.anchors=nil,nil,nil,nil,{}
+        if H.betaTag then H.betaTag:Hide() H.betaTag=nil end
+        H.titleShown=H.title()
+        H.body.frame:SetScale(1)
+        H.body.w,H.body.h=w,h
+        position(H.body.frame,0,0,w,h)
+        H.handles.split:Hide()
+        position(H.handles.right,w-7,M.headerH,7,h-M.headerH-20)
+        position(H.handles.bottom,1,h-7,w-21,7)
+        position(H.handles.corner,w-20,h-20,20,20)
+        s:box(0,0,w,h,"window")
+        s:box(0,0,w,M.headerH,"header")
+        H.raids:Hide()
+        H.dock.frame:Hide()
+        H.chatLive=false
+        H.body.frame:Show()
+        H.redraw()
+        if F.guide then F.guide.draw() end
+        return
+    end
     local split=w-(H.chat and H.chatW or 0)
     local left,top=M.sidebarW+10,46
     local cw,ch=split-left-10,h-54

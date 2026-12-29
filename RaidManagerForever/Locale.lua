@@ -133,6 +133,10 @@ local uk = {
     ["UI preview"] = "Перегляд інтерфейсу",
     ["Demo data only. Nothing is sent or saved."] = "Це демонстраційні дані. Зміни не зберігаються й нікому не надсилаються.",
     ["Create roster"] = "Створити ростер",
+    ["All %ds"]="Усі %d", ["Open all %d-player rosters"]="Відкрити всі ростери на %d", ["Unassigned"]="Без ростера", ["Search name..."]="Пошук за іменем...",
+    ["needs %s"]="треба %s", ["needs %d %s"]="треба %d %s", ["Free places: %d"]="Вільних місць: %d", ["Free"]="Вільні", ["Already here, other role"]="Уже тут, інша роль",
+    ["No one suitable"]="Нікого підходящого", ["Put"]="Додати", board_move="Сюди", ["Also in: %s"]="Також у: %s",
+    ["Moves the player here from the other roster."]="Переводить гравця сюди з іншого ростера.",
     ["Roster name"] = "Назва ростера",
     ["Evening group"] = "Вечірня група",
     ["Raid size"] = "Формат рейду",
@@ -618,7 +622,7 @@ local uk = {
 }
 
 -- English text normally is its own key; these keys are identifiers.
-local en={lfg_alert="Alert icon for new groups",
+local en={board_move="Move",lfg_alert="Alert icon for new groups",
     ["Icon animation"]="Animation",
     ["Summon sound"]="Summon",["Water sound"]="Water and food",["Raid assembly sound"]="Raid assembly",["Looking for Group sound"]="Looking for Group",
     tip_sound="A new summon, raid assembly, group or mage water notification plays a sound, also with sound effects switched off. The game's master volume applies. Several at once ring once; nothing rings in the first 10 seconds after login.",

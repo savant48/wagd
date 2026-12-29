@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.37
+- Rosters & Members: the All 10s, All 20s and All 40s buttons open a wide window with every roster of that size side by side.
+- Drag players there between rosters, to the Bench and back, and from the Unassigned list into a roster. Drop a player on Unassigned to take them off the roster. Changes apply at once; events already created stay as they are.
+- A red "needs TANK" shows who is missing. Click it for the players who fit: free ones, those already there in another role, and those in other rosters. A raid of 10 needs 2 tanks and 2 healers, 20 needs 2 and 5, 40 needs 4 and 10.
+- "2×" marks a player who is in two rosters of the same size.
+- Resize the window with the mouse; its size is saved separately. Escape or × goes back to Rosters & Members.
+
 ## 1.4.36
 - The chat no longer fills with "No player named … is currently playing" when the person who assigned the raid leader roles is not in the game or has removed the addon. Now it is one line at most, and players without the addon are never written to.
 - When a player leaves in the middle of a sync, the addon stops writing to them at once. After they return, an ordinary sync brings them everything.
