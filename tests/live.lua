@@ -2830,6 +2830,18 @@ local function testRosterRoles()
         clients={b,c} advance(30)
         active=b assert(b.guild.sync()) tick(25)
         assert(roster(b,id) and roster(b,id).roles[extra[9]]=="HEAL","relayed by "..name)
+        -- The roster board: one player from a roster into another, as every version reads it.
+        clients={a,b,c} advance(30)
+        local other=make(a,{me}) tick(5)
+        local size=#roster(a,id).core
+        active=a a.guild.shift(id,other,extra[9],"core","TANK") tick(5)
+        for _,x in ipairs({a,b,c}) do
+            assert(not has(roster(x,id).core,extra[9]) and #roster(x,id).core==size-1,"left the first, "..name)
+            assert(has(roster(x,other).core,extra[9]) and roster(x,other).roles[extra[9]]=="TANK","in the second, "..name)
+        end
+        a.guild.shift(other,"nowhere",extra[9],"core")
+        a.guild.setFighting(true) a.guild.shift(other,id,extra[9],"core") a.guild.setFighting(false)
+        assert(has(roster(a,other).core,extra[9]),"no such roster, or a fight: the player stays")
     end
 
     local a,b,c=join3()
