@@ -1,5 +1,4 @@
--- FL-14: Join in the invite popup while the main window is open. Case INV-02. Look at the saved scene: the main
--- window is drawn over the popup (both are DIALOG); only the game shows whether a player sees the same.
+-- FL-14: Join in the invite popup while the main window is open. Case INV-02: the popup lies over the main window.
 openAddon("Home")
 local F = addon()
 local now, lyra, me = G.GetServerTime(), "Lyra Dawnwhisper", addon().name
@@ -14,6 +13,7 @@ record(lyra, "EVENTS", "i:" .. lyra .. ":3", { event = lyra .. ":3", active = tr
 wait(1.5)
 local popup, main = G.RaidManagerForeverInvitePopup, G.RaidManagerForeverWindow
 expect(popup and popup:IsShown(), "the popup is shown")
+expect(popup:GetFrameLevel() > main:GetFrameLevel() + 100, "over the main window")
 saveScene("popup")
 if popup and popup:IsShown() then
     local join

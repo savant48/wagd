@@ -1,6 +1,7 @@
 local _,F=...
 -- Roll bonus: points a raid leader gives a player. One balance per roster and character,
--- with no time limit, until a roll they take part in with Need. What is kept is the journal
+-- with no time limit, until a roll they could win: the highest answer given and, within it,
+-- the best wishlist priority (L.competes). What is kept is the journal
 -- of operations (the BONUS domain of the guild exchange), and a balance is its sum: a
 -- record is never changed, so copies from several clients merge without losing or doubling.
 local G,L=F.guild,F.Loot
@@ -159,9 +160,10 @@ end
 
 -- The key names the roll, so the same one is never written twice.
 local function spent(id,boss,d,name)
-    return "s:"..id..":"..(boss.wire or boss.at)..":"..d.id..":"..(d.copy or d.index or 1)..":"..name
+    return "s:"..id..":"..(boss.wire or boss.at)..":"..d.id..":"..(d.copy or d.index or 1)
+        ..(d.round and ":r"..d.round or "")..":"..name
 end
--- What a player has for the next Need roll of this raid: the balance (nil while the roster
+-- What a player has for the next roll of this raid: the balance (nil while the roster
 -- is unknown) and whether the raid leader lets it count. A roll already heard of but not
 -- yet in the journal is taken off. The second value: penalties count.
 function B.ready(name)
@@ -346,6 +348,30 @@ function B.apply(boss,d)
         if not (r.bonus and r.bonus>0) then r.use=nil end
     end
     if not F.preview then remember(id,why) end
+end
+
+-- A vote restarted after its roll: what the roll took returns as a new record, the old one
+-- stays. It counts as points given, so it needs the same rights.
+local function taken(boss,d)
+    local list={}
+    for name,r in pairs(d.rows) do
+        if r.bonus then
+            -- The roster it was taken from: by the journal, or the raid's.
+            local id
+            for roster in pairs(rosters()) do if journal()[spent(roster,boss,d,name)] then id=roster end end
+            list[name]=id or B.current() or false
+        end
+    end
+    return list
+end
+function B.returnable(boss,d)
+    for _,id in pairs(taken(boss,d)) do if not id or not B.manages(id) then return false end end
+    return true
+end
+function B.giveBack(boss,d)
+    for name,id in pairs(taken(boss,d)) do
+        write("u:"..spent(id,boss,d,name),{roster=id,player=name,n=d.rows[name].bonus,at=math.max(now(),d.rolled+1),back=d.id})
+    end
 end
 
 -- Balances of the earlier version, which lived on the lockout -----------------

@@ -218,6 +218,32 @@ do
     print("drop list: ignored by 1.0.0 OK")
 end
 
+-- Garbage from another client: green gear is left out, the rest of the list stays.
+do
+    loot={HELM}
+    local a,b=raid({{ML},{SUM}})
+    as(b,function()
+        local e=b.F.encode
+        b.F.Loot.receive(ML,"D:"..boss(b).at..":"..e(GREEN,4)..e(1,1)..e(HELM,4)..e(1,1))
+    end)
+    assert(count(b)==1 and count(b,HELM)==1,"a green item from another client is on record")
+    print("drop list: green items from others are left out OK")
+end
+
+-- A blue item of the trash, long after the kill, is an icon and no window.
+do
+    loot={BLUE}
+    local a=raid({{ML},{SUM}})
+    step(400)
+    open(a)
+    assert(count(a,BLUE)==1 and a.offers==0,"a window for a blue trash item")
+    loot,corpse={HELM},"Creature-0-other"
+    open(a)
+    assert(a.offers==1,"loot of the catalog still opens it")
+    corpse="Creature-0-onyxia"
+    print("blue trash: an icon only OK")
+end
+
 -- A bag container is not a corpse.
 do
     loot,corpse={HELM},"Item-0-lockbox"

@@ -179,9 +179,10 @@ local function boot(c)
     local F = {}
     c.F, c.from = F, #S.frames + 1
     S.as(c, function()
-        for file in io.lines(addonName .. "/" .. addonName .. ".toc") do
+        local root = c.old and S.release or addonName
+        for file in io.lines(root .. "/" .. addonName .. ".toc") do
             file = file:gsub("\r", "")
-            if file:match("%.lua$") then assert(loadfile(addonName .. "/" .. file))(addonName, F) end
+            if file:match("%.lua$") then assert(loadfile(root .. "/" .. file))(addonName, F) end
         end
         c.to = #S.frames
     end)
@@ -191,8 +192,9 @@ local function boot(c)
     return c
 end
 -- A logged-in client. Returns { name, F (the addon's table), db, group, instance, saved, corpse, locked }.
-function S.client(name, class)
-    local c = { name = name, class = class, db = { language = "en", settings = {} } }
+-- old: runs the released version from S.release (see run.py) instead of the working copy.
+function S.client(name, class, old)
+    local c = { name = name, class = class, old = old, db = { language = "en", settings = {} } }
     S.clients[#S.clients + 1], S.byName[name] = c, c
     return boot(c)
 end

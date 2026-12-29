@@ -1,8 +1,9 @@
 -- The quick panel. Runs after the smoke.lua stubs.
 local raid,lead,fight=false,false,false
+LE_PARTY_CATEGORY_HOME,LE_PARTY_CATEGORY_INSTANCE=1,2
 function IsInRaid() return raid end
 local party=false
-function IsInGroup(category) return category==nil and (raid or party) end
+function IsInGroup(category) return category~=2 and (raid or party) end
 function UnitIsGroupLeader() return lead end
 function UnitIsGroupAssistant() return false end
 function InCombatLockdown() return fight end
@@ -29,15 +30,17 @@ for _,key in ipairs({"window","settings","loot","bonus","summon","water"}) do as
 assert(not tile("ready"):IsShown() and not tile("pull"):IsShown() and not tile("invites"):IsShown())
 -- Alone, what needs a group is greyed out and says why; the rest stays.
 local function off(key) return tile(key).enabled==false and tile(key).reason end
-assert(off("loot")=="You are not in a group." and off("bonus") and off("summon") and off("water"))
+local noLoot="The loot table works only in a raid. Past raids are in the calendar."
+local noGuild=not F.bonus.available() and "Roll bonuses need a guild." or nil
+assert(off("loot")==noLoot and (off("bonus") or nil)==noGuild and off("summon") and off("water"))
 assert(not off("window") and not off("settings"))
 party=true Q.update()
-assert(not off("loot"))
+assert(off("loot")==noLoot,"a party has no loot table")
 assert(off("summon")=="Summons work in a raid group, outside instances.","a party has no summons")
-assert((off("bonus") or nil)==(not F.bonus.available() and "Roll bonuses need a guild." or nil))
+assert((off("bonus") or nil)==noGuild)
 -- A repaint never hides a button that stays: the game would drop the click on it.
 local hidden=0
-for _,b in ipairs({panel().close,panel().shrink,tile("window"),tile("loot")}) do
+for _,b in ipairs({panel().close,panel().shrink,tile("window"),tile("settings")}) do
     local hide=b.Hide
     b.Hide=function(...) hidden=hidden+1 return hide(...) end
 end
@@ -79,6 +82,31 @@ raid=true event("GROUP_ROSTER_UPDATE") advance(1)
 assert(shown(),"back in the next raid")
 raid=false event("GROUP_LEFT") advance(1)
 assert(not shown(),"an automatic panel leaves with the raid")
+
+-- Closed in a raid that ended while I was offline: the next raid shows it.
+raid=true event("GROUP_ROSTER_UPDATE") advance(1)
+press(panel().close)
+raid=false event("PLAYER_ENTERING_WORLD") advance(6)
+raid=true event("GROUP_ROSTER_UPDATE") advance(1)
+assert(shown(),"a login outside the raid ends the closing")
+-- Still in the raid after /reload: it stays closed. Another character is not concerned.
+press(panel().close)
+event("PLAYER_ENTERING_WORLD") advance(6)
+assert(not shown(),"/reload in the same raid keeps it closed")
+RaidManagerForeverDB.quick.dismissed="Another Character" Q.update()
+assert(shown(),"closed by another character")
+-- A battleground is not a raid: nothing appears, and leaving it does not end the closing.
+press(panel().close)
+local inside=IsInInstance
+IsInInstance=function() return true,"pvp" end
+RaidManagerForeverDB.quick.dismissed=false Q.update()
+assert(not shown(),"no panel by itself on a battleground")
+Q.open() assert(shown() and off("loot")==noLoot) Q.close()
+IsInInstance=inside Q.update()
+assert(shown()) press(panel().close)
+event("GROUP_LEFT",LE_PARTY_CATEGORY_INSTANCE or 2) advance(1)
+assert(not shown(),"leaving a battleground group brought it back")
+raid=false event("GROUP_LEFT") advance(1)
 
 -- The setting turns the automatic one off.
 Q.setAuto(false)

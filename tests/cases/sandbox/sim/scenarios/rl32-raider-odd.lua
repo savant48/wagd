@@ -12,10 +12,10 @@ bossDies(3001, "Chillhowl")
 local b = L.run.bosses[1]
 -- 1. Group Loot, the leader has no addon: only the loot lines of the chat.
 receivesLoot(raid[3], 278615)
-receivesLoot(raid[4], 278659)
+receivesLoot(raid[4], 278616)
 receivesLoot(raid[5], 4306) -- cloth, not gear
 expect(#b.drops == 2 and b.drops[1].winner == raid[3] and b.drops[2].winner == raid[4], "receipts alone fill my own history: " .. #b.drops)
-receivesLoot(raid[6], 278659) -- the second of two identical drops
+receivesLoot(raid[6], 278616) -- the second of two identical drops
 expect(#b.drops == 3 and b.drops[3].winner == raid[6], "the second identical item: " .. #b.drops)
 -- Group loot: somebody presses Need, nobody has the item yet.
 lootChat(raid[7] .. " has selected Need for: " .. itemLink(278664), raid[7])

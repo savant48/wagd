@@ -1,4 +1,4 @@
--- FL-30: rows tinted by wish priority: Raid Browser, then the Raid Loot drop field and its list
+-- FL-45: rows tinted by wish priority: Raid Browser, then the Raid Loot drop field and its list
 -- in the Dev simulation. WL-13, LOOT-93.
 openAddon("Raids & Wishlist")
 local F = addon()

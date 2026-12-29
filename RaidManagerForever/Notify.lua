@@ -8,8 +8,8 @@ F.notify=N
 
 local BLINK,SIZE,KEEP=5,44,60*86400
 -- Left to right from the minimap outwards; the names are the frames' global names.
-local order={"demo","invite","summon","queue","water","waterQueue","request","loot","reply","lfg","debt","team","sync"}
-local names={demo="Demo",invite="Invite",summon="Summon",queue="Queue",water="Water",waterQueue="WaterQueue",request="Request",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
+local order={"demo","invite","summon","queue","water","waterQueue","request","start","loot","reply","lfg","debt","team","sync"}
+local names={demo="Demo",invite="Invite",summon="Summon",queue="Queue",water="Water",waterQueue="WaterQueue",request="Request",start="Start",loot="Loot",reply="Reply",lfg="LFG",debt="Debt",team="Team",sync="Sync"}
 local states,anchor={},nil
 
 local function settings() return F.guild.settings or {} end
@@ -29,7 +29,7 @@ N.groups={
     {key="lfg",name="Looking for Group sound",sound="sonar",rank=1},
     {key="water",name="Water sound",sound="bubbles",rank=1},
 }
-local groupOf={summon="summon",queue="summon",water="water",waterQueue="water",invite="invite",lfg="lfg",request="lfg",reply="lfg"}
+local groupOf={summon="summon",queue="summon",water="water",waterQueue="water",invite="invite",lfg="lfg",request="lfg",start="lfg",reply="lfg"}
 local QUIET,GAP=10,3
 local born,rung,rank=GetTime(),nil,0
 

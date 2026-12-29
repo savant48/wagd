@@ -27,7 +27,9 @@ for i = 2, 40 do
     voteFrom(raid[i], b.wire, { { 18422, 1, a, i <= 3 and i - 1 or nil, 17068, 0 }, { 18205, 1, 4 } })
 end
 wait(.5)
-click("Roll") wait(.5)
+click("Roll") wait(.3)
+expect(not b.drops[1].rolled, "I have not answered: the first click only warns")
+click("Roll now") wait(.5)
 saveScene("02-forty-rolled")
 local rows = L.rows(b.drops[1])
 for i = 1, 4 do print(i, rows[i].name, rows[i].answer, rows[i].p, rows[i].roll, rows[i].reward) end

@@ -284,6 +284,8 @@ local function buildPopup()
     f:SetSize(284,86)
     f:SetPoint("TOP",UIParent,"TOP",0,-130)
     f:SetFrameStrata("DIALOG")
+    -- The main window is a DIALOG too: this lies over it.
+    f:SetFrameLevel(U.over)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)

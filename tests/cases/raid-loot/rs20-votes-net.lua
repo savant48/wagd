@@ -40,7 +40,9 @@ S.check("RS20-5", D.rows[N[2]].note == nil, "an emptied note is removed")
 S.roll(a, 1) S.tick(1)
 local r1 = D.rows[N[2]].roll
 S.vote(b, 1, 2) S.tick(1)
-S.check("RS20-6", D.rows[N[2]].answer == 2 and D.rows[N[2]].roll == r1, "an answer changed after the roll is accepted, the roll stays")
+S.check("RS20-6", D.rows[N[2]].answer == 3 and D.rows[N[2]].roll == r1 and S.boss(b).drops[1].rows[N[2]].answer == 3, "the roll closes the answers")
+v = last("V") inject(a, N[2], v.text:sub(3):gsub("^(V:%d+:)(.....).", function(h, i) return h .. i .. a.F.encode(2 * 4, 1) end)) S.tick(1)
+S.check("RS20-6b", D.rows[N[2]].answer == 3, "also for an answer of an earlier version that still arrives")
 S.roll(a, 1) S.tick(1)
 S.check("RS20-7", D.rows[N[2]].roll ~= nil and count("R") == 1, "a second Roll press sends nothing (no re-roll)")
 -- votes after award

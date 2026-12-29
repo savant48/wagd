@@ -2,7 +2,8 @@ local _, F = ...
 -- Water and food from a mage, in a party or a raid. Every client keeps the same queue from
 -- the group's addon messages; a mage who opens a trade claims the order, so two mages never
 -- serve the same one. The trade opens only on a click; the addon then puts the stacks in,
--- and both players accept it themselves. Unlike summons it works inside instances.
+-- and both players accept it themselves. Unlike summons it works inside instances, but not
+-- in a battleground or a matchmade group.
 local T,U=F.T,F.ui
 local M=U.M
 local W={}
@@ -16,10 +17,18 @@ local ITEMS={
 }
 local LEVELS={1,5,15,25,35,45,55}
 local KINDS={"water","food"}
-local SPELLS={water={5504,"Conjure Water"},food={587,"Conjure Food"}}
+-- The names in English, for as long as the game has not loaded its own.
+local NAMES={
+    water={"Water","Fresh Water","Purified Water","Spring Water","Mineral Water","Sparkling Water","Crystal Water"},
+    food={"Muffin","Bread","Rye","Pumpernickel","Sourdough","Sweet Roll","Cinnamon Roll"},
+}
+-- The spell of each rank and the mage's level it is learned at; the last one comes from a book.
+local SPELLS={water={5504,5505,5506,6127,10138,10139,10140},food={587,597,990,6129,10144,10145,28612}}
+local LEARN={water={4,10,20,30,40,50,60},food={6,12,22,32,42,52,60}}
+local BOOK=7
 local PICTURES={water="Interface\\Icons\\INV_Drink_07",food="Interface\\Icons\\INV_Misc_Food_11"}
 local ICON=PICTURES.water
-local SLOTS,ROWS,BAGS=6,10,4
+local SLOTS,ROWS,BAGS,KINDS_SHOWN=6,10,4,5
 -- Seconds: repeat of my state, silence that ends a peer's entry, a chat entry, a claim whose
 -- trade never opened, a claim without a repeat, a mage's answer from a group of long ago,
 -- and the pause between two stacks put into the trade.
@@ -35,24 +44,38 @@ end
 local queue,claims,mages,outbox={}, {}, {}, {}
 local active,beatAt=false,-100
 -- What my own request window holds before it is sent.
-local draft={"water"}
+local draft
 local popupOpen,windowOpen,wasNear,nearSeen,got=false,false,false,{},nil
-local trade -- the open trade: {partner=, sent=, step=, busy=}
+-- Closed by hand: my order's window, and the orders the mage's queue was closed with. They
+-- come up by themselves again only for a new order.
+local popupClosed,closedWith=false,{}
+-- My own words in the chat before any mage took orders: {t=, water=, food=}
+local said
+-- away: in a battleground, while my own group waits outside.
+local away=false
+local trade,closing -- the open trade and the one that just closed: {partner=, sent=, busy=}
 local askPopup,popup,window,helper,ticker
 local scheduled,session=false,0
 local update
 
 local function now() return GetTime() end
 local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
-local function grouped() return (IsInRaid() or IsInGroup()) and true or false end
-local function channel()
-    local instance=LE_PARTY_CATEGORY_INSTANCE
-    if instance and IsInGroup(instance) and not IsInGroup(LE_PARTY_CATEGORY_HOME) then return "INSTANCE_CHAT" end
-    return IsInRaid() and "RAID" or "PARTY"
+local function matchmade()
+    return F.instanceGroup() or F.battleground()
 end
-local function isMage()
-    local _,class=UnitClass("player")
-    return class=="MAGE"
+local function grouped() return (IsInRaid() or IsInGroup()) and not matchmade() end
+local function channel() return IsInRaid() and "RAID" or "PARTY" end
+local function myClass() return (select(2,UnitClass("player"))) end
+local function myLevel()
+    local n=UnitLevel and UnitLevel("player")
+    return n and F.readable(n) and n>0 and n or 60
+end
+-- A mage who can already conjure something.
+local function isMage() return myClass()=="MAGE" and myLevel()>=LEARN.water[1] end
+-- Warriors and rogues have no mana to drink for.
+local function usual()
+    local class=myClass()
+    return {(class=="WARRIOR" or class=="ROGUE") and "food" or "water"}
 end
 local function saved()
     local root=RaidManagerForeverDB
@@ -180,24 +203,69 @@ local function stacks()
     end
     return list
 end
-local function stock()
-    local have={water=0,food=0}
-    for _,s in ipairs(stacks()) do have[s.kind]=have[s.kind]+1 end
-    return have
-end
 local function level(name)
+    if name==F.name then return myLevel() end
     local m=member(name)
     local n=m and UnitLevel and UnitLevel(m.unit)
     return n and F.readable(n) and n>0 and n or 60
 end
--- The best stacks a player of this level can use: the highest rank first, full stacks first.
-local function choose(kind,n,lvl)
+-- Ranks -------------------------------------------------------------------------
+local function top(levels,lvl)
+    local best=0
+    for rank,need in ipairs(levels) do if need<=lvl then best=rank end end
+    return best
+end
+local function knows(spell)
+    for _,fn in pairs({C_SpellBook and C_SpellBook.IsSpellKnown,IsSpellKnown,IsPlayerSpell}) do
+        local ok,yes=pcall(fn,spell)
+        if ok and F.readable(yes) and yes then return true end
+    end
+    return false
+end
+-- The best rank I can conjure, 0 for none: from the spell book, else by level. The last rank
+-- is learned from a book, so level alone does not tell; a stack in the bags does.
+local function myRank(kind)
+    for rank=BOOK,1,-1 do if knows(SPELLS[kind][rank]) then return rank end end
+    local rank=top(LEARN[kind],myLevel())
+    if rank<BOOK then return rank end
+    for _,s in ipairs(stacks()) do if s.kind==kind and rankOf[s.id]==BOOK then return BOOK end end
+    return BOOK-1
+end
+-- What a player is to get: the best they can use, but no better than the mage makes. Seen by
+-- the one who orders, the mage is another player and only their level is known.
+local function rankFor(kind,name)
+    local best=0
+    if myClass()=="MAGE" and name~=F.name then best=myRank(kind)
+    else
+        local c=claims[F.name]
+        for _,mage in ipairs(c and {c.by} or others()) do best=math.max(best,top(LEARN[kind],level(mage))) end
+    end
+    return math.max(1,math.min(top(LEVELS,level(name)),best))
+end
+local function title(kind,rank)
+    local name=C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(ITEMS[kind][rank])
+    name=F.readable(name) and type(name)=="string" and name~="" and name or NAMES[kind][rank]
+    -- "Conjured Purified Water" is too long for a row, and all of them are conjured.
+    return (name:gsub("^Conjured (.+ .+)$","%1"):gsub("^Conjured ",""))
+end
+local function picture(kind,rank)
+    local icon=C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(ITEMS[kind][rank])
+    return F.readable(icon) and icon or PICTURES[kind]
+end
+-- An order by the names of what this player gets.
+local function named(name,water,food)
+    local parts={}
+    if water>0 then parts[#parts+1]=title("water",rankFor("water",name)).." ×"..water end
+    if food>0 then parts[#parts+1]=title("food",rankFor("food",name)).." ×"..food end
+    return table.concat(parts,", ")
+end
+-- The stacks of exactly this rank, full ones first.
+local function choose(kind,n,rank)
     local list={}
     for _,s in ipairs(stacks()) do
-        if s.kind==kind and LEVELS[rankOf[s.id]]<=lvl then list[#list+1]=s end
+        if s.kind==kind and rankOf[s.id]==rank then list[#list+1]=s end
     end
     table.sort(list,function(a,b)
-        if rankOf[a.id]~=rankOf[b.id] then return rankOf[a.id]>rankOf[b.id] end
         if a.count~=b.count then return a.count>b.count end
         if a.bag~=b.bag then return a.bag<b.bag end
         return a.slot<b.slot
@@ -223,18 +291,36 @@ function W.take(i)
     if draft[i] then table.remove(draft,i) end
     update()
 end
+local function order(t,water,food)
+    if not put(F.name,t,water,food) then return end
+    said=nil
+    send("R:"..t..":"..queue[F.name].water..":"..queue[F.name].food)
+end
 function W.request()
     if not active or #others()==0 then F.say("No mage is taking water orders.") return end
     local water,food=drafted()
     if water+food==0 or queue[F.name] then return end
-    local t=GetServerTime()
-    put(F.name,t,water,food)
-    got,wasNear=nil,false
-    send("R:"..t..":"..water..":"..food)
+    got,wasNear,popupClosed=nil,false,false
+    order(GetServerTime(),water,food)
     update()
 end
+-- My own word in the chat, one stack of the kind, is an order like any other. Said before
+-- any mage took orders, it waits for the first one.
+local function ownWord(kind)
+    if accepting() then return end
+    local e=queue[F.name] or said
+    local water,food=e and e.water or 0,e and e.food or 0
+    if water+food>=SLOTS then return end
+    if kind=="water" then water=water+1 else food=food+1 end
+    local t=e and e.t or GetServerTime()
+    if not queue[F.name] then
+        got,wasNear,popupClosed=nil,false,false
+        if #others()==0 then said={t=t,water=water,food=food} return end
+    end
+    order(t,water,food)
+end
 function W.cancel()
-    popupOpen,got=false,nil
+    popupOpen,got,said=false,nil,nil
     if queue[F.name] then
         remove(F.name)
         send("X")
@@ -265,7 +351,7 @@ function W.answer(yes)
     if yes then
         send("W:1")
         send("?")
-        windowOpen,beatAt=true,now()
+        windowOpen,beatAt,closedWith=true,now(),{}
     else
         for name in pairs(claims) do release(name) end
         send("W:0")
@@ -288,17 +374,26 @@ end
 -- How many wait for me.
 function W.waiting() return accepting() and #ordered() or 0 end
 
+local function inactive()
+    return matchmade() and "Water orders do not work in battlegrounds and matchmade groups." or "You are not in a group."
+end
 -- Why W.toggle would only print a message, or nil.
 function W.blocked()
-    if not active then return "You are not in a group." end
+    if not active then return inactive() end
     if not isMage() and not queue[F.name] and #others()==0 then return "No mage is taking water orders." end
 end
+local function closeWindow()
+    windowOpen,closedWith=false,{}
+    for name,e in pairs(queue) do closedWith[name]=e.t end
+end
+local function closePopup() popupOpen,popupClosed=false,true end
 function W.toggle()
-    if not active then F.say("You are not in a group.") return end
-    if isMage() and saved().answer==true then windowOpen=not windowOpen
+    if not active then F.say(inactive()) return end
+    if isMage() and saved().answer==true then
+        if windowOpen then closeWindow() else windowOpen=true end
     elseif isMage() then saved().answer=nil
     elseif #others()==0 and not queue[F.name] then F.say("No mage is taking water orders.")
-    else popupOpen=not popupOpen end
+    elseif popupOpen then closePopup() else popupOpen=true end
     update()
 end
 
@@ -326,7 +421,7 @@ local function fill()
     if not e or trade.busy or inCombat() or not ClickTradeButton then return end
     local have,list=offered(),{}
     for _,kind in ipairs(KINDS) do
-        for _,s in ipairs(choose(kind,e[kind]-have[kind],level(trade.partner))) do list[#list+1]=s end
+        for _,s in ipairs(choose(kind,e[kind]-have[kind],rankFor(kind,trade.partner))) do list[#list+1]=s end
     end
     if not list[1] then update() return end
     local mine,i=trade,0
@@ -348,8 +443,28 @@ local function fill()
     step()
 end
 
+-- The end of a closed trade: its player is free for every mage, unless the same one trades again.
+local function settle()
+    local last=closing
+    if not last then return end
+    closing=nil
+    if not (trade and trade.partner==last.partner) then release(last.partner) end
+end
+local function tradeClosed()
+    if not trade then return end
+    settle()
+    local last=trade
+    trade,closing=nil,last
+    -- The game's "Trade complete." may come just after the window closed.
+    C_Timer.After(1,function()
+        if closing~=last then return end
+        settle()
+        update()
+    end)
+    update()
+end
 local function tradeShow()
-    trade=nil
+    tradeClosed()
     if not accepting() then return end
     local partner=F.unitName("NPC")
     if not partner or not member(partner) or not queue[partner] then return end
@@ -358,39 +473,25 @@ local function tradeShow()
         return
     end
     trade={partner=partner,sent={water=0,food=0}}
-    local mine=trade
-    C_Timer.After(.4,function() if trade==mine then fill() end end)
+    local opened=trade
+    C_Timer.After(.4,function() if trade==opened then fill() end end)
     update()
 end
 local function snapshot()
-    -- A closing window empties its slots: what was in it stays counted.
-    if trade and not trade.closed then trade.sent=offered() end
-    update()
-end
-local function tradeClosed()
-    local mine=trade
-    if not mine then return end
-    mine.closed=true
-    -- The game's "Trade complete." may come just after the window closed.
-    C_Timer.After(1,function()
-        if trade~=mine then return end
-        trade=nil
-        release(mine.partner)
-        update()
-    end)
+    if trade then trade.sent=offered() end
     update()
 end
 local function info(_,message)
-    if not trade or not F.readable(message) or message~=ERR_TRADE_COMPLETE then return end
-    local name,sent=trade.partner,trade.sent
+    local done=closing or trade
+    if not done or not F.readable(message) or message~=ERR_TRADE_COMPLETE then return end
+    local name,sent=done.partner,done.sent
     local e=queue[name]
     if e and sent.water+sent.food>0 then
         local water,food=math.min(sent.water,e.water),math.min(sent.food,e.food)
         put(name,e.t,e.water-water,e.food-food,e.chat)
         send("D:"..water..":"..food..":"..name)
     end
-    release(name)
-    trade=nil
+    if done==closing then settle() else trade=nil release(name) end
     update()
 end
 
@@ -406,6 +507,8 @@ local function dialog(name,w,h,title)
     local f=CreateFrame("Frame",name,UIParent)
     f:SetSize(w,h)
     f:SetFrameStrata("DIALOG")
+    -- The main window is a DIALOG too: these lie over it.
+    f:SetFrameLevel(U.over)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -458,7 +561,7 @@ end
 -- Six places, as in the trade window: a click on a filled one takes the stack out.
 local function buildPopup()
     local f=dialog("RaidManagerForeverFoodOrder",300,150,"Water from a mage")
-    f.close=U.button(f.top,272,6,20,20,"X",function() popupOpen=false update() end)
+    f.close=U.button(f.top,272,6,20,20,"X",function() closePopup() update() end)
     f.text=line(f.top,10,28,280,M.fontSm,F.hub.muted)
     f.slots={}
     for i=1,SLOTS do
@@ -470,9 +573,10 @@ local function buildPopup()
         f.slots[i]=b
     end
     f.note=line(f.top,10,92,280,M.fontSm,F.hub.muted)
-    f.water=U.button(f.top,10,114,136,M.btnH,"",function() W.add("water") end)
-    f.food=U.button(f.top,154,114,136,M.btnH,"",function() W.add("food") end)
-    f.go=U.button(f.top,10,142,280,M.btnLgH,"",function() W.request() end)
+    f.hint=line(f.top,10,107,280,M.fontXs,F.hub.muted)
+    f.water=U.button(f.top,10,128,136,M.btnH,"",function() W.add("water") end)
+    f.food=U.button(f.top,154,128,136,M.btnH,"",function() W.add("food") end)
+    f.go=U.button(f.top,10,156,280,M.btnLgH,"",function() W.request() end)
     U.style(f.go,"primary")
     f.collect=U.button(f.top,10,76,156,M.btnLgH,"",function() W.collect() end)
     U.style(f.collect,"primary")
@@ -507,13 +611,14 @@ local function paintPopup()
         local kind=draft[i]
         b:SetShown(not mine)
         b.picture:SetShown(kind~=nil)
-        if kind then b.picture:SetTexture(PICTURES[kind]) end
+        if kind then b.picture:SetTexture(picture(kind,rankFor(kind,F.name))) end
     end
-    for _,b in ipairs({f.water,f.food,f.go}) do b:SetShown(not mine) end
+    for _,b in ipairs({f.water,f.food,f.go,f.hint}) do b:SetShown(not mine) end
     f.collect:SetShown(mine~=nil and myMage()~=nil)
     f.cancel:SetShown(mine~=nil)
     if mine then
-        f.text:SetText((got and T("Received: %s"):format(got).." · "..T("still waiting: %s") or "%s"):format(words(mine.water,mine.food)))
+        f.text:SetText(got and T("Received: %s"):format(got).." · "..T("still waiting: %s"):format(words(mine.water,mine.food))
+            or named(F.name,mine.water,mine.food))
         f.note:ClearAllPoints()
         f.note:SetPoint("TOPLEFT",10,-48)
         f.note:SetText(status())
@@ -525,15 +630,15 @@ local function paintPopup()
             or string.format(T("Mages taking orders: %d"),#list))
         f.note:ClearAllPoints()
         f.note:SetPoint("TOPLEFT",10,-92)
-        f.note:SetText(words(water,food)=="" and T("Add water or food.")
-            or words(water,food).." · "..T("click a slot to remove"))
+        f.note:SetText(#draft==0 and T("Add water or food.") or named(F.name,water,food))
+        f.hint:SetText(#draft>0 and T("click a slot to remove") or "")
         f.water.label:SetText(T("+ Water"))
         f.food.label:SetText(T("+ Food"))
         f.water:SetEnabled(#draft<SLOTS)
         f.food:SetEnabled(#draft<SLOTS)
         f.go.label:SetText(string.format(T("Order (stacks: %d)"),#draft))
         f.go:SetEnabled(#draft>0)
-        resize(f,142+M.btnLgH+8)
+        resize(f,156+M.btnLgH+8)
     end
     f:Show()
 end
@@ -543,42 +648,91 @@ local function secure(name,parent,x,y,w,h)
     b:SetSize(w,h)
     b:SetPoint("TOPLEFT",x,-y)
     b:RegisterForClicks("AnyUp","AnyDown")
-    b:SetAttribute("type","macro")
+    -- By number: the name alone casts the highest rank.
+    b:SetAttribute("type","spell")
     U.style(b,"plain")
     b.label=U.text(b,4,0,w-8,h,"",nil,"CENTER")
     return b
 end
 
+local WIDE=380
 local function buildWindow()
-    local f=dialog("RaidManagerForeverFoodQueue",320,120,"Water queue")
-    f.close=U.button(f.top,292,6,20,20,"X",function()
+    local f=dialog("RaidManagerForeverFoodQueue",WIDE,120,"Water queue")
+    f.close=U.button(f.top,WIDE-28,6,20,20,"X",function()
         if inCombat() then return end
-        windowOpen=false
+        closeWindow()
         update()
     end)
-    f.stock=line(f.top,10,31,170,M.fontSm,F.hub.muted)
-    f.conjure=secure("RaidManagerForeverFoodConjure",f.top,184,29,126,M.btnH)
-    f.next=U.button(f.top,10,56,300,M.btnLgH,"",function() if f.next.player then W.give(f.next.player) end end)
+    f.kinds={}
+    for i=1,KINDS_SHOWN do
+        local row=U.panel(f.top,10,30+(i-1)*26,WIDE-20,24)
+        row.picture=row:CreateTexture(nil,"ARTWORK")
+        row.picture:SetPoint("LEFT",2,0)
+        row.picture:SetSize(20,20)
+        F.ThemeManager.mask(row,row.picture)
+        row.text=line(row,28,3,200,M.fontSm,F.hub.white)
+        row.conjure=secure("RaidManagerForeverFoodConjure"..i,row,WIDE-140,1,120,22)
+        f.kinds[i]=row
+    end
+    f.next=U.button(f.top,10,0,WIDE-20,M.btnLgH,"",function() if f.next.player then W.give(f.next.player) end end)
     U.style(f.next,"primary")
-    f.empty=line(f.top,10,58,300,M.fontSm,F.hub.muted)
+    f.empty=line(f.top,10,0,WIDE-20,M.fontSm,F.hub.muted)
     f.rows={}
     for i=1,ROWS do
-        local row=U.panel(f.top,10,0,300,34)
+        local row=U.panel(f.top,10,0,WIDE-20,34)
         U.style(row,"panel")
-        row.name=line(row,6,1,200,M.fontSm,F.hub.white)
-        row.note=line(row,6,16,200,M.fontXs,F.hub.muted)
-        row.go=U.button(row,208,6,68,M.btnSmH,"",function() if row.player then W.give(row.player) end end)
+        row.name=line(row,6,1,WIDE-120,M.fontSm,F.hub.white)
+        row.note=line(row,6,16,WIDE-120,M.fontXs,F.hub.muted)
+        row.go=U.button(row,WIDE-112,6,68,M.btnSmH,"",function() if row.player then W.give(row.player) end end)
         U.style(row.go,"primary")
-        row.drop=U.button(row,279,6,18,M.btnSmH,"X",function() if row.player then W.drop(row.player) end end)
+        row.drop=U.button(row,WIDE-41,6,18,M.btnSmH,"X",function() if row.player then W.drop(row.player) end end)
         f.rows[i]=row
     end
     f.more=line(f.top,10,0,180,M.fontXs,F.hub.muted)
-    f.stop=U.button(f.top,190,0,120,M.btnSmH,"",function() if not inCombat() then W.answer(false) end end)
+    f.stop=U.button(f.top,WIDE-130,0,120,M.btnSmH,"",function() if not inCombat() then W.answer(false) end end)
     return f
 end
 
+-- What the whole queue comes to, each water and food apart: {kind=, rank=, need=, have=}.
+-- With nobody waiting, the best the mage makes.
+local function demand(list)
+    local found,out={}, {}
+    local function want(kind,rank,n)
+        local key=kind..rank
+        if not found[key] then
+            found[key]={kind=kind,rank=rank,need=0,have=0}
+            out[#out+1]=found[key]
+        end
+        found[key].need=found[key].need+n
+    end
+    for _,name in ipairs(list) do
+        for _,kind in ipairs(KINDS) do
+            if queue[name][kind]>0 then want(kind,rankFor(kind,name),queue[name][kind]) end
+        end
+    end
+    if #out==0 then
+        for _,kind in ipairs(KINDS) do
+            local rank=myRank(kind)
+            if rank>0 then want(kind,rank,0) end
+        end
+    end
+    for _,s in ipairs(stacks()) do
+        local v=found[s.kind..rankOf[s.id]]
+        if v then v.have=v.have+1 end
+    end
+    -- Where they do not all fit, what is short comes first.
+    local many=#out>KINDS_SHOWN
+    table.sort(out,function(a,b)
+        local x,y=a.have<a.need,b.have<b.need
+        if many and x~=y then return x end
+        if a.kind~=b.kind then return a.kind=="water" end
+        return a.rank>b.rank
+    end)
+    return out
+end
+
 local function paintWindow()
-    -- The secure button makes the window protected: the game forbids touching it in combat.
+    -- The secure buttons make the window protected: the game forbids touching it in combat.
     if inCombat() then return end
     if not windowOpen or not accepting() then
         if window then window:Hide() end
@@ -588,25 +742,39 @@ local function paintWindow()
     local f=window
     stand(f)
     f.title:SetText(T(f.heading))
-    local have,list=stock(),ordered()
-    local need={water=0,food=0}
+    local list=ordered()
     local first
     for _,name in ipairs(list) do
-        local e,c=queue[name],claims[name]
-        need.water,need.food=need.water+e.water,need.food+e.food
+        local c=claims[name]
         if not first and (not c or c.by==F.name) and near(name) then first=name end
     end
-    f.stock:SetText(string.format(T("Stacks: water %d, food %d"),have.water,have.food))
-    local kind=need.water<=have.water and need.food>have.food and "food" or "water"
-    local spell=C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(SPELLS[kind][1]) or SPELLS[kind][2]
-    f.conjure:SetAttribute("macrotext","/cast "..spell)
-    f.conjure.label:SetText(T(kind=="water" and "Conjure water" or "Conjure food"))
+    local kinds=demand(list)
+    for i,row in ipairs(f.kinds) do
+        local v=kinds[i]
+        row:SetShown(v~=nil)
+        if v then
+            local short=v.have<v.need
+            row.picture:SetTexture(picture(v.kind,v.rank))
+            row.text:SetText(title(v.kind,v.rank)..": "..(v.need>0 and string.format(T("%d of %d"),v.have,v.need) or v.have))
+            U.tint(row.text,short and "warnText" or F.hub.white)
+            local can=v.rank<=myRank(v.kind)
+            row.conjure:SetShown(can)
+            row.conjure:SetAttribute("spell",can and SPELLS[v.kind][v.rank] or nil)
+            row.conjure.label:SetText(T("Conjure"))
+        end
+    end
+    local y=30+math.min(#kinds,KINDS_SHOWN)*26+4
     f.next.player=first
     f.next:SetShown(first~=nil)
+    f.next:ClearAllPoints()
+    f.next:SetPoint("TOPLEFT",10,-y)
     f.next.label:SetText(first and string.format(T("Give water: %s"),first) or "")
+    if first then y=y+M.btnLgH+4 end
     f.empty:SetShown(#list==0)
+    f.empty:ClearAllPoints()
+    f.empty:SetPoint("TOPLEFT",10,-y)
     f.empty:SetText(T("Nobody is waiting."))
-    local top=first and 56+M.btnLgH+4 or #list==0 and 80 or 56
+    if #list==0 then y=y+22 end
     for i,row in ipairs(f.rows) do
         local name=list[i]
         row.player=name
@@ -616,22 +784,20 @@ local function paintWindow()
             local close=near(name)
             local taken=c and c.by~=F.name and c.by
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT",10,-(top+(i-1)*36))
-            row.name:SetText(e.chat and name.." · chat" or name)
-            row.note:SetText(words(e.water,e.food).." · "..(taken and string.format(T("served by %s"),taken)
+            row:SetPoint("TOPLEFT",10,-(y+(i-1)*36))
+            row.name:SetText(name.." · "..level(name)..(e.chat and " · chat" or ""))
+            row.note:SetText(named(name,e.water,e.food).." · "..(taken and string.format(T("served by %s"),taken)
                 or T(close and "near" or "far")))
             row.go:SetShown(close and not taken)
             row.go.label:SetText(T("Give"))
         end
     end
-    local bottom=top+math.min(#list,ROWS)*36+2
-    local short=words(math.max(0,need.water-have.water),math.max(0,need.food-have.food))
-    f.more:SetText(#list>ROWS and string.format(T("+%d more"),#list-ROWS)
-        or short~="" and string.format(T("To conjure: %s"),short) or "")
+    local bottom=y+math.min(#list,ROWS)*36+2
+    f.more:SetText(#list>ROWS and string.format(T("+%d more"),#list-ROWS) or "")
     f.more:ClearAllPoints()
     f.more:SetPoint("TOPLEFT",10,-(bottom+2))
     f.stop:ClearAllPoints()
-    f.stop:SetPoint("TOPLEFT",190,-bottom)
+    f.stop:SetPoint("TOPLEFT",WIDE-130,-bottom)
     f.stop.label:SetText(T("Stop accepting"))
     resize(f,bottom+M.btnSmH+8)
     f:Show()
@@ -639,16 +805,16 @@ end
 
 -- Under the game's trade window: what was asked and what is already in.
 local function paintHelper()
-    local e=trade and not trade.closed and queue[trade.partner]
+    local e=trade and queue[trade.partner]
     if not e or inCombat() then
         if helper then helper:Hide() end
         return
     end
     if not helper then
-        local f=dialog("RaidManagerForeverFoodTrade",300,100,"Water order")
-        f.asked=line(f.top,10,28,280,M.fontMd,F.hub.white)
-        f.done=line(f.top,10,48,280,M.fontSm,F.hub.muted)
-        f.put=U.button(f.top,10,70,280,M.btnH,"",function() fill() end)
+        local f=dialog("RaidManagerForeverFoodTrade",360,100,"Water order")
+        f.asked=line(f.top,10,28,340,M.fontMd,F.hub.white)
+        f.done=line(f.top,10,48,340,M.fontSm,F.hub.muted)
+        f.put=U.button(f.top,10,70,340,M.btnH,"",function() fill() end)
         U.style(f.put,"primary")
         helper=f
     end
@@ -659,14 +825,20 @@ local function paintHelper()
         f:SetPoint("TOPLEFT",TradeFrame,"BOTTOMLEFT",0,-4)
     end
     f.title:SetText(string.format(T("%s asks"),trade.partner))
-    f.asked:SetText(words(e.water,e.food))
-    local complete=have.water>=e.water and have.food>=e.food
+    local who=trade.partner
+    f.asked:SetText(named(who,e.water,e.food))
+    local water,food=math.max(0,e.water-have.water),math.max(0,e.food-have.food)
+    local complete=water+food==0
+    -- What can still go in, and what the bags do not have.
+    local ready=#choose("water",water,rankFor("water",who))+#choose("food",food,rankFor("food",who))
     f.done:SetText(complete and T("All in. Check it and press Trade.")
+        or ready==0 and not trade.busy and string.format(T("Level %d needs %s: not in your bags."),level(who),named(who,water,food))
         or words(have.water,have.food)~="" and string.format(T("In the trade: %s"),words(have.water,have.food))
         or T("Nothing in the trade yet."))
-    f.put:SetShown(not complete and not trade.busy)
-    f.put.label:SetText(string.format(T("Put in: %s"),words(math.max(0,e.water-have.water),math.max(0,e.food-have.food))))
-    resize(f,complete and 74 or 100)
+    local offer=not complete and not trade.busy and ready>0
+    f.put:SetShown(offer)
+    f.put.label:SetText(string.format(T("Put in: %s"),named(who,water,food)))
+    resize(f,offer and 100 or 74)
     f:Show()
 end
 
@@ -683,7 +855,7 @@ local function paintIcons()
             for i,name in ipairs(others()) do lines[i]=string.format(T("%s takes water orders."),name) end
             return lines
         end,
-        open=function() popupOpen=true update() end})
+        open=function() popupOpen,popupClosed=true,false update() end})
     local waiting={}
     if accepting() then
         for i,name in ipairs(ordered()) do waiting[i]=session..":"..name..":"..queue[name].t end
@@ -712,25 +884,26 @@ end
 -- Life cycle ------------------------------------------------------------------
 local function reset()
     queue,claims,mages={}, {}, {}
-    popupOpen,wasNear,nearSeen,got,trade=false,false,{},nil,nil
-    draft={"water"}
+    popupOpen,wasNear,nearSeen,got,trade,closing=false,false,{},nil,nil,nil
+    popupClosed,closedWith,said=false,{},nil
+    draft=usual()
 end
 
 -- A window comes up by itself when somebody gets within reach: mine for the order, the
--- mage's queue for a new player. Closed, it stays closed until the next approach.
+-- mage's queue for a new player. Closed by hand, it stays closed until there is a new order.
 local function approach()
     -- A fight is not a new approach.
     if inCombat() then return end
     if queue[F.name] then
         local close=myMage()~=nil
-        if close and not wasNear then popupOpen=true end
+        if close and not wasNear and not popupClosed then popupOpen=true end
         wasNear=close
     else wasNear=false end
     if not accepting() then nearSeen={} return end
     for name in pairs(queue) do
         if name~=F.name then
             local close=near(name)
-            if close and not nearSeen[name] then windowOpen=true end
+            if close and not nearSeen[name] and closedWith[name]~=queue[name].t then windowOpen=true end
             nearSeen[name]=close or nil
         end
     end
@@ -784,18 +957,22 @@ local function check()
         if v.at and GetServerTime()-v.at>STALE then v.answer,v.at=nil,nil end
         active=true
         session=session+1
+        draft=usual()
         send("?")
-        if accepting() then send("W:1") windowOpen,beatAt=true,now() end
+        -- Back from a battleground the queue does not come up again by itself.
+        if accepting() then send("W:1") windowOpen,beatAt=not away,now() end
+        away=false
         ticker=ticker or C_Timer.NewTicker(1,tick)
     else
         active,outbox=false,{}
+        away=matchmade()
         reset()
         if ticker then ticker:Cancel() ticker=nil end
     end
     update()
 end
 
-local CHANNELS={RAID=true,PARTY=true,INSTANCE_CHAT=true}
+local CHANNELS={RAID=true,PARTY=true}
 local function receive(prefix,msg,kindOfChat,sender)
     if not active or not F.readable(prefix) or prefix~=PREFIX or not F.readable(kindOfChat) or not CHANNELS[kindOfChat] then return end
     if not F.readable(msg) or not F.readable(sender) or type(msg)~="string" then return end
@@ -814,7 +991,10 @@ local function receive(prefix,msg,kindOfChat,sender)
         local mine=queue[F.name]
         if mine then send("R:"..mine.t..":"..mine.water..":"..mine.food) end
     elseif kind=="W" and mage then
-        if value=="1" then mages[sender]=now()
+        if value=="1" then
+            mages[sender]=now()
+            if said and not queue[F.name] and GetServerTime()-said.t<=CHAT_TTL then order(GetServerTime(),said.water,said.food) end
+            said=nil
         else
             mages[sender]=nil
             for name,c in pairs(claims) do if c.by==sender then claims[name]=nil end end
@@ -840,7 +1020,7 @@ local function receive(prefix,msg,kindOfChat,sender)
                 got=words(water,food)
                 if not queue[F.name] then
                     F.say(string.format(T("Received: %s"),got))
-                    popupOpen,got,draft=false,nil,{"water"}
+                    popupOpen,got,draft=false,nil,usual()
                 end
             end
         end
@@ -854,16 +1034,28 @@ local function receive(prefix,msg,kindOfChat,sender)
     update()
 end
 
+-- string.lower knows only Latin letters: capital Cyrillic ones are lowered by their bytes.
+local function lower(text)
+    return (text:gsub("[A-Z]",function(c) return string.char(c:byte()+32) end)
+        :gsub("\208([\128-\175])",function(c)
+            local n=c:byte()
+            if n<144 then return "\209"..string.char(n+16) end
+            return n<160 and "\208"..string.char(n+32) or "\209"..string.char(n-32)
+        end))
+end
 -- A player without the addon orders with a word in the group chat: one word, one stack.
 local function chat(msg,sender,whisper)
     if not active or not F.readable(msg) or not F.readable(sender) or type(msg)~="string" then return end
-    local word=msg:match("^%s*(.-)%s*$")
-    local kind=WORDS[word:lower()] or WORDS[word]
+    local kind=WORDS[lower(msg:match("^ *(.-) *$"))]
     if not kind then return end
     local name=F.guild.name(sender)
     if not name or not member(name) then return end
     if whisper and not accepting() then return end
-    if name==F.name then return end
+    if name==F.name then
+        ownWord(kind)
+        update()
+        return
+    end
     local e=queue[name]
     if e and not e.chat then return end
     local water,food=e and e.water or 0,e and e.food or 0
@@ -882,11 +1074,11 @@ local events={
     CHAT_MSG_RAID_LEADER=group,
     CHAT_MSG_PARTY=group,
     CHAT_MSG_PARTY_LEADER=group,
-    CHAT_MSG_INSTANCE_CHAT=group,
-    CHAT_MSG_INSTANCE_CHAT_LEADER=group,
     CHAT_MSG_WHISPER=function(msg,sender) chat(msg,sender,true) end,
     GROUP_ROSTER_UPDATE=function() C_Timer.After(0,check) end,
-    GROUP_LEFT=function()
+    GROUP_LEFT=function(category)
+        -- Leaving a battleground is not leaving my own group.
+        if category==LE_PARTY_CATEGORY_INSTANCE and category~=nil then return C_Timer.After(0,check) end
         saved().answer=nil
         C_Timer.After(0,check)
     end,

@@ -1,4 +1,4 @@
--- FL-42: a roster by mouse: any place in Core, Core and Bench, from the guild and back, 11 of 10, past every
+-- FL-49: a roster by mouse: any place in Core, Core and Bench, from the guild and back, 11 of 10, past every
 -- target, a sync in the middle, a scrolled list, a narrow window, no rights, a fight, the event form, who left the
 -- guild. ROS-16..ROS-23.
 local sim, scene = require("sim"), require("scene")

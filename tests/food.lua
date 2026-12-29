@@ -1,7 +1,7 @@
 -- Water and food from a mage between clients in one group. Runs after the smoke.lua stubs.
 local LYRA,ZED,ANNA,BJORN="Lyra Frostweave","Zed Arcane","Anna Reed","Bjorn Ashe"
 local classes={[LYRA]="MAGE",[ZED]="MAGE",[ANNA]="PRIEST",[BJORN]="ROGUE"}
-local levels={[ANNA]=40,[BJORN]=60}
+local levels={[ANNA]=40,[BJORN]=22}
 local units={raid1=LYRA,raid2=ZED,raid3=ANNA,raid4=BJORN}
 local unitOf={}
 for unit,name in pairs(units) do names[unit],unitOf[name]=name,unit end
@@ -15,15 +15,20 @@ end
 ERR_TRADE_COMPLETE="Trade complete."
 function UnitClass(unit) local class=classes[names[unit] or ""] return class,class end
 function UnitLevel(unit) return levels[names[unit] or ""] or 60 end
-function IsInRaid() return active.raid and active.chan=="RAID" end
-function IsInGroup(category) return category~=2 and active.raid end
+function IsInRaid() return active.ground or active.raid and active.chan=="RAID" end
+function IsInGroup(category)
+    if category==2 then return active.ground or false end
+    return active.raid or active.ground
+end
 LE_PARTY_CATEGORY_HOME,LE_PARTY_CATEGORY_INSTANCE=1,2
 function GetNumSubgroupMembers() return 0 end
 function IsInInstance() return true end
 function InCombatLockdown() return active.combat end
 function CheckInteractDistance(unit) return active.near[names[unit]] and true or false end
 function InitiateTrade(unit) active.asked[#active.asked+1]=names[unit] end
-C_Spell={GetSpellName=function(id) return id==587 and "Conjure Food" or "Conjure Water" end}
+IsSpellKnown=nil
+IsPlayerSpell=nil
+C_SpellBook=nil
 C_Container={
     GetContainerNumSlots=function(bag) return bag==0 and 16 or 0 end,
     GetContainerItemInfo=function(_,slot)
@@ -154,11 +159,11 @@ assert(shown(anna,"WaterAlert") and not shown(anna,"FoodOrder"),"an icon, not a 
 
 -- One water by default, no food; a second stack and food are added by hand.
 press(anna,anna.ui.WaterAlert) wait()
-assert(hasText(anna,"FoodOrder","water ×1 · click a slot to remove"))
+assert(hasText(anna,"FoodOrder","Mineral Water ×1"))
 press(anna,button(anna,"FoodOrder","+ Food")) press(anna,button(anna,"FoodOrder","+ Water")) wait()
-assert(hasText(anna,"FoodOrder","water ×2, food ×1 · click a slot to remove"))
+assert(hasText(anna,"FoodOrder","Mineral Water ×2, Sourdough ×1"))
 press(anna,button(anna,"FoodOrder","Order (stacks: 3)")) wait()
-assert(hasText(lyra,"FoodQueue","water ×2, food ×1 · far"))
+assert(hasText(lyra,"FoodQueue","Mineral Water ×2, Sourdough ×1 · far"))
 assert(hasText(anna,"FoodOrder","You are #1 in line. Go to a mage."))
 assert(not button(anna,"FoodOrder","Get your order") and not button(lyra,"FoodQueue","Give water: "..ANNA))
 
@@ -172,36 +177,36 @@ join(zed) wait(2) press(zed,button(zed,"FoodAsk","Yes")) wait()
 zed.near[ANNA]=true wait(2)
 press(lyra,button(lyra,"FoodQueue","Give water: "..ANNA)) wait()
 assert(lyra.asked[1]==ANNA)
-assert(hasText(zed,"FoodQueue","water ×2, food ×1 · served by "..LYRA))
+assert(hasText(zed,"FoodQueue","Mineral Water ×2, Sourdough ×1 · served by "..LYRA))
 assert(not button(zed,"FoodQueue","Give water: "..ANNA))
 
--- The trade: the best rank a level 40 can drink (35, not 55), full stacks first; food short.
-lyra.bags={{8079,20},{8077,5},{8077,20},{8077,20},{3772,20},{1114,20}}
+-- The trade: exactly the best rank a level 40 can use (35, not 55 or 25), full stacks first.
+lyra.bags={{8079,20},{8077,5},{8077,20},{8077,20},{3772,20},{8075,20},{1114,20}}
 lyra.partner=ANNA
 fire(lyra,"TRADE_SHOW") wait(3)
 assert(lyra.slots[1][1]==8077 and lyra.slots[1][2]==20 and lyra.slots[2][1]==8077 and lyra.slots[2][2]==20)
-assert(lyra.slots[3][1]==1114 and not lyra.slots[4])
+assert(lyra.slots[3][1]==8075 and not lyra.slots[4])
 assert(shown(lyra,"FoodTrade") and hasText(lyra,"FoodTrade","All in. Check it and press Trade."))
 fire(lyra,"TRADE_PLAYER_ITEM_CHANGED")
 -- A cancelled trade changes nothing.
 fire(lyra,"TRADE_CLOSED") lyra.slots={} wait(3)
-assert(hasText(zed,"FoodQueue","water ×2, food ×1 · near"))
+assert(hasText(zed,"FoodQueue","Mineral Water ×2, Sourdough ×1 · near"))
 
 -- The game refuses to take the items: the panel keeps a button for a click.
 lyra.bags={{8077,20}}
 lyra.refuse=true
 fire(lyra,"TRADE_SHOW") wait(3)
 assert(not lyra.cursor and not lyra.slots[1])
-assert(button(lyra,"FoodTrade","Put in: water ×2, food ×1"))
+assert(button(lyra,"FoodTrade","Put in: Mineral Water ×2, Sourdough ×1"))
 lyra.refuse=false
-press(lyra,button(lyra,"FoodTrade","Put in: water ×2, food ×1")) wait(2)
+press(lyra,button(lyra,"FoodTrade","Put in: Mineral Water ×2, Sourdough ×1")) wait(2)
 assert(lyra.slots[1][1]==8077)
 -- Only one water was there: the rest stays ordered.
 fire(lyra,"TRADE_ACCEPT_UPDATE",1,1)
 fire(lyra,"TRADE_CLOSED")
 lyra.slots={} fire(lyra,"TRADE_PLAYER_ITEM_CHANGED",1)
 fire(lyra,"UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE) wait(3)
-assert(hasText(zed,"FoodQueue","water ×1, food ×1 · near"),"the other mage did not hear of the delivery")
+assert(hasText(zed,"FoodQueue","Mineral Water ×1, Sourdough ×1 · near"),"the other mage did not hear of the delivery")
 assert(hasText(anna,"FoodOrder","Received: water ×1 · still waiting: water ×1, food ×1"))
 
 -- Combat hides the windows.
@@ -217,9 +222,24 @@ assert(hasText(lyra,"FoodQueue","Nobody is waiting.") and hasText(zed,"FoodQueue
 -- A player without the addon: one word, one stack. A whisper reaches the other mage too.
 fire(lyra,"CHAT_MSG_RAID","water",BJORN) fire(zed,"CHAT_MSG_RAID","water",BJORN)
 fire(lyra,"CHAT_MSG_RAID","water pls",BJORN) wait()
-assert(hasText(lyra,"FoodQueue","water ×1 · far"))
+assert(hasText(lyra,"FoodQueue","Purified Water ×1 · far"))
 fire(lyra,"CHAT_MSG_WHISPER","булки",BJORN) wait()
-assert(hasText(zed,"FoodQueue","water ×1, food ×1 · far"))
+assert(hasText(zed,"FoodQueue","Purified Water ×1, Rye ×1 · far"))
+-- Each water by its own name: what the queue needs, what is in the bags, and a button that
+-- casts that very rank. Crystal Water is too high for level 22 and does not count.
+lyra.bags={{8079,20},{8079,20},{2136,20}} fire(lyra,"CHAT_MSG_RAID","ВОДА",BJORN) wait(2)
+assert(hasText(lyra,"FoodQueue",BJORN.." · 22 · chat"))
+assert(hasText(lyra,"FoodQueue","Purified Water: 1 of 2") and hasText(lyra,"FoodQueue","Rye: 0 of 1"))
+local casts={}
+for _,w in ipairs(frames) do
+    if inside(lyra,"FoodQueue",w) and w.type=="spell" and w:visible() then casts[w.spell]=true end
+end
+assert(casts[5506] and casts[990] and not casts[10140],"the button casts the rank that is needed")
+-- The bags hold only what the player cannot use: the trade says so instead of staying empty.
+lyra.bags={{8079,20}}
+lyra.partner=BJORN fire(lyra,"TRADE_SHOW") wait(3)
+assert(not lyra.slots[1] and hasText(lyra,"FoodTrade","Level 22 needs Purified Water ×2, Rye ×1: not in your bags."))
+fire(lyra,"TRADE_CLOSED") wait(3)
 -- A mage stops: the queue closes for them; with no mage left the icon goes away.
 press(lyra,button(lyra,"FoodQueue","Stop accepting")) wait()
 press(zed,button(zed,"FoodQueue","Stop accepting")) wait(2)
@@ -231,5 +251,78 @@ for _,c in ipairs({lyra,anna}) do c.chan="PARTY" join(c) end wait(2)
 press(lyra,button(lyra,"FoodAsk","Yes")) wait()
 as(anna,anna.food.toggle) wait()
 press(anna,button(anna,"FoodOrder","Order (stacks: 1)")) wait()
-assert(hasText(lyra,"FoodQueue","water ×1 · far") or hasText(lyra,"FoodQueue","water ×1 · near"))
-print("mage food: opt-in, six slots, range, claims, trade fill and fallback, partial delivery, chat words, combat, party OK")
+assert(hasText(lyra,"FoodQueue","Mineral Water ×1 · far") or hasText(lyra,"FoodQueue","Mineral Water ×1 · near"))
+press(anna,button(anna,"FoodOrder","Cancel request")) wait()
+
+-- My own word in the chat is an ordinary order: it shows, grows and can be cancelled.
+local function say(who,text) for _,c in ipairs({lyra,anna}) do fire(c,"CHAT_MSG_PARTY",text,who.name) end end
+anna.near,lyra.near={}, {} wait(2)
+say(anna,"Вода") wait()
+assert(hasText(lyra,"FoodQueue","Mineral Water ×1 · far") and hasText(lyra,"FoodQueue",ANNA.." · 40"),"an ordinary order, not one of the chat")
+as(anna,anna.food.toggle) wait()
+assert(button(anna,"FoodOrder","Cancel request"),"my own word has no Cancel")
+say(anna,"БУЛКИ") wait()
+assert(hasText(lyra,"FoodQueue","Mineral Water ×1, Sourdough ×1 · far"))
+
+-- Closed by hand, a window stays closed at the next approach; the icon stays.
+press(anna,button(anna,"FoodOrder","X")) press(lyra,button(lyra,"FoodQueue","X")) wait()
+for _=1,2 do
+    anna.near[LYRA],lyra.near[ANNA]=true,true wait(2)
+    assert(not shown(anna,"FoodOrder") and not shown(lyra,"FoodQueue"),"it came back at an approach")
+    assert(shown(anna,"WaterAlert") and shown(lyra,"WaterQueueAlert"))
+    anna.near,lyra.near={}, {} wait(2)
+end
+-- A new order opens it once more.
+as(anna,anna.food.cancel) wait(2)
+say(anna,"вода") wait()
+anna.near[LYRA],lyra.near[ANNA]=true,true wait(2)
+assert(shown(anna,"FoodOrder") and shown(lyra,"FoodQueue"),"a new order opens the windows")
+
+-- One trade closed and another opened within a second: the first player is free again.
+join(zed) zed.chan="PARTY" wait(2) press(zed,button(zed,"FoodAsk","Yes")) wait()
+for _,c in ipairs({lyra,zed}) do fire(c,"CHAT_MSG_PARTY","water",BJORN) end wait()
+lyra.near[BJORN],zed.near={},{[ANNA]=true,[BJORN]=true} lyra.near={[ANNA]=true,[BJORN]=true} wait(2)
+lyra.bags={{8077,20},{2136,20}} lyra.partner=ANNA fire(lyra,"TRADE_SHOW") wait(2)
+fire(lyra,"TRADE_PLAYER_ITEM_CHANGED") assert(lyra.slots[1][1]==8077)
+fire(lyra,"TRADE_CLOSED") lyra.slots={} lyra.partner=BJORN fire(lyra,"TRADE_SHOW")
+wait(3)
+assert(lyra.slots[1] and lyra.slots[1][1]==2136)
+assert(hasText(zed,"FoodQueue","Mineral Water ×1 · near"),"the first player stays taken for good")
+fire(lyra,"TRADE_CLOSED") lyra.slots={} wait(3)
+-- The game's "Trade complete." that comes after the next trade opened counts for the first.
+lyra.bags={{8077,20},{2136,20}} lyra.partner=ANNA fire(lyra,"TRADE_SHOW") wait(2)
+fire(lyra,"TRADE_ACCEPT_UPDATE",1,1)
+fire(lyra,"TRADE_CLOSED") lyra.slots={} lyra.partner=BJORN fire(lyra,"TRADE_SHOW")
+fire(lyra,"UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE) wait(2)
+assert(not hasText(zed,"FoodQueue",ANNA.." · 40") and hasText(zed,"FoodQueue",BJORN.." · 22 · chat"))
+fire(lyra,"TRADE_CLOSED") lyra.slots={} wait(3)
+
+-- My word before any mage takes orders waits for the first one.
+press(lyra,button(lyra,"FoodQueue","Stop accepting")) press(zed,button(zed,"FoodQueue","Stop accepting")) wait(2)
+fire(anna,"CHAT_MSG_PARTY","water",ANNA) wait()
+as(lyra,lyra.food.toggle) wait() press(lyra,button(lyra,"FoodAsk","Yes")) wait()
+assert(hasText(lyra,"FoodQueue","Mineral Water ×1 · near"))
+
+-- On a battleground nothing of it works; back in the home group the mage is not asked again.
+for _,c in ipairs({lyra,anna}) do c.ground=true fire(c,"GROUP_ROSTER_UPDATE") end wait(2)
+for _,key in ipairs({"FoodQueue","FoodAsk","WaterQueueAlert"}) do assert(not shown(lyra,key),key) end
+assert(not shown(anna,"FoodOrder") and not shown(anna,"WaterAlert") and anna.food.blocked())
+fire(lyra,"CHAT_MSG_INSTANCE_CHAT","water",BJORN) wait()
+assert(lyra.food.waiting()==0)
+for _,c in ipairs({lyra,anna}) do c.ground=nil fire(c,"GROUP_LEFT",2) fire(c,"GROUP_ROSTER_UPDATE") end wait(2)
+assert(not shown(lyra,"FoodAsk") and shown(lyra,"WaterQueueAlert") and shown(anna,"WaterAlert"))
+
+-- A rogue has no use for water; a mage of level 3 has nothing to conjure and is not asked.
+for _,c in ipairs({lyra,anna}) do c.raid=false fire(c,"GROUP_LEFT") end wait(2)
+classes[ANNA]="ROGUE" levels[ZED]=3
+zed.raid=false fire(zed,"GROUP_LEFT") wait(2)
+for _,c in ipairs({lyra,anna,zed}) do join(c) end wait(2)
+assert(shown(lyra,"FoodAsk") and not shown(zed,"FoodAsk"))
+press(lyra,button(lyra,"FoodAsk","Yes")) wait()
+as(anna,anna.food.toggle) wait()
+assert(hasText(anna,"FoodOrder","Sourdough ×1"))
+-- A mage of level 30 makes Spring Water at best, whoever asks.
+levels[LYRA]=30 as(anna,anna.food.add,"water") wait()
+press(anna,button(anna,"FoodOrder","Order (stacks: 2)")) wait()
+assert(hasText(lyra,"FoodQueue","Spring Water ×1, Rye ×1 · near") and hasText(anna,"FoodOrder","Spring Water ×1, Rye ×1"))
+print("mage food: opt-in, six slots, range, claims, trade fill and fallback, partial delivery, chat words, combat, party, ranks by level, own word, battleground OK")

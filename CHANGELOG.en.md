@@ -1,12 +1,31 @@
 # Changelog
 
-## 1.4.32
+## 1.4.35
 - Rosters & Members: drag players with the mouse between TANK, HEAL, MDD and RDD, to the Bench and back, and from Guild members into the roster. Drag a player onto Guild members to take them off the roster.
 - A player can stand in any Core cell, not only the one of their role. A new event takes the role from the roster; the player's profile stays the same.
 - Core team shows how many players it has: "5 of 10". Core can be larger than the raid size; the heading then turns red.
 - Players who leave the guild disappear from rosters by themselves.
 - Rosters cannot be changed in combat: the buttons are greyed out.
 - Older versions show the player in the cell of their profile role. They cannot add anyone to a full Core, or save Edit roster while there are more players than the raid size. Update the whole guild.
+
+## 1.4.34
+- Loot: the roll closes the answers, and everybody sees the ones it counted. If somebody has not answered yet, Roll says how many and asks for a second click.
+- Loot: the Restart button opens the vote for an item again until it is given. Answers stay, spent bonuses and penalties return.
+- Loot: items no longer land on the wrong boss when somebody did not see the kill.
+- Loot: `/rmf loot` works only in a raid, past raids are in the calendar. A blue trash item outside the loot list gives only an icon.
+- Water: the mage sees which water and food each player needs by level, and conjures it with its own button.
+- Water: your own word in chat becomes an ordinary order you can cancel, and waits up to 10 minutes for a mage. Capital letters work too. Warriors and rogues order food by default.
+- Water: an order no longer gets stuck when another trade opens right away. Water is off in battlegrounds, and the mage does not have to answer again afterwards.
+- Raid assembly, summon and water windows lie over the main window.
+- Quick panel: closed in one raid, it comes back in the next one and stays visible for other characters. It does not appear by itself in battlegrounds.
+- After a Restart, players on an earlier version see the first rolls until the item is given. Their points and the recipient are right.
+
+## 1.4.33
+- Looking for Group: sign up ahead. The leader presses Accept and the place is held without an invite. Everyone sees who is signed up. Before the start, Invite all calls everybody at once.
+- A player can leave the list and the leader can remove them. You are told when the group you signed up for changes or closes.
+- Ten minutes before the start the leader and those signed up get a reminder.
+- A listing no longer disappears when its leader logs back in before the start. A request waits for an answer as long as the listing is up.
+- Players on an earlier version do not see who is signed up. If they are signed up themselves, they get a whisper.
 
 ## 1.4.31
 - Quick panel: dragging it by a button no longer leaves the button lit.

@@ -1,4 +1,4 @@
--- FL-38: notification sounds in Settings. NOTE-07.
+-- FL-47: notification sounds in Settings. NOTE-07.
 wait(3)
 local heard = {}
 G.PlaySoundFile = function(path, channel) heard[#heard + 1] = { path = path, channel = channel } return true, 1 end

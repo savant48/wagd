@@ -13,7 +13,8 @@ local PULL=10
 -- every window: in a raid it must not sit on what the player is working with.
 local frame,fighting,raised
 
--- {view="grid"|"strip"|"mini", open=, dismissed=, auto=, x=, y=}
+-- {view="grid"|"strip"|"mini", open=, dismissed=, auto=, x=, y=}; dismissed: the character
+-- who closed it in the raid they are in (true in earlier versions).
 local function saved()
     RaidManagerForeverDB.quick=RaidManagerForeverDB.quick or {}
     return RaidManagerForeverDB.quick
@@ -24,7 +25,7 @@ function Q.auto() return saved().auto~=false end
 -- Wanted on screen, combat aside: opened by hand, or in a raid and not closed there.
 function Q.wanted()
     local v=saved()
-    return v.open or Q.auto() and inRaid() and not v.dismissed or false
+    return v.open or Q.auto() and inRaid() and not F.battleground() and not (v.dismissed==true or v.dismissed==F.name) or false
 end
 
 -- Actions -----------------------------------------------------------------------
@@ -49,9 +50,8 @@ end
 local function alone()
     if not (IsInGroup() or F.raiding()) then return "You are not in a group." end
 end
-local function noBonus()
-    return alone() or not F.bonus.available() and "Roll bonuses need a guild." or nil
-end
+-- Balances can be looked at anywhere, as with /rmf roll.
+local function noBonus() return not F.bonus.available() and "Roll bonuses need a guild." or nil end
 local function noSummon() return alone() or F.summon.blocked() end
 
 -- name: the grid's caption; title: the tooltip. icon: a cell of Symbols.tga or a file name.
@@ -59,7 +59,7 @@ local function noSummon() return alone() or F.summon.blocked() end
 local actions={
     {key="window",name="Window",title="Main window",icon="Home",run=function() F.toggle() end},
     {key="settings",name="Options",title="Settings",icon=6,run=function() F.openSettings() end},
-    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting,blocked=alone},
+    {key="loot",name="Loot",title="Raid Loot",icon=5,run=function() F.Loot.open() end,badge=lootWaiting,blocked=function() return F.Loot.blocked() end},
     {key="bonus",name="Bonus",title="Roll bonus",icon=0,run=function() F.Loot.openBonus() end,blocked=noBonus},
     {key="summon",name="Summon",title="Summon",icon=14,run=function() F.summon.toggle() end,blocked=noSummon,
         badge=function() return F.summon.waiting() end},
@@ -360,7 +360,8 @@ end
 -- Closed in a raid, it does not come back on its own until the next raid.
 function Q.close()
     local v=saved()
-    v.open,v.dismissed=false,inRaid()
+    v.open=false
+    if not F.battleground() then v.dismissed=inRaid() and F.name end
     raised=false
     Q.update()
 end
@@ -377,17 +378,22 @@ end
 local events={
     GROUP_ROSTER_UPDATE=function() C_Timer.After(0,Q.update) end,
     PARTY_LEADER_CHANGED=function() Q.update() end,
-    GROUP_LEFT=function()
-        saved().dismissed=false
+    GROUP_LEFT=function(category)
+        -- Leaving a battleground is not leaving the raid.
+        if category==nil or category~=LE_PARTY_CATEGORY_INSTANCE then saved().dismissed=false end
         C_Timer.After(0,Q.update)
     end,
-    PLAYER_ENTERING_WORLD=function() C_Timer.After(1,Q.update) end,
+    PLAYER_ENTERING_WORLD=function()
+        C_Timer.After(1,Q.update)
+        -- The raid may have ended while I was offline, and then no event tells it.
+        C_Timer.After(5,function() if not inRaid() then saved().dismissed=false end end)
+    end,
     PLAYER_REGEN_DISABLED=function() fighting=true Q.update() end,
     PLAYER_REGEN_ENABLED=function() fighting=false Q.update() end,
 }
 function Q.init()
     local listener=CreateFrame("Frame","RaidManagerForeverQuickEvents")
     for event in pairs(events) do pcall(listener.RegisterEvent,listener,event) end
-    listener:SetScript("OnEvent",function(_,event) if F.me and events[event] then events[event]() end end)
+    listener:SetScript("OnEvent",function(_,event,...) if F.me and events[event] then events[event](...) end end)
     C_Timer.After(1,Q.update)
 end
