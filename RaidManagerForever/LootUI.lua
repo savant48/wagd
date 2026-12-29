@@ -4,7 +4,7 @@ local L,u=F.Loot,F.ui
 local text,button,color=u.text,u.button,u.color
 local gold,muted="ffd681","abbaca"
 local colors={"answerNeed","answerUpgrade","answerOffspec","answerPass"}
-local win,menu,selected,confirm,archive
+local win,menu,selected,confirm,archive,sure
 local ballot,notice,sync,dock,host
 local cards={}
 local tableW,tableH,voteW,voteH,gap=968,608,448,172,10
@@ -125,7 +125,7 @@ function L.resetUI()
 end
 function L.select(run,b,d)
     L.view,L.boss,L.drop=run,b,d
-    selected,confirm=nil,nil
+    selected,confirm,sure=nil,nil,nil
     if menu then menu:Hide() end
     F.refresh()
 end
@@ -663,7 +663,8 @@ local function history(row)
     GameTooltip:SetText(e.name.."   /   "..(B.rosterName(e.roster) or ""),1,1,1,1,true)
     for i=1,math.min(10,#list) do
         local op=list[i]
-        local what=op.item and T("used on %s"):format((u.item(op.item))) or (op.by or "")
+        local what=op.item and T("used on %s"):format((u.item(op.item)))
+            or type(op.back)=="number" and T("returned: %s"):format((u.item(op.back))) or (op.by or "")
         GameTooltip:AddDoubleLine(u.stamp(op.at).."   "..what,signed(op.n),.8,.84,.9,1,1,1)
     end
     GameTooltip:Show()
@@ -858,7 +859,27 @@ local function build()
     win.start=button(win,348,554,126,35,"Start item",function() if L.drop then L.start(L.boss,L.drop) end end)
     win.startAll=button(win,482,554,118,35,"Start all",function() L.start(L.boss) end)
     win.shareRoll=button(win,608,554,110,35,"Share rolls",function() L.sendRoll(L.boss,L.drop,true) end)
-    win.roll=button(win,726,554,80,35,"Roll",function() L.roll(L.boss,L.drop) end)
+    win.roll=button(win,726,554,80,35,"Roll",function()
+        local d=L.drop
+        if not d then return end
+        -- The second click: the vote starts over, or somebody has not answered yet.
+        if sure~=d and (d.rolled or L.unanswered(d)>0) then sure=d return L.refresh() end
+        sure=nil
+        if d.rolled then L.restart(L.boss,d) else L.roll(L.boss,d) end
+        L.refresh()
+    end)
+    win.roll:SetScript("OnEnter",function(self)
+        local d=L.drop
+        if not d or not d.rolled or d.winner then return end
+        GameTooltip:SetOwner(self,"ANCHOR_TOP")
+        GameTooltip:SetText(T("Restart the vote"),1,1,1)
+        GameTooltip:AddLine(T("The rolls are cleared and answers open again. Spent bonuses and penalties return."),nil,nil,nil,true)
+        local _,why=L.canRestart(L.boss,d)
+        if why then GameTooltip:AddLine(T(why),1,.5,.5,true) end
+        GameTooltip:Show()
+    end)
+    win.roll:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    if win.roll.SetMotionScriptsWhileDisabled then win.roll:SetMotionScriptsWhileDisabled(true) end
     win.give=button(win,814,554,138,35,"Give Loot",function()
         if not L.candidate(L.boss,L.drop,selected) then return end
         if confirm==selected then
@@ -870,7 +891,7 @@ local function build()
     menu=buildMenu(win)
     win:SetScript("OnHide",function()
         menu:Hide()
-        confirm=nil
+        confirm,sure=nil,nil
         GameTooltip:Hide()
         F.refresh()
     end)
@@ -992,7 +1013,7 @@ local function paintCard(card)
     local label
     if not points then label=T("Use my bonus roll (the roster of this raid is not known)")
     elseif points<0 and not on then label=T("Your penalty is switched off by the raid leader")
-    elseif points<0 then label=T("Penalty %s applies when nobody answers higher than you"):format(plain(points))
+    elseif points<0 then label=T("Penalty %s applies unless somebody answers higher or has a better priority"):format(plain(points))
     elseif points==0 then label=T("Use my bonus roll (no points)")
     else
         label=T("Use my bonus roll %s"):format(plain(points))
@@ -1069,6 +1090,10 @@ function L.offer(b)
         announce(b,b.drops)
     end
     L.refresh()
+end
+-- The icon alone, for what is not worth a window.
+function L.hint(b)
+    if L.leader(b) and not L.visible() then announce(b,b.drops) end
 end
 -- Cards never cover a fight: until it ends there is only the icon by the minimap.
 local held={}
@@ -1180,16 +1205,28 @@ function L.refresh()
     enable(win.start,L.canStart(b,d))
     enable(win.startAll,count>0)
     win.shareRoll:SetShown(not not (leader and d and d.rolled and not F.preview))
-    enable(win.roll,d and d.started and not d.rolled and not d.winner)
+    local again=d and d.rolled and not d.winner
+    if not d or not leader then sure=nil end
+    enable(win.roll,d and d.started and not d.winner and (not d.rolled or L.canRestart(b,d)))
+    win.roll.label:SetText(T(again and (sure==d and "Sure?" or "Restart") or sure and "Roll now" or "Roll"))
     local ok,reason=L.candidate(b,d,selected)
     if not ok then confirm=nil end
     enable(win.give,ok)
     win.give.label:SetText(confirm and T("Confirm give") or T("Give Loot"))
-    win.note:SetText(color(leader and (d and d.winner and T("Award recorded") or
+    win.note:SetText(sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
+        or T("No answer yet: %d. After the roll it is too late. Click again to roll."):format(L.unanswered(d)),gold)
+        or color(leader and (d and d.winner and T("Award recorded") or
         (L.pending and T("Waiting for loot receipt...") or ((selected and selected.."   /   " or "")..(T(reason) or (confirm and T("Click again to confirm") or T("Ready"))))))
         or T("Hover equipped items for details."),muted))
 end
+-- Why the live table does not open, or nil. Past raids are in the calendar; only the choice
+-- between two events is made here at any time.
+function L.blocked()
+    if F.preview or F.guild.lootChoice then return end
+    if not F.raiding() or F.battleground() then return "The loot table works only in a raid. Past raids are in the calendar." end
+end
 function L.open()
+    if L.blocked() then F.say(L.blocked()) return end
     if not win then build() end
     local run=F.preview and F.preview.run or L.run
     if not run and not F.preview then

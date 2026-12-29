@@ -61,9 +61,7 @@ local update
 local function now() return GetTime() end
 local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
 local function matchmade()
-    if F.instanceGroup() then return true end
-    local _,kind=IsInInstance()
-    return kind=="pvp" or kind=="arena"
+    return F.instanceGroup() or F.battleground()
 end
 local function grouped() return (IsInRaid() or IsInGroup()) and not matchmade() end
 local function channel() return IsInRaid() and "RAID" or "PARTY" end

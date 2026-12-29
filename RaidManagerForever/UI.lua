@@ -2088,7 +2088,7 @@ local function build(pause)
         if backToLoot and not win:IsShown() then
             backToLoot=nil
             -- Escape hides every open window in one pass: the table comes back after it.
-            C_Timer.After(0,function() if not win:IsShown() then F.Loot.open() end end)
+            C_Timer.After(0,function() if not win:IsShown() and not F.Loot.blocked() then F.Loot.open() end end)
         end
     end)
 end

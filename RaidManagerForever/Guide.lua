@@ -25,7 +25,7 @@ local steps={
     {title="More tools",section=4,spots={4,5,6,8},
         body="Professions, guild bank, debts and group finder."},
     {title="Loot during raids",section=9,
-        body="Loot voting opens in its own window: /rmf loot. To see this tour again: /rmf guide or Settings."},
+        body="In a raid, loot voting opens in its own window: /rmf loot. Past raids are in the calendar. To see this tour again: /rmf guide or Settings."},
 }
 
 local surface,at

@@ -304,6 +304,12 @@ local function buildDeveloper(ui)
         local d,b=rollDrop()
         if not d or d.winner then return end
         if not d.started then asLeader(function() F.Loot.start(b,d) end) end
+        -- Answers are closed by a roll: this is the vote restarted.
+        if d.rolled then
+            F.bonus.giveBack(b,d)
+            for _,r in pairs(d.rows) do r.bonus=nil end
+            d.rolled,d.round=nil,(d.round or 0)+1
+        end
         answerFor(d,d.rules,true)
         for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
         F.bonus.apply(b,d)

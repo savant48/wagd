@@ -5,20 +5,44 @@ local now = GetServerTime
 function F.instanceGroup()
     return LE_PARTY_CATEGORY_INSTANCE~=nil and not not IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
 end
+function F.battleground()
+    local _,kind=IsInInstance()
+    return kind=="pvp" or kind=="arena"
+end
 -- A home raid or a matchmade instance group.
 function F.raiding() return IsInRaid() or F.instanceGroup() end
-local tokens, sources, listed = {}, {}, {}
+local tokens, sources, listed, home = {}, {}, {}, {}
 for _,ids in pairs(F.tierTokens) do
     for slot,id in ipairs(ids) do tokens[id] = F.tierSlots[slot] end
 end
 for _,raid in ipairs(F.raids) do
+    home[raid.name]={}
     for _,boss in ipairs(raid.bosses) do
-        listed[boss.name]=true
+        listed[boss.name],home[raid.name][boss.name]=true,true
         for _,id in ipairs(boss.items) do
             if not sources[id] then sources[id] = boss.name
             elseif sources[id] ~= boss.name then sources[id] = "" end
         end
     end
+end
+
+-- The boss all of these items belong to, if they agree on one.
+local function owner(ids)
+    local title
+    for _,id in ipairs(ids) do
+        local name=sources[id]
+        if name and name~="" then
+            if title and title~=name then return end
+            title=name
+        end
+    end
+    return title
+end
+-- Loot of a boss this client did not see die must not go to another one. Trash has no kill
+-- of its own and stays with the boss before it.
+local function foreign(run,boss,title)
+    local here=home[run.raid]
+    return title~=nil and title~="Trash" and here~=nil and here[title]~=nil and here[boss.name]~=nil and boss.name~=title
 end
 
 local armor = {MAGE=1,PRIEST=1,WARLOCK=1,DRUID=2,ROGUE=2,HUNTER=3,SHAMAN=3,PALADIN=4,WARRIOR=4}
@@ -467,7 +491,7 @@ function L.canStart(b,d)
         and not (L.pending and L.pending.drop==d)
 end
 function L.canAnswer(b,d)
-    if not L.live(b) or not d or loading[d] or b.drops[d.index]~=d or not d.started or d.winner then return false end
+    if not L.live(b) or not d or loading[d] or b.drops[d.index]~=d or not d.started or d.rolled or d.winner then return false end
     local r=d.rows[(F.preview or F).name]
     return r and not r.auto
 end
@@ -502,7 +526,8 @@ end
 local function record(d,name,answer,auto,p,g,note,use)
     local r=d.rows[name]
     if L.free(d.id) then p=nil end
-    if not r or not d.started or d.winner or not L.enabled(d.rules,answer)
+    -- The roll closes the answers: bonuses are counted from them once.
+    if not r or not d.started or d.rolled or d.winner or not L.enabled(d.rules,answer)
         or (answer==1 and p~=1 and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
     use=answer<4 and not auto and use and true or nil
@@ -534,6 +559,37 @@ function L.roll(b,d)
     d.rolled,d.roller=now(),(F.preview or F).name
     if not F.preview then L.sendRoll(b,d,false) end
     F.refresh()
+end
+-- Who has the addon, is here and gave no answer: after the roll it is too late for them.
+function L.unanswered(d)
+    local n=0
+    for name,r in pairs(not F.preview and d.rows or {}) do
+        local m=F.roster[name]
+        if not r.answer and m and m.unit and UnitIsConnected(m.unit) and F.guild.usesAddon(name) then n=n+1 end
+    end
+    return n
+end
+-- The vote opens once more: rolls go, answers stay until changed, spent bonuses return.
+function L.canRestart(b,d)
+    if not L.leader(b) or not d or b.drops[d.index]~=d or not d.rolled or d.winner
+        or L.pending and L.pending.drop==d then return false end
+    if not F.preview and F.locked() then return false,"The vote can be restarted after combat." end
+    if not F.bonus.returnable(b,d) then return false,"Spent bonuses can be returned only by a raid leader of the roster or an officer." end
+    return true
+end
+local function reopen(b,d,round)
+    for _,r in pairs(d.rows) do r.roll,r.bonus=nil,nil end
+    d.rolled,d.roller,d.round=nil,nil,round
+    d.log[#d.log+1]={at=now(),restarted=round}
+    L.present(b,{d})
+end
+function L.restart(b,d)
+    if not L.canRestart(b,d) then return end
+    F.bonus.giveBack(b,d)
+    reopen(b,d,(d.round or 0)+1)
+    if not F.preview then L.sayRestart(b,d) end
+    F.refresh()
+    return true
 end
 
 -- IDs plus occurrence numbers distinguish duplicate drops, even after a slot clears.
@@ -642,14 +698,7 @@ local function hearList(stamp,ids,copies)
     if not L.masterLoot() then return end
     local run=L.resolve(true)
     if not run then return end
-    local b,title
-    for _,id in ipairs(ids) do
-        local owner=sources[id]
-        if owner and owner~="" then
-            if title and title~=owner then title=nil break end
-            title=owner
-        end
-    end
+    local b,title=nil,owner(ids)
     for _,past in ipairs(run.bosses) do
         if past.wire==stamp then b=past end
     end
@@ -658,16 +707,19 @@ local function hearList(stamp,ids,copies)
         local best=61
         for _,past in ipairs(run.bosses) do
             local off=math.abs(past.at-stamp)
-            if off<best or off==best and past.name==title then b,best=past,off end
+            if not foreign(run,past,title) and (off<best or off==best and past.name==title) then b,best=past,off end
         end
     end
     local last=run.bosses[#run.bosses]
     if not b and title and last and listed[last.name] then
         for _,past in ipairs(run.bosses) do if past.name==title then b=past end end
     end
-    if not b and last and not last.closed and stamp>=last.at and not (last.inferred and title) then b=last end
+    if not b and last and not last.closed and stamp>=last.at and not (last.inferred and title)
+        and not foreign(run,last,title) then b=last end
     if not b then
-        if last and stamp<last.at then return end
+        -- Two kills within a minute may come with clocks a little apart.
+        if last and stamp<last.at-(foreign(run,last,title) and 60 or 0) then return end
+        stamp=last and math.max(stamp,last.at) or stamp
         b=newBoss(run,F,0,title or "Current loot")
         b.inferred,b.at=true,stamp
         if RequestRaidInfo then RequestRaidInfo() end
@@ -697,14 +749,7 @@ local function collect(ids,slots,stamp,copies,mask,sender,quiet)
     if F.preview and not quiet then F.exitPreview() end
     local last=run.bosses[#run.bosses]
     -- The boss these items belong to, if they all agree.
-    local b,title
-    for _,id in ipairs(ids) do
-        local owner=sources[id]
-        if owner and owner~="" then
-            if title and title~=owner then title=nil break end
-            title=owner
-        end
-    end
+    local b,title=nil,owner(ids)
     if stamp then
         -- The leader's stamp names the boss; the kill time does until the first packet.
         for _,past in ipairs(run.bosses) do
@@ -712,13 +757,13 @@ local function collect(ids,slots,stamp,copies,mask,sender,quiet)
         end
         if not b then
             for _,past in ipairs(run.bosses) do
-                if not past.wire and math.abs(past.at-stamp)<=60 then b=past end
+                if not past.wire and math.abs(past.at-stamp)<=60 and not (b and foreign(run,past,title)) then b=past end
             end
         end
         if not b then
             if last and not last.inferred and stamp<last.at-60 then return end
             b=last
-            if b and (b.closed or b.wire and stamp>b.wire) then b=nil end
+            if b and (b.closed or b.wire and stamp>b.wire or foreign(run,b,title)) then b=nil end
         end
     else
         -- The same corpse, then the boss the item belongs to, then the latest kill.
@@ -729,7 +774,7 @@ local function collect(ids,slots,stamp,copies,mask,sender,quiet)
         if not b and title and last and listed[last.name] then
             for _,past in ipairs(run.bosses) do if past.name==title then b=past end end
         end
-        if not b and last and not last.closed and not (last.inferred and title) then b=last end
+        if not b and last and not last.closed and not (last.inferred and title) and not foreign(run,last,title) then b=last end
     end
     if b then
         if not quiet then b.closed,run.ended=nil,nil end
@@ -800,7 +845,12 @@ local function collect(ids,slots,stamp,copies,mask,sender,quiet)
         unoffered[b]=nil
         L.select(run,b,fresh[1] or b.drops[1])
         F.queueInspect()
-        L.offer(b)
+        -- A blue item of the trash is worth an icon, not a window in the middle of the screen.
+        local worth=not b.inferred and now()-b.at<300
+        for i,d in ipairs(requested) do
+            worth=worth or F.index[d.id]~=nil or quality(d.id,slots and GetLootSlotLink(slots[i]))>=4
+        end
+        if worth then L.offer(b) else L.hint(b) end
         if not b.inferred then F.guild.finish(b) end
     elseif slots and L.leader(b) then F.queueInspect() end
     if stamp then publish(b,requested,mask,sender) end
@@ -923,9 +973,13 @@ function L.received(name,id,link,source)
     end
     if not d and L.run and L.track(id,link) and F.roster[name] then
         b=last
-        local title=listed[last.name] and sources[id]
+        local title=listed[last.name] and owner({id})
         for _,boss in ipairs(run.bosses) do
             if boss.name==title then b=boss end
+        end
+        if title and foreign(run,b,title) then
+            b=newBoss(run,F,0,title)
+            b.inferred=true
         end
         -- Known loot of this very boss can come late; anything else only right after the kill.
         if b==last and b.closed or b.name~=sources[id] and now()-b.at>=900 then return end
@@ -1036,7 +1090,8 @@ local function share(b)
         end
     end
     for _,d in ipairs(b.drops) do
-        if d.rolled and not d.winner then L.sendRoll(b,d,false,true) end
+        if d.rolled and not d.winner then L.sendRoll(b,d,false,true)
+        elseif d.round and not d.winner then L.say(L.restartPacket(b,d)) end
     end
 end
 local function shareAll()
@@ -1139,6 +1194,44 @@ local function rosterKey(d)
     for i=1,#str do code=(code*31+str:byte(i))%1000000007 end
     return names,code
 end
+function L.restartPacket(b,d) return table.concat({"X",b.wire or b.at,d.id,numberOf(b,d),d.round},":") end
+-- Earlier versions keep the first rolls and open no cards, hence the line for people to read.
+function L.sayRestart(b,d)
+    L.say(L.restartPacket(b,d))
+    later(b,"P",share)
+    local _,link=C_Item.GetItemInfo(d.id)
+    C_ChatInfo.SendChatMessage(F.T("Vote restarted: %s. Please answer again."):format(F.readable(link) and link or F.ui.item(d.id)),
+        F.instanceGroup() and not IsInRaid(LE_PARTY_CATEGORY_HOME) and "INSTANCE_CHAT" or "RAID")
+end
+-- The answers the roll counted, one symbol a player in the order of the rolls and coded as in
+-- "V". An answer that was on its way at that moment is then shown alike by everybody.
+local function answersPacket(b,d,names,code)
+    local parts={}
+    for i,name in ipairs(names) do
+        local r=d.rows[name]
+        parts[i]=F.encode((r.answer and (r.auto and 5 or r.answer) or 0)*4+(r.p or 0)+(r.use and 32 or 0),1)
+    end
+    return table.concat({"A",b.wire or b.at,d.id,numberOf(b,d),code,table.concat(parts)},":")
+end
+local function hearAnswers(b,d,data)
+    local names=rosterKey(d)
+    if not d.rolled or #data~=#names then return end
+    for i,name in ipairs(names) do
+        local code=F.decode(data,i,1)
+        local use=code>=32
+        code=code%32
+        local a,p=math.floor(code/4),code%4
+        local r=d.rows[name]
+        if a>5 then return end
+        local answer=a==5 and 4 or a>0 and a or nil
+        if name==F.name and r.answer~=answer and not r.auto then
+            local item=(F.ui.item(d.id))
+            F.say(answer and F.T("Your answer to %s came after the roll. Counted: %s."):format(item,F.T(L.labels[answer]))
+                or F.T("Your answer to %s came after the roll and does not count."):format(item))
+        end
+        r.answer,r.auto,r.p,r.use=answer,a==5,p>0 and p or nil,use or nil
+    end
+end
 function L.sendRoll(b,d,manual,repeated)
     if not L.leader(b) or F.preview or not d.rolled then return end
     local names,code=rosterKey(d)
@@ -1151,7 +1244,9 @@ function L.sendRoll(b,d,manual,repeated)
     end
     local packet={"R",b.wire or b.at,d.id,numberOf(b,d),code,table.concat(rolls)}
     if extra[1] then packet[#packet+1]=table.concat(extra) end
+    if d.round and not manual then L.say(L.restartPacket(b,d)) end
     send(table.concat(packet,":"),"rolls",manual)
+    if not manual and not F.locked() then send(answersPacket(b,d,names,code),"answers",false) end
     if not repeated then later(b,"P",share) end
 end
 -- Encode UTF-8 bytes with the wishlist alphabet so chat cannot expand markup,
@@ -1236,7 +1331,7 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQBODM]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBODMXA]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
@@ -1270,8 +1365,11 @@ function L.receive(sender,packet)
         for pos=1,#body,5 do
             local id,n=F.decode(body,pos,4),F.decode(body,pos+4,1)
             if not wearable(id) or n<1 then return end
-            ids[#ids+1],copies[#copies+1]=id,n
+            -- What L.track leaves out here too; an item the game has not loaded yet stays.
+            local rarity=select(3,C_Item.GetItemInfo(id))
+            if F.index[id] or type(rarity)~="number" or rarity>=3 then ids[#ids+1],copies[#copies+1]=id,n end
         end
+        if not ids[1] then return end
         return hearList(stamp,ids,copies)
     end
     if kind=="P" then
@@ -1293,6 +1391,16 @@ function L.receive(sender,packet)
     if kind=="W" then
         local id,n,name=body:match("^(%d+):(%d+):(.+)$")
         if id and leader then confirmed(b,tonumber(id),tonumber(n),name) end
+    elseif kind=="X" and leader then
+        local id,n,round=body:match("^(%d+):(%d+):(%d+)$")
+        local d=id and findDrop(b,tonumber(id),tonumber(n))
+        round=tonumber(round)
+        if not d or not d.started or d.winner or round<=(d.round or 0) or round>99 then return end
+        reopen(b,d,round)
+    elseif kind=="A" and leader then
+        local id,n,key,data=body:match("^(%d+):(%d+):(%d+):([%w_%-]+)$")
+        local d=id and findDrop(b,tonumber(id),tonumber(n))
+        if d and not d.winner and select(2,rosterKey(d))==tonumber(key) then hearAnswers(b,d,data) end
     elseif kind=="R" and leader then
         local id,n,key,rolls,extra=body:match("^(%d+):(%d+):(%d+):(%d+):?([%w_%-]*)$")
         if not id or #extra%3~=0 then return end
@@ -1344,7 +1452,7 @@ function L.receive(sender,packet)
                 local auto=a==5 or (tokens[id] and L.unusable(id,d.rows[sender].class)) or false
                 local g={F.decode(body,pos+6,4),F.decode(body,pos+10,4)}
                 record(d,sender,auto and 4 or a,auto,p>0 and p or nil,g,entry.note,use)
-                if use and a<4 then onlyHere(b,d,sender) end
+                if use and a<4 and not d.rolled then onlyHere(b,d,sender) end
             end
         end
     end
