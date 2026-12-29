@@ -1629,7 +1629,7 @@ H.builders[7]=function(s)
 end
 local function setRoles(main)
     if F.guild.active() then
-        if main then F.me.main=main F.spec.byHand() end
+        if main then F.me.main=main F.spec.settle() end
         F.me.off=H.off
         F.spec.show()
         F.guild.profile("PROFILE_UPD")
@@ -1648,8 +1648,7 @@ function rolePicker()
     local real=F.guild.active()
     s:label(16,46,150,20,T("Main role"),muted)
     if real then
-        local auto=F.spec.auto()
-        s:button(170,44,139,22,T("By talents"),function() F.spec.byTalents() H.draw() rolePicker() end,auto and "good" or "plain",nil,false,M.fontXs)
+        s:button(170,44,139,22,T("By talents"),function() F.spec.apply(true) H.draw() rolePicker() end,"plain",nil,false,M.fontXs)
     end
     for i,r in ipairs(roles) do
         s:button(16+(i-1)*74,70,69,30,r,function()

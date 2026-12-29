@@ -1,4 +1,4 @@
--- FL-55: the role comes from the talents, the choice by hand wins, unknown players carry "?",
+-- FL-55: the talents set the role one time, the choice by hand wins, unknown players carry "?",
 -- a long guild name is whole and pushes the player on. HUB-36..HUB-39.
 local sim = require("sim")
 local F, points
@@ -20,7 +20,7 @@ F = addon()
 local H = F.hub
 local function shot(name) hover(G.Minimap) wait(1) draw() saveScene(name) end
 F.me.class, F.me.main, F.me.off = "PALADIN", "RDD", nil
-G.RaidManagerForeverDB.autoRole = nil
+G.RaidManagerForeverDB.roleSet = nil
 sim.fireEvent("PLAYER_TALENT_UPDATE")
 wait(4)
 expect(F.me.main == "MDD", "Retribution is MDD, got " .. tostring(F.me.main))
@@ -28,7 +28,7 @@ expect(F.guild.db.WISHLIST[F.name].main == "MDD", "the guild gets it")
 points = { 0, 40, 11 }
 sim.fireEvent("PLAYER_TALENT_UPDATE")
 wait(4)
-expect(F.me.main == "TANK", "a respec into Protection is TANK")
+expect(F.me.main == "MDD", "a respec changes nothing: the role is set one time")
 
 local now = G.GetServerTime()
 record("Drunk Wolf", "WISHLIST", "Drunk Wolf", { class = "WARRIOR", updatedAt = now, equip = {}, tier = "000000", wishlist = {} }, "WISH_UPD")

@@ -36,7 +36,7 @@ end
 function R.badge(p) return p.unsure and "?" or p.main end
 
 local function number(v) return type(v)=="number" and F.readable(v) and v or 0 end
--- The tree with the most points of a talent group: its role and its points.
+-- The tree with the most points of a talent group: its role.
 local function read(group)
     local config=C_SpecializationInfo.GetCombatConfigIDForSpecGroup(group)
     local info=config and C_Traits.GetConfigInfo(config)
@@ -55,45 +55,41 @@ local function read(group)
         if spent>most then role,most,tie=TREE[lines[g.traitNodeGroupID]],spent,false
         elseif spent==most then tie=true end
     end
-    if most>0 and not tie then return role,most end
+    if most>0 and not tie then return role end
 end
--- The first talent group is the main one, so a switch of dual talents changes nothing for the raid.
+-- The first talent group is the main one.
 function R.detect()
     if not (C_Traits and C_Traits.GetGroupCurrencyInfo and C_Traits.GetGroupDisplayInfoByTreeID and C_Traits.GetConfigInfo
         and C_SpecializationInfo and C_SpecializationInfo.GetCombatConfigIDForSpecGroup) then return end
     local function group(n)
-        local ok,role,points=pcall(read,n)
-        if ok then return role,points end
+        local ok,role=pcall(read,n)
+        return ok and role or nil
     end
-    local role,points=group(1)
-    if role then return role,points end
-    return group(2)
+    return group(1) or group(2)
 end
 
--- RaidManagerForeverDB.autoRole[name]: the role set by the talents, false after a choice by hand,
--- nothing before the first look.
+-- RaidManagerForeverDB.roleSet[name]: true once the role is settled, by the talents or by hand.
+-- The talents set it one time only: no later login and no respec changes it.
 local function store()
     local db=RaidManagerForeverDB
-    if type(db.autoRole)~="table" then db.autoRole={} end
-    return db.autoRole
+    if type(db.roleSet)~="table" then db.roleSet={} end
+    return db.roleSet
 end
-function R.auto()
-    local mark=store()[F.name]
-    if mark==false then return false end
-    -- RDD of an older version may be its default and not a choice: the first look at the talents decides.
-    return F.me.main==nil or (mark==nil and F.me.main=="RDD") or mark==F.me.main
+function R.settle() store()[F.name]=true end
+function R.settled() return store()[F.name]==true end
+function R.show()
+    H.main,H.unsure=R.of(F.me.class,F.me.main)
+    H.off=F.me.off
 end
-function R.apply(force)
-    if not F.me or not R.auto() then return end
-    local role,points=R.detect()
+-- "asked": the player pressed By talents.
+function R.apply(asked)
+    if not F.me or R.settled() and not asked then return end
+    -- RDD of an older version may be its default and not a choice; any other role was chosen.
+    if not asked and F.me.main and F.me.main~="RDD" then return R.settle() end
+    -- Not loaded yet, or a character without talents: the one time is still ahead.
+    local role=R.detect()
     if not role then return end
-    local mark=store()[F.name]
-    if mark and mark~=role and not force then
-        -- Half way through a respec the leading tree means nothing: wait until it cannot be overtaken.
-        local level=number(UnitLevel and UnitLevel("player"))
-        if points*2<=level-9 then return end
-    end
-    store()[F.name]=role
+    R.settle()
     if F.me.main==role then return end
     F.me.main=role
     if F.me.off==role then F.me.off=nil end
@@ -102,24 +98,15 @@ function R.apply(force)
     if H.win and H.win:IsShown() then H.draw() end
     F.guild.refresh()
 end
-function R.show()
-    H.main,H.unsure=R.of(F.me.class,F.me.main)
-    H.off=F.me.off
-end
-function R.byHand() store()[F.name]=false end
-function R.byTalents()
-    store()[F.name]=F.me.main or nil
-    R.apply(true)
-end
--- Talents arrive some time after the login, and one respec is a burst of events.
+-- Talents arrive some time after the login, in a burst of events.
 local waiting
 function R.soon()
-    if waiting then return end
+    if waiting or F.me and R.settled() then return end
     waiting=true
     C_Timer.After(3,function() waiting=nil R.apply() end)
 end
 local frame=CreateFrame("Frame")
-for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED","TRAIT_CONFIG_LIST_UPDATED","TRAIT_CONFIG_UPDATED"}) do
+for _,event in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_TALENT_UPDATE","TRAIT_CONFIG_LIST_UPDATED","TRAIT_CONFIG_UPDATED"}) do
     pcall(frame.RegisterEvent,frame,event)
 end
 frame:SetScript("OnEvent",R.soon)

@@ -40,7 +40,7 @@
 | HUB-34 | P1 | SB:fl54-back-forward · Lua:smoke/testNavigation | Відкрий ростер із Home, перейди далі, ростер видалено, ←. Окремо: сховай вкладку; відкрий форму й натисни бічну кнопку | Місце, якого немає, пропущено. Поки відкрито форму, сторінка не міняється |
 | HUB-35 | P1 | SB:fl54-back-forward | Дошка ростерів → ←; вікно 980×500, великий текст, довга назва гільдії | Вікно повертає свій розмір. Стрілки видно, назва не наїжджає на сусідні кнопки |
 | HUB-36 | P0 | SB:fl55-role-by-talents · Lua:smoke/testTalents · Гра | Перший вхід без вибраної ролі, а також зі старою RDD: Paladin Holy, Protection, Retribution | HEAL, TANK, MDD у шапці й у списку гільдії в інших гравців за кілька секунд |
-| HUB-37 | P0 | SB:fl55-role-by-talents · Lua:smoke/testTalents · Гра | Респек; роль, вибрана вручну; By talents; dual talents | Роль іде за респеком. Вибрана вручну лишається, By talents повертає автоматичну. Перемикання dual talents нічого не міняє |
+| HUB-37 | P0 | SB:fl55-role-by-talents · Lua:smoke/testTalents · Гра | Роль визначено → респек, `/reload`, повторний вхід, dual talents; окремо роль, вибрана вручну; By talents | Роль сама більше не міняється. By talents читає таланти ще раз |
 | HUB-38 | P1 | SB:fl55-role-by-talents · Lua:smoke/testTalents | Воїн без вибраної ролі й без оновлення | «?» замість RDD у Guild members і на дошці |
 | HUB-39 | P0 | SB:fl55-role-by-talents · Lua:smoke/testHeader | Knights of the Silver Hand, вікно 1180 і 980, великий текст, дві ролі, Auto Sync вимкнено | Назва повна й звичайного розміру, герой одразу за нею, нічого не накладається |
 

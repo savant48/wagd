@@ -3,7 +3,7 @@
 ## 1.4.44
 - The window header has back and forward arrows, as in a browser. When something took you to another page (for example, Alt+click in My Character opened Demand), the arrow returns you to where you were: the same tab, player, raid, bosses, filters, search and scrolling. The tooltip names the page.
 - The side buttons of the mouse do the same while the cursor is over the addon window. Anywhere else they work as always. The switch is in Settings, beside the shortcut that opens the window.
-- The main role comes from the talents: the addon looks for the tree with the most points and tells the guild. Before, everyone who had not chosen a role was RDD, paladins and tanks too. A role chosen by hand stays; the By talents button in the role window brings the automatic choice back. A Feral druid becomes MDD: a bear has to choose TANK.
+- The main role is set by the talents one time: the addon looks for the tree with the most points and tells the guild. After that it never changes the role by itself, not even after a respec. Before, everyone who had not chosen a role was RDD, paladins and tanks too. A role chosen by hand stays; the By talents button in the role window reads the talents again. A Feral druid becomes MDD: a bear has to choose TANK.
 - A player whose role is not known yet carries "?" instead of RDD.
 - The guild name in the header is always whole and pushes the player to the right. In a narrow window the red emblem and the rank make room for it. The roster board does the same.
 

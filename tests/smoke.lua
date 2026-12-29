@@ -4594,7 +4594,7 @@ testNavigation()
 local function testTalents()
     local H,R,G=F.hub,F.spec,F.guild
     local me,db=F.me,RaidManagerForeverDB
-    local saved={me.main,me.off,me.class,db.autoRole,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel}
+    local saved={me.main,me.off,me.class,db.roleSet,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel}
     local lines={PALADIN={594,267,184},DRUID={574,134,573},PRIEST={613,56,78},MAGE={237,8,6}}
     local points,sent={{0,0,0},{0,0,0}},0
     C_SpecializationInfo={GetCombatConfigIDForSpecGroup=function(n) return points[n] and 100+n end}
@@ -4608,7 +4608,7 @@ local function testTalents()
     G.profile=function() sent=sent+1 end
     UnitLevel=function() return 60 end
     local function fresh(class,main,a,b,c)
-        me.class,me.main,me.off,db.autoRole,sent=class,main,nil,nil,0
+        me.class,me.main,me.off,db.roleSet,sent=class,main,nil,nil,0
         points[1]={a,b,c}
         R.apply()
         return me.main
@@ -4621,15 +4621,15 @@ local function testTalents()
     -- No points: nothing is set, and the plate asks.
     assert(fresh("PALADIN",nil,0,0,0)==nil and sent==0)
     R.show() assert(H.unsure and H.main=="MDD")
-    -- A respec is followed, but not half way; the second group and a repeat change nothing.
-    fresh("PALADIN",nil,0,11,40)
-    points[1]={5,0,0} R.apply() assert(me.main=="MDD" and sent==1)
-    points[1]={0,0,0} points[2]={51,0,0} me.off="HEAL"
-    points[1]={11,40,0} R.apply() assert(me.main=="TANK" and me.off=="HEAL" and sent==2)
-    R.apply() assert(sent==2)
-    -- A choice by hand wins until "By talents".
-    me.main="HEAL" R.byHand() R.apply() assert(me.main=="HEAL" and not R.auto())
-    R.byTalents() assert(me.main=="TANK" and R.auto())
+    -- Then talents come, and the role is set: that was the one time.
+    points[1]={0,11,40} R.apply() assert(me.main=="MDD" and sent==1 and R.settled())
+    points[1]={0,40,11} R.apply() R.apply() assert(me.main=="MDD" and sent==1)
+    -- By talents reads them again; a choice by hand is never touched, RDD included.
+    me.off="TANK" R.apply(true) assert(me.main=="TANK" and me.off==nil and sent==2)
+    fresh("PRIEST","RDD",0,0,0) me.main="RDD" R.settle()
+    points[1]={0,40,0} R.apply() assert(me.main=="RDD" and sent==0)
+    -- The second group counts only when the first one is empty.
+    points[1],points[2]={0,0,0},{51,0,0} R.apply(true) assert(me.main=="HEAL")
     -- A client that answers with an error changes nothing.
     C_Traits.GetGroupCurrencyInfo=function() error("no") end
     assert(R.detect()==nil)
@@ -4637,9 +4637,9 @@ local function testTalents()
     assert(R.of("PALADIN","RDD")=="MDD" and R.of("MAGE",nil)=="RDD" and R.of("SHAMAN","RDD")=="RDD")
     local role,unsure=R.of("PALADIN",nil) assert(role=="MDD" and unsure)
     role,unsure=R.of("ROGUE",nil) assert(role=="MDD" and not unsure)
-    me.main,me.off,me.class,db.autoRole,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel=unpack(saved,1,11)
+    me.main,me.off,me.class,db.roleSet,H.main,H.off,H.unsure,C_Traits,C_SpecializationInfo,G.profile,UnitLevel=unpack(saved,1,11)
     H.draw()
-    print("role by talents: trees, old default, respec, own choice, unknown players OK")
+    print("role by talents: trees, old default, one time only, own choice, unknown players OK")
 end
 testTalents()
 
