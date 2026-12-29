@@ -1013,7 +1013,7 @@ local function paintCard(card)
     local label
     if not points then label=T("Use my bonus roll (the roster of this raid is not known)")
     elseif points<0 and not on then label=T("Your penalty is switched off by the raid leader")
-    elseif points<0 then label=T("Penalty %s applies unless somebody answers higher or has a better priority"):format(plain(points))
+    elseif points<0 then label=T("Penalty %s applies if nobody has a better answer or priority"):format(plain(points))
     elseif points==0 then label=T("Use my bonus roll (no points)")
     else
         label=T("Use my bonus roll %s"):format(plain(points))
@@ -1214,7 +1214,7 @@ function L.refresh()
     enable(win.give,ok)
     win.give.label:SetText(confirm and T("Confirm give") or T("Give Loot"))
     win.note:SetText(sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
-        or T("No answer yet: %d. After the roll it is too late. Click again to roll."):format(L.unanswered(d)),gold)
+        or T("No answer yet: %d. Click again to roll."):format(L.unanswered(d)),gold)
         or color(leader and (d and d.winner and T("Award recorded") or
         (L.pending and T("Waiting for loot receipt...") or ((selected and selected.."   /   " or "")..(T(reason) or (confirm and T("Click again to confirm") or T("Ready"))))))
         or T("Hover equipped items for details."),muted))

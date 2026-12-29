@@ -16,7 +16,7 @@ expect(#rmfWorld.whispers == 0, "nothing is said until the player presses Enter"
 draw()
 saveScene("raid")
 key("ESCAPE")
-slash("/rmf loot")
+slash("/rmf loot")  -- in the raid
 wait(1)
 draw()
 saveScene("loot-empty")

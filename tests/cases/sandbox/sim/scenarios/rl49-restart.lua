@@ -1,0 +1,40 @@
+-- RL-49: Roll names those who gave no answer and wants a second click; Restart opens the vote again.
+openAddon()
+slash("/rmf")
+local F, W = addon(), rmfWorld
+local L, me = F.Loot, W.me
+local raid = raidOf(5, { master = me })
+for i = 2, 5 do F.guild.members[raid[i]] = F.guild.members[raid[i]] or { rank = 3, rankName = "Raider" } F.guild.peers[raid[i]] = F.guild.peers[raid[i]] or "1" end
+enterRaid("Onyxia's Lair", 249)
+lockout("Onyxia's Lair", 249, 4711)
+bossDies(1084, "Onyxia")
+openLoot({ 17966 })
+click("Loot Table") wait(.3)
+click("Start all") wait(.5)
+local b = L.run.bosses[1]
+local d = b.drops[1]
+for i = 2, 3 do voteFrom(raid[i], b.wire, { { 17966, 1, 2 } }) end
+wait(.3)
+local n = L.unanswered(d)
+expect(n == 3, "me and two raiders gave no answer: " .. n)
+click("Roll") wait(.3)
+expect(not d.rolled, "the first click only warns")
+expectText("No answer yet: 3. Click again to roll.")
+saveScene("roll-unanswered")
+click("Roll now") wait(.3)
+expect(d.rolled and d.rows[raid[2]].roll, "rolled")
+voteFrom(raid[2], b.wire, { { 17966, 1, 4 } })
+expect(d.rows[raid[2]].answer == 2, "an answer after the roll does not count")
+saveScene("rolled")
+click("Restart") wait(.3)
+expect(d.rolled, "the first click only asks")
+saveScene("restart-sure")
+click("Sure?") wait(.5)
+expect(not d.rolled and not d.rows[raid[2]].roll and d.rows[raid[2]].answer == 2, "rolls gone, answers stay")
+expect(#sentRaid("X") >= 1, "the raid is told")
+voteFrom(raid[2], b.wire, { { 17966, 1, 4 } })
+expect(d.rows[raid[2]].answer == 4, "answers are open again")
+saveScene("restarted")
+F.language = "uk" L.refresh() wait(.3)
+saveScene("restarted-uk")
+noErrors()
