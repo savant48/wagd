@@ -923,13 +923,10 @@ local function buildBrowser(page)
     end)
     noBosses=button(page,132,34,118,M.btnH,"Clear",function() tick({}) end)
     local nav = list(page,8,64,242,418,12,function(row,w,h)
-        row.box=pin(place(CreateFrame("Frame",nil,row),8,math.floor((h-16)/2),16,16),0)
-        row.box:EnableMouse(false)
-        F.hub.symbol(row.box,15,1,1,14,"checkMark")
-        row.title=pin(text(row,32,0,w-40,h))
+        row.title=text(row,10,0,w-20,h)
         row:SetScript("OnClick",function(self)
             local boss=self.entry
-            -- A search hides the ticks, and Alt asks for one boss: both go to that boss alone.
+            -- A search hides the choice, and Alt asks for one boss: both go to that boss alone.
             if altDown() then
                 tick({[boss]=true})
                 F.showLoot(boss.name,boss.items,nil,raid,boss)
@@ -940,8 +937,6 @@ local function buildBrowser(page)
         local on=query=="" and picks()[boss] or false
         active(row,on)
         if not on then style(row,"rowAlt") end
-        style(row.box,on and "checked" or "check")
-        row.box.glyph:SetShown(on)
         row.title:SetText(color(boss.name,on and gold or muted))
     end)
     F.hub.closers[#F.hub.closers+1]=function()

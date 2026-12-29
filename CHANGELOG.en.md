@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.41
+- Raid Browser: bosses no longer have ticks. The lit buttons are the chosen ones.
+
 ## 1.4.40
 - Raid Browser: bosses now have ticks. A click adds or removes a boss, so you can see the loot of several bosses together. All and Clear are above the boss list.
 - The type and slot filters work on the shared list. Loot is grouped by boss; an item that several ticked bosses drop is listed once, with "Also: …".

@@ -4309,11 +4309,12 @@ local function testBossSwitches()
         end
     end
     local function navRow(boss)
-        for _,w in ipairs(frames) do if w.box and w.entry==boss and w:visible() then return w end end
+        for _,w in ipairs(frames) do if w.entry==boss and w:visible() then return w end end
     end
     local function on(boss)
         local row=assert(navRow(boss),boss.name)
-        assert(row.box.glyph:visible()==(row.variant=="on") and row.box.variant==(row.variant=="on" and "checked" or "check"))
+        -- The lit button alone tells a chosen boss.
+        assert(row.variant=="on" or row.variant=="rowAlt")
         return row.variant=="on"
     end
     local function rows()
