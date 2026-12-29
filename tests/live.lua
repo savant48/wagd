@@ -1961,7 +1961,9 @@ local function testLFG()
     assert(asking:IsShown() and a.hub.section==8,"an unanswered request keeps its icon")
     show(a)
     assert(text(a,"Invite") and text(a,"Decline"))
-    active=a popup.yes.scripts.OnClick(popup.yes,"LeftButton")
+    -- Ten minutes ahead Accept leads and Invite is the second button.
+    assert(popup.yes.label.value=="Accept" and popup.also:IsShown() and popup.also.label.value=="Invite")
+    active=a popup.also.scripts.OnClick(popup.also,"LeftButton")
     tick(3)
     assert(invited[1]==b.name and not popup:IsShown() and heard(b,"is inviting you"))
     assert(not asking:IsShown())
@@ -2030,7 +2032,11 @@ local function testLFG()
     active=a a.lfg.events.PLAYER_ENTERING_WORLD(false,true)
     assert(a.lfg.mine(),"a reload keeps it")
     active=a a.lfg.events.PLAYER_ENTERING_WORLD(true,false)
-    assert(not a.lfg.mine(),"a new login does not")
+    assert(a.lfg.mine(),"so does a new login while the start is ahead")
+    tick(601)
+    active=a a.lfg.events.PLAYER_ENTERING_WORLD(true,false)
+    assert(not a.lfg.mine(),"not once the start has passed")
+    active=b b.lfg.reset()
     active=a a.lfg.create(form()) tick(3)
 
     -- Released clients: LFG traffic changes nothing for them, and their data still flows.
@@ -2107,6 +2113,203 @@ local function testLFG()
     print("Looking for Group: lifetime, timer, requests, outsiders, roles, game listing and released 1.0.0 and 1.0.9 clients OK")
 end
 testLFG()
+
+-- Signing up ahead: the seat is held without a game invite, everyone sees it, one button calls all.
+local function testSignup()
+    for _,f in ipairs(frames) do f.events=nil end
+    clients={}
+    advance(120)
+    for fn in pairs(pumps) do pumps[fn]=nil end
+    local saved={IsInGroup,IsInRaid,UnitIsGroupLeader,C_PartyInfo,C_LFGList,UnitGroupRolesAssigned,UnitLevel,
+        names.party1,names.party2,names.party3,names.party4,C_ChatInfo.SendChatMessage}
+    local grouped,roles=false,{}
+    IsInGroup=function(category) return category~=2 and grouped end
+    IsInRaid=function() return false end
+    UnitIsGroupLeader=function() return true end
+    UnitGroupRolesAssigned=function(unit) return roles[unit] or "NONE" end
+    UnitLevel=function() return 60 end
+    local invited,whispers={}, {}
+    C_PartyInfo={InviteUnit=function(n) invited[#invited+1]=n end}
+    C_ChatInfo.SendChatMessage=function(text,channel,_,to) whispers[#whispers+1]={text,channel,to} end
+    local a,b=client(names.raid1),client(names.raid2)
+    local myName=names.player
+    names.player=names.raid3
+    local old=client(names.raid3,RELEASED_ADDON)
+    names.player=myName
+    assert(old.lfg and not old.lfg.leave,"this must be a released client with the group finder")
+    local errors,said={},{[a]={},[b]={},[old]={}}
+    for x,list in pairs(said) do
+        x.captureError=function(e) errors[#errors+1]=tostring(e) end
+        x.say=function(text) list[#list+1]=text end
+    end
+    local function heard(x,part)
+        for _,line in ipairs(said[x]) do if line:find(part,1,true) then return true end end
+    end
+    tick(20)
+    for _,x in ipairs({a,b,old}) do active=x x.guild.scan() end
+    tick(20)
+    local function last(c) for i=#packets,1,-1 do if packets[i].c==c then return packets[i] end end end
+    local function show(x) active=x if not x.mainVisible() then x.toggle() end x.lfg.open() end
+    local function text(x,part)
+        active=x x.hub.redraw()
+        local list=x.hub.body.scrolls.lfg
+        for _,kind in ipairs({"button","label"}) do
+            for i=1,list.used[kind] or 0 do
+                local w=list.pool[kind][i]
+                local value=kind=="label" and w.value or w.label.value
+                if w:visible() and tostring(value):find(part,1,true) then return w end
+            end
+        end
+    end
+    local function form(extra)
+        local f={a={},wq=true,need={TANK=1,HEAL=1,DPS=0},minutes=60,t=""}
+        for k,v in pairs(extra or {}) do f[k]=v end
+        return f
+    end
+
+    -- Accept: no invite, the seat is held and everyone sees by whom.
+    active=a assert(a.lfg.create(form())) tick(3)
+    show(b)
+    active=b b.lfg.join(a.name,"TANK") tick(3)
+    assert(text(b,"Request sent") and text(b,"Cancel request"))
+    tick(900)
+    show(a)
+    assert(text(a,"Accept") and text(a,"Decline"),"a request waits as long as the listing")
+    active=a assert(a.lfg.accept(b.name)) tick(3)
+    assert(#invited==0 and heard(b,"signed you up") and #whispers==0)
+    local set=last("LFG_SET")
+    assert(set.d==nil and set.k==nil and #set.m==1 and #set.s==1 and set.s[1].n==b.name and set.s[1].r=="TANK")
+    assert(set.need.TANK==0 and set.need.HEAL==1 and set.left.HEAL==1)
+    assert(text(b,"You are signed up") and text(b,"Leave") and text(b,"signed up"))
+    assert(text(a,"Invite all (1)") and text(a,"Signed up"))
+    assert(old.lfg.count()==1)
+
+    -- An earlier version asks: accepted by a chat line, asking again changes nothing.
+    active=old old.lfg.join(a.name,"TANK") tick(3)
+    active=a assert(not a.lfg.accept(old.name) and heard(a,"No free place for TANK"))
+    active=old old.lfg.join(a.name,"HEAL") tick(3)
+    active=a assert(a.lfg.accept(old.name)) tick(3)
+    assert(#whispers==1 and whispers[1][2]=="WHISPER" and whispers[1][3]==old.name and whispers[1][1]:find("HEAL",1,true))
+    active=old old.lfg.join(a.name,"HEAL") tick(3)
+    assert(#a.lfg.mine().s==2 and not next(a.lfg.mine().q) and #whispers==1)
+
+    -- Every place held: new clients show a full group, a released one keeps the listing.
+    set=last("LFG_SET")
+    assert(set.left.TANK+set.left.HEAL+set.left.DPS==0 and set.need.TANK+set.need.HEAL+set.need.DPS==1)
+    assert(b.lfg.count()==1 and old.lfg.count()==1 and text(b,"Group is full"))
+    tick(240)
+    assert(a.lfg.mine() and b.lfg.count()==1 and old.lfg.count()==1)
+
+    -- Leaving frees the place; whoever asks gets it; then the leader takes them off.
+    active=b b.lfg.leave(a.name) tick(3)
+    assert(#a.lfg.mine().s==1 and heard(a,"no longer comes") and text(b,"Want to join"))
+    active=b b.lfg.join(a.name,"TANK") tick(3)
+    active=a a.lfg.accept(b.name) tick(3)
+    active=a a.lfg.remove(b.name) tick(3)
+    assert(heard(b,"took you off") and text(b,"Want to join"))
+    active=b b.lfg.join(a.name,"TANK") tick(3)
+    active=a a.lfg.accept(b.name) tick(3)
+
+    -- Editing keeps the people and the second of the start; those signed up hear of a real change.
+    local at=a.lfg.mine().at
+    active=a assert(a.lfg.create(form({need={TANK=0,HEAL=0,DPS=0},at=at,t="bring water"}))) tick(3)
+    assert(a.lfg.mine().at==at and #a.lfg.mine().s==2 and not heard(b,"changed the group"))
+    active=a assert(a.lfg.create(form({need={TANK=0,HEAL=0,DPS=1},minutes=30}))) tick(3)
+    assert(heard(b,"changed the group") and last("LFG_SET").left.DPS==1 and #a.lfg.mine().s==2)
+
+    -- The leader leaves the game: strangers drop the listing, the signed up keep it.
+    denied=true tick(200) denied=false
+    assert(b.lfg.count()==1 and old.lfg.count()==0 and text(b,"leader offline"))
+    active=a a.lfg.reset() a.lfg.events.PLAYER_ENTERING_WORLD(true,false)
+    assert(a.lfg.mine() and #a.lfg.mine().s==2,"a new login keeps the list")
+    for _,x in ipairs({a,b,old}) do active=x x.guild.events.PLAYER_REGEN_ENABLED() end
+    active=a a.lfg.login() tick(70)
+    assert(b.lfg.count()==1 and old.lfg.count()==1 and not text(b,"leader offline"))
+    -- Leaving while nobody hears it: said again once the leader is back.
+    denied=true tick(200)
+    active=b b.lfg.leave(a.name)
+    assert(b.lfg.count()==0)
+    denied=false
+    for _,x in ipairs({a,b,old}) do active=x x.guild.events.PLAYER_REGEN_ENABLED() end
+    tick(70)
+    assert(#a.lfg.mine().s==1 and a.lfg.mine().s[1].n==old.name)
+    active=b b.lfg.join(a.name,"TANK") tick(3)
+    active=a a.lfg.accept(b.name) tick(3)
+
+    -- The reminder ten minutes before the start, for both sides.
+    local start=RaidManagerForeverStartAlert
+    assert(not start or not start:IsShown())
+    tick(a.lfg.mine().at-GetServerTime()-590)
+    assert(RaidManagerForeverStartAlert and RaidManagerForeverStartAlert:IsShown())
+    assert(a.notify.button("start"):IsShown() and b.notify.button("start"):IsShown())
+
+    -- One button calls everyone; who does not come may be called again.
+    show(a)
+    active=a text(a,"Invite all (2)").action() tick(2)
+    assert(#invited==2 and invited[1]==old.name and invited[2]==b.name,table.concat(invited,","))
+    assert(heard(b,"is inviting you") and text(a,"invited") and not text(a,"Invite all (2)"))
+    active=a a.lfg.inviteAll() assert(#invited==2,"an open invite is not repeated")
+    tick(61)
+    assert(text(a,"did not join") and text(a,"Invite all (2)"))
+    active=a a.lfg.inviteAll() assert(#invited==4)
+    -- In the group: the held place becomes a real one, in the role signed up for.
+    grouped=true names.party1=b.name
+    active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(3)
+    set=last("LFG_SET")
+    assert(#a.lfg.mine().s==1 and #set.m==2 and set.m[2].n==b.name and set.m[2].r=="TANK" and #set.s==1)
+    -- Strangers took the seats: nobody is thrown out, the leader is told.
+    names.party2,names.party3="Random Stranger","Silent Stranger"
+    active=a a.lfg.create(form({need={TANK=0,HEAL=0,DPS=0}}))
+    assert(a.lfg.mine() and #a.lfg.mine().s==1)
+    names.party4="Last Stranger"
+    active=a a.lfg.events.GROUP_ROSTER_UPDATE() tick(3)
+    assert(not a.lfg.mine() and last("LFG_END").r=="FULL" and b.lfg.count()==0 and old.lfg.count()==0)
+    names.party1,names.party2,names.party3,names.party4=nil,nil,nil,nil
+    grouped=false
+
+    -- Closing tells the signed up.
+    active=a a.lfg.create(form()) tick(3)
+    active=b b.lfg.join(a.name,"HEAL") tick(3)
+    active=a a.lfg.accept(b.name) tick(3)
+    active=a a.lfg.close() tick(3)
+    assert(heard(b,"closed the listing") and b.lfg.count()==0)
+
+    -- A leader on an earlier version: ask, invite and decline as before, no sign-up offered.
+    active=old assert(old.lfg.create(form())) tick(3)
+    show(b)
+    assert(text(b,"Want to join") and not text(b,"Leave"))
+    active=b b.lfg.join(old.name,"TANK") tick(3)
+    assert(text(b,"Request sent") and not text(b,"Cancel request"))
+    active=b b.guild.message({c="LFG_LEAVE",id=old.lfg.mine().id},old.name) tick(3)
+    local before=#invited
+    active=old old.lfg.invite(b.name) tick(3)
+    assert(#invited==before+1 and text(b,"Invited"))
+    active=old old.lfg.close() tick(3)
+
+    -- Broken new fields do not cost the listing; a forged answer does nothing.
+    local base={c="LFG_SET",id=5,at=GetServerTime()+600,wq=true,a={},need={DPS=2},m={{n=a.name}}}
+    for _,odd in ipairs({{left="x"},{left={TANK=9}},{left={DPS=1},s="x"},{left={DPS=1},s={{n=5},{n="x"},7}}}) do
+        local p={}
+        for k,v in pairs(base) do p[k]=v end
+        for k,v in pairs(odd) do p[k]=v end
+        active=a a.guild.message(p) tick(3)
+        assert(b.lfg.count()==1 and old.lfg.count()==1)
+        text(b,"Want to join")
+    end
+    local lines=#said[b]
+    active=a a.guild.message({c="LFG_REPLY",id=5,r="ACCEPTED"},b.name)
+    a.guild.message({c="LFG_REPLY",id=5,r="CHANGED"},b.name)
+    a.guild.message({c="LFG_LEAVE",id=5},b.name) tick(3)
+    assert(#said[b]==lines)
+    for _,language in ipairs({"uk","en"}) do b.language=language b.hub.draw() end
+    assert(#errors==0,errors[1])
+
+    for _,x in ipairs({a,b}) do if x.mainVisible() then x.toggle() end end
+    IsInGroup,IsInRaid,UnitIsGroupLeader,C_PartyInfo,C_LFGList,UnitGroupRolesAssigned,UnitLevel,
+        names.party1,names.party2,names.party3,names.party4,C_ChatInfo.SendChatMessage=unpack(saved,1,12)
+    print("Looking for Group sign-up: held places, leave, remove, edit, relog, reminder, invite all, released 1.4.19 both ways OK")
+end
+testSignup()
 
 -- Alts: one account database shared by several characters, one of them online at a time.
 local function testAlts()
