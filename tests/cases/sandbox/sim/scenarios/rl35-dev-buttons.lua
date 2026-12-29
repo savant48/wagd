@@ -85,6 +85,17 @@ press("Roll (RL)")
 expect(boss().drops[1].rolled, "and rolls")
 click("Offspec")
 saveScene("04-raider")
+-- The simulated raiders roll one after another, I by the button.
+press("Loot Table") wait(.2)
+local own = boss().drops[3]
+L.select(F.preview.run, boss(), own) wait(.2)
+if not L.wants(own.rows[F.preview.name]) then expect(L.vote(boss(), own, 2), "an answer") end
+press("Players roll (RL)")
+expect(own.calling and L.canRoll(boss(), own), "the button is there")
+expect(L.rollMine(boss(), own) == nil and own.rows[F.preview.name].roll, "my roll counts")
+wait(4)
+expect(L.rolledCount(own) >= 2, "others rolled too")
+saveScene("04-raider-rolls")
 press("Test views")
 wait(.5)
 expect(F.mainVisible(), "Test views opens the wishlist pages")

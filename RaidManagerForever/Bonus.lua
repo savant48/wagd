@@ -175,7 +175,7 @@ function B.ready(name)
     for _,boss in ipairs(run and run.bosses or {}) do
         for _,d in ipairs(boss.drops) do
             local r=d.rows[name]
-            if d.rolled and r and r.bonus and not journal()[spent(id,boss,d,name)] then n=n-r.bonus end
+            if L.closed(d) and r and r.bonus and not journal()[spent(id,boss,d,name)] then n=n-r.bonus end
         end
     end
     return n,B.enabled(name)
@@ -326,28 +326,36 @@ end
 -- Before the roll of a drop. Only those who can win the item compete (L.competes): they lose
 -- a penalty by themselves, unless the roller switched it off, and spend their points if they
 -- ticked the box, which nobody else can undo. Everybody else keeps both, and the tick comes off.
-function B.apply(boss,d)
+-- only: this player alone, when players roll themselves; B.prepare has looked at the roster.
+function B.apply(boss,d,only)
     if not B.available() then return end
-    B.migrate()
+    if not only and not B.prepare(d) then return end
     local id,why=B.current()
-    if not id then
-        for name,r in pairs(d.rows) do
-            if L.competes(d,r) and #B.own(name)>0 then
-                F.say("Roll bonuses were not added: choose the roster of this raid in /rmf roll.")
-                return
-            end
-        end
-        return
-    end
+    if not id then return end
     for name,r in pairs(d.rows) do
-        if L.competes(d,r) then
-            local n=B.balance(name,id)
-            if (n>0 and r.use or n<0 and B.enabled(name) and not B.skipped(d,name))
-                and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
+        if not only or name==only then
+            if L.competes(d,r) then
+                local n=B.balance(name,id)
+                if (n>0 and r.use or n<0 and B.enabled(name) and not B.skipped(d,name))
+                    and write(spent(id,boss,d,name),{roster=id,player=name,n=-n,at=now(),item=d.id,boss=boss.name}) then r.bonus=n end
+            end
+            if not (r.bonus and r.bonus>0) then r.use=nil end
         end
-        if not (r.bonus and r.bonus>0) then r.use=nil end
     end
     if not F.preview then remember(id,why) end
+end
+-- Whether the roster of the raid is known; says so once when somebody's points depend on it.
+function B.prepare(d)
+    if not B.available() then return false end
+    B.migrate()
+    if B.current() then return true end
+    for name,r in pairs(d.rows) do
+        if L.competes(d,r) and #B.own(name)>0 then
+            F.say("Roll bonuses were not added: choose the roster of this raid in /rmf roll.")
+            break
+        end
+    end
+    return false
 end
 
 -- A vote restarted after its roll: what the roll took returns as a new record, the old one
@@ -370,7 +378,7 @@ function B.returnable(boss,d)
 end
 function B.giveBack(boss,d)
     for name,id in pairs(taken(boss,d)) do
-        write("u:"..spent(id,boss,d,name),{roster=id,player=name,n=d.rows[name].bonus,at=math.max(now(),d.rolled+1),back=d.id})
+        write("u:"..spent(id,boss,d,name),{roster=id,player=name,n=d.rows[name].bonus,at=math.max(now(),(d.rolled or now())+1),back=d.id})
     end
 end
 

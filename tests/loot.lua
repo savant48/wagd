@@ -149,6 +149,49 @@ do
     print("drop list: Master Looter to the raid, silent, rare and up, then vote OK")
 end
 
+-- Players roll themselves: the Master Looter listens to /roll, a raider has the button, the released
+-- client skips the packet, types /roll and sees the award.
+do
+    loot={BACKPACK}
+    local a,b,old=raid({{ML},{SUM},{AMB,RELEASED_ADDON}})
+    RANDOM_ROLL_RESULT="%s rolls %d (%d-%d)"
+    local function say(name,n,low,high)
+        for _,c in ipairs(clients) do c.event("CHAT_MSG_SYSTEM",RANDOM_ROLL_RESULT:format(name,n,low or 1,high or 100)) end
+        deliver()
+    end
+    local clicks,said=0,{}
+    RandomRoll=function(low,high) clicks=clicks+1 say(active.name,42,low,high) end
+    C_ChatInfo.SendChatMessage=function(text,where) said[#said+1]=where..text end
+    open(a)
+    as(a,a.F.Loot.start,boss(a)) step(2)
+    local function row(c,name) return boss(c).drops[1].rows[name] end
+    local function vote(c,n) assert(as(c,c.F.Loot.vote,boss(c),boss(c).drops[1],n)) deliver() end
+    local function call(c,fn) return as(c,c.F.Loot[fn],boss(c),boss(c).drops[1]) end
+    vote(b,1) vote(old,1) vote(a,4) step(1)
+    assert(not call(b,"call"),"only the one who distributes")
+    assert(call(a,"call")) deliver()
+    assert(#said==1 and said[1]:find("^RAID_WARNING") and said[1]:find("/roll",1,true))
+    assert(boss(b).drops[1].calling and not call(a,"canRoll") and call(b,"canRoll"))
+    assert(not boss(old).drops[1].rolled and not row(old,SUM).roll,"no false rolls in the released client")
+    -- What the game hides is not read and breaks nothing.
+    local secret=issecretvalue
+    issecretvalue=function() return true end
+    a.event("CHAT_MSG_SYSTEM","x")
+    issecretvalue=secret
+    say(ML,90) say(AMB,70,1,200)
+    assert(not row(a,ML).roll and not row(a,AMB).roll,"Pass and another range")
+    call(b,"rollMine") call(b,"rollMine") step(2)
+    assert(clicks==1 and row(a,SUM).roll==42 and row(b,SUM).roll==42,"one click, one roll, the same table")
+    say(AMB,65) say(AMB,99) step(2)
+    assert(row(b,AMB).roll==65 and row(a,AMB).roll==65,"the released client by /roll, once")
+    award(BACKPACK,AMB) step(2)
+    say(SUM,100) step(2)
+    for _,c in ipairs({a,b,old}) do assert(boss(c).drops[1].winner==AMB) end
+    assert(row(a,SUM).roll==42 and not as(a,a.F.Loot.called),"the award ends it")
+    RandomRoll=nil
+    print("players roll: button and /roll, one roll each, a released raider, until the award OK")
+end
+
 -- Neither the Master Looter nor the leader has the addon: raiders tell each other, once.
 do
     loot=full

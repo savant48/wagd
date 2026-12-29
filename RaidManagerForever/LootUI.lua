@@ -4,7 +4,7 @@ local L,u=F.Loot,F.ui
 local text,button,color=u.text,u.button,u.color
 local gold,muted="ffd681","abbaca"
 local colors={"answerNeed","answerUpgrade","answerOffspec","answerPass"}
-local win,menu,selected,confirm,archive,sure
+local win,menu,selected,confirm,archive,sure,sureCall
 local ballot,notice,sync,dock,host
 local cards={}
 local tableW,tableH,voteW,voteH,gap=968,608,448,172,10
@@ -125,7 +125,7 @@ function L.resetUI()
 end
 function L.select(run,b,d)
     L.view,L.boss,L.drop=run,b,d
-    selected,confirm,sure=nil,nil,nil
+    selected,confirm,sure,sureCall=nil,nil,nil,nil
     if menu then menu:Hide() end
     F.refresh()
 end
@@ -164,7 +164,7 @@ local function choose(which,x)
         end
     elseif which==3 and L.boss then
         for _,d in ipairs(L.boss.drops) do
-            local status=d.winner and T("Given") or d.started and T("Voting") or L.leader(L.boss) and T("Ready") or ""
+            local status=d.winner and T("Given") or d.calling and T("Listening") or d.started and T("Voting") or L.leader(L.boss) and T("Ready") or ""
             entry(dropTitle(d).."  "..status,function() L.select(L.view,L.boss,d) end,d.id,d==L.drop).drop=d
         end
     elseif which==4 and F.guild.lootChoice then
@@ -242,7 +242,7 @@ end
 local function bonusCell(state,r)
     if r.bonus then return signed(r.bonus) end
     local d,B=state.drop,F.bonus
-    if not r.answer or r.answer>3 or r.auto or not d.started or d.rolled then return "" end
+    if not r.answer or r.answer>3 or r.auto or not d.started or d.rolled or r.roll then return "" end
     local n,on=B.ready(r.name)
     if not n or n==0 then return "" end
     local manager=B.manages(B.current())
@@ -264,6 +264,16 @@ local function bonusCell(state,r)
             or applies and "The penalty counts in this roll. Untick to leave it out." or "Left out of this roll."
     end
     return (applies or manager) and color(plain(n),muted) or ""
+end
+-- While players roll themselves: who is still to roll, and for the one who listens a grey
+-- number in brackets that does not count. A star: rolled more than once.
+local function rollCell(state,r)
+    local d=state.drop
+    local no=state==L and L.leader(state.boss) and L.refused(d,r.name)
+    if r.roll then return r.roll..(no and color(" *",muted) or "") end
+    if no then return color("("..no.roll..")",muted) end
+    if state==L and d.calling and not d.winner and L.wants(r) and (F.preview or F.roster[r.name]) then return color(T("waits"),gold) end
+    return ""
 end
 local function toggleSkip(d,name)
     local B=F.bonus
@@ -341,6 +351,19 @@ local function buildTableBody(win,state)
             row.hint:Hide()
             row.use:SetFrameLevel(row.hint:GetFrameLevel()+1)
         end
+        if not history then
+            -- A roll that does not count, for the one who listens.
+            row.rollHint=u.panel(row,711,0,60,h)
+            row.rollHint:EnableMouse(true)
+            row.rollHint:SetScript("OnEnter",function(self)
+                GameTooltip:SetOwner(self,"ANCHOR_TOP")
+                GameTooltip:SetText(self.why,1,1,1,1,true)
+                GameTooltip:Show()
+            end)
+            row.rollHint:SetScript("OnLeave",function() GameTooltip:Hide() end)
+            row.rollHint:SetScript("OnMouseUp",function() row:GetScript("OnClick")(row) end)
+            row.rollHint:Hide()
+        end
         row.total=text(row,845,0,75,h)
         row:SetScript("OnClick",function(self)
             if state.pick then return state.pick(self.entry.name) end
@@ -382,7 +405,12 @@ local function buildTableBody(win,state)
             F.hub.still(row.letter)
             row.letter:SetShown(r.note~=nil)
         end
-        row.roll:SetText(r.roll and tostring(r.roll) or "")
+        row.roll:SetText(rollCell(state,r))
+        if not history then
+            local no=L.leader(state.boss) and L.refused(state.drop,r.name)
+            row.rollHint.why=no and no.text
+            row.rollHint:SetShown(no and true or false)
+        end
         if history then row.bonus:SetText(r.bonus and signed(r.bonus) or "")
         else
             local value,box,why=bonusCell(state,r)
@@ -472,8 +500,11 @@ local function paintTable(win,state,live)
     end
     local answers=0
     for _,r in ipairs(rows) do if r.answer then answers=answers+1 end end
-    local phase=d and (d.winner and T("Assigned") or not history and d.started and T("Voting") or live and T("Not started") or T("History"))
+    local phase=d and (d.winner and T("Assigned") or not history and d.calling and T("Players roll") or not history and d.started and T("Voting") or live and T("Not started") or T("History"))
+    local came,all=0,0
+    if d and d.calling then came,all=L.rolledCount(d) end
     win.status:SetText(d and (phase.."    "..answers.." / "..#rows.." "..T("answered").."     "..u.stamp(d.at)
+        ..(d.calling and "     "..(d.winner and T("Players rolled themselves") or color(T("Rolled: %d of %d"):format(came,all),gold)) or "")
         ..(d.roller and "     "..T("Rolled by").." "..F.hub.nick(d.roller) or "")
         ..(d.winner and color("      "..T("Received by").." ",gold)..F.hub.nick(d.winner)..origin(d) or "")
         ..(live and not F.preview and F.locked() and "     "..T("Raid chat   /   Confirm with Enter") or "")) or "")
@@ -846,7 +877,10 @@ local function build()
     win.close.label:SetSize(24,28)
     text(win,16,9,225,31,"Raid Loot","GameFontNormalLarge")
     win.mode=text(win,178,10,362,30,"","GameFontHighlightSmall")
-    win.reply=button(win,646,11,130,28,"My answer",function() L.prompt(L.boss,L.drop) end)
+    -- While players roll themselves the same button is the player's roll.
+    win.reply=button(win,646,11,130,28,"My answer",function()
+        if L.canRoll(L.boss,L.drop) then L.rollMine(L.boss,L.drop) else L.prompt(L.boss,L.drop) end
+    end)
     -- Shown only when two events suit this raid equally.
     win.event=button(win,480,11,158,28,"Choose event",function() choose(4,480) end)
     u.active(win.event,true)
@@ -856,22 +890,51 @@ local function build()
     end)
     buildTableBody(win,L)
     win.note=text(win,17,554,326,35,"","GameFontHighlightSmall")
+    win.note:SetWordWrap(true)
     win.start=button(win,348,554,126,35,"Start item",function() if L.drop then L.start(L.boss,L.drop) end end)
     win.startAll=button(win,482,554,118,35,"Start all",function() L.start(L.boss) end)
     win.shareRoll=button(win,608,554,110,35,"Share rolls",function() L.sendRoll(L.boss,L.drop,true) end)
+    -- In the place of Share rolls, which comes only after a roll of the addon.
+    win.call=button(win,608,554,110,35,"Players roll",function()
+        local d=L.drop
+        if not d then return end
+        sure=nil
+        if sureCall~=d and L.unanswered(d)>0 then sureCall=d return L.refresh() end
+        sureCall=nil
+        L.call(L.boss,d)
+        L.refresh()
+    end)
+    win.call:SetScript("OnEnter",function(self)
+        local d=L.drop
+        if not d or d.winner then return end
+        GameTooltip:SetOwner(self,"ANCHOR_TOP")
+        GameTooltip:SetText(T(d.calling and "Listening for rolls" or "Players roll themselves"),1,1,1)
+        GameTooltip:AddLine(T(d.calling and "The first /roll 1-100 of each player who asked for the item counts, until you give it. Restart cancels it."
+            or "Announces the item in a raid warning. Players press Roll or type /roll, and the table fills in until you give the item."),nil,nil,nil,true)
+        local _,why,what=L.canCall(L.boss,d)
+        if why and d.started then GameTooltip:AddLine(T(why):format(what),1,.5,.5,true) end
+        GameTooltip:Show()
+    end)
+    win.call:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    if win.call.SetMotionScriptsWhileDisabled then win.call:SetMotionScriptsWhileDisabled(true) end
     win.roll=button(win,726,554,80,35,"Roll",function()
         local d=L.drop
         if not d then return end
+        sureCall=nil
         -- The second click: the vote starts over, or somebody has not answered yet.
-        if sure~=d and (d.rolled or L.unanswered(d)>0) then sure=d return L.refresh() end
+        if sure~=d and (L.closed(d) or L.unanswered(d)>0) then sure=d return L.refresh() end
         sure=nil
-        if d.rolled then L.restart(L.boss,d) else L.roll(L.boss,d) end
+        if L.closed(d) then L.restart(L.boss,d) else L.roll(L.boss,d) end
         L.refresh()
     end)
     win.roll:SetScript("OnEnter",function(self)
         local d=L.drop
-        if not d or not d.rolled or d.winner then return end
+        if not d or d.winner then return end
         GameTooltip:SetOwner(self,"ANCHOR_TOP")
+        if not L.closed(d) then
+            GameTooltip:SetText(T("The addon rolls for everybody at once."),1,1,1,1,true)
+            return GameTooltip:Show()
+        end
         GameTooltip:SetText(T("Restart the vote"),1,1,1)
         GameTooltip:AddLine(T("The rolls are cleared and answers open again. Spent bonuses and penalties return."),nil,nil,nil,true)
         local _,why=L.canRestart(L.boss,d)
@@ -891,7 +954,7 @@ local function build()
     menu=buildMenu(win)
     win:SetScript("OnHide",function()
         menu:Hide()
-        confirm,sure=nil,nil
+        confirm,sure,sureCall=nil,nil,nil
         GameTooltip:Hide()
         F.refresh()
     end)
@@ -960,6 +1023,9 @@ local function buildCard(index)
             end
         end)
     end
+    -- Instead of the answers, while players roll themselves.
+    card.roll=button(card,12,98,voteW-24,34,"Roll",function() L.rollMine(ballot,card.drop) end)
+    card.roll:Hide()
     card.box=tickBox(card,12,141,function() toggleBonus(card) end)
     card.boxLabel=button(card,34,140,402,20,"",function() toggleBonus(card) end)
     u.style(card.boxLabel,"nav")
@@ -974,8 +1040,10 @@ local function buildCard(index)
     return card
 end
 
+-- Something to press: an answer or a roll.
+local function asks(b,d) return L.canAnswer(b,d) or L.canRoll(b,d) or L.rollState(b,d)=="locked" end
 local function showCard(d)
-    if not L.canAnswer(ballot,d) then return end
+    if not asks(ballot,d) then return end
     local row=d.rows[(F.preview or F).name]
     if not row or d.winner then return end
     local free
@@ -994,11 +1062,53 @@ local function showCard(d)
     free.letter:update(nil,row.note)
     free:Show()
 end
+-- The card of a drop whose players roll themselves.
+local function paintRoll(card,d,r,state)
+    local s=F.preview or F
+    showEditor(card,false)
+    local answer=color(T(L.labels[r.answer]),colors[r.answer])..(r.p and "   /   P"..r.p or "")
+    local line
+    if state=="done" then
+        line=T("Your roll: %s"):format(r.roll..(r.bonus and " "..signed(r.bonus).." = "..L.total(r) or ""))
+    elseif state=="sent" then line=T("Waiting for the raid leader's table...")
+    elseif state=="lost" then line=color(T("The raid leader did not see your roll. Roll again."),"balanceDown")
+    elseif state=="locked" then line=T("The game hides chat in this fight. Roll after it.")
+    else line=T("Your answer").."   /   "..answer end
+    card.wish:SetText(line)
+    enable(card.roll,state=="open" or state=="lost")
+    u.active(card.roll,state=="open" or state=="lost")
+    card.roll.label:SetText(T(state=="done" and "Rolled. The raid leader gives the item." or "Roll 1-100"))
+    local points,on=F.bonus.ready(s.name)
+    local bonus=""
+    if not r.roll and points and L.competes(d,r) then
+        if points>0 and r.use then bonus=T("Your bonus %s is added to this roll."):format(plain(points))
+        elseif points<0 and on then bonus=T("Your penalty %s is added to this roll."):format(plain(points)) end
+    end
+    card.boxLabel.label:SetText(color(bonus,points and points<0 and "balanceDown" or "e2e8f0"))
+    card.boxLabel:SetEnabled(false)
+end
 local function paintCard(card)
     local s=F.preview or F
     local d=card.drop
     local r=d.rows[s.name]
-    if not L.canAnswer(ballot,d) then card:Hide() return end
+    local state=L.rollState(ballot,d)
+    if not state and not L.canAnswer(ballot,d) then card:Hide() return end
+    -- Restarted while the card was open: the answer it had comes back.
+    if card.rolling and not state then
+        card.use=r.use
+        card.edit:SetText(r.note or "")
+    end
+    card.rolling=state~=nil
+    card.roll:SetShown(card.rolling)
+    card.letter:SetShown(not card.rolling)
+    card.box:SetShown(not card.rolling)
+    if state then
+        for _,b in ipairs(card.actions) do b:Hide() end
+        card.title:SetText((F.preview and "TEST   /   " or "")..ballot.name.."    "..d.index.." / "..#ballot.drops)
+        u.setIcon(card.icon,d.id)
+        card.item:SetText((u.item(d.id)))
+        return paintRoll(card,d,r,state)
+    end
     card.title:SetText((F.preview and "TEST   /   " or "")..ballot.name.."    "..d.index.." / "..#ballot.drops)
     u.setIcon(card.icon,d.id)
     card.item:SetText((u.item(d.id)))
@@ -1019,7 +1129,7 @@ local function paintCard(card)
         label=T("Use my bonus roll %s"):format(plain(points))
         for _,other in ipairs(ballot.drops) do
             local mine=other~=d and not other.rolled and not card.use and other.rows[s.name]
-            if mine and mine.use then label=T("Bonus %s is on %s"):format(plain(points),(u.item(other.id))) end
+            if mine and mine.use and not mine.roll then label=T("Bonus %s is on %s"):format(plain(points),(u.item(other.id))) end
         end
     end
     card.boxLabel.label:SetText(color(label,card.mayUse and "e2e8f0" or points and points<0 and "balanceDown" or muted))
@@ -1106,7 +1216,7 @@ function L.present(b,fresh)
     if not L.live(b) then return end
     if not F.preview and InCombatLockdown() then
         local open={}
-        for _,d in ipairs(fresh) do if L.canAnswer(b,d) then open[#open+1]=d end end
+        for _,d in ipairs(fresh) do if asks(b,d) then open[#open+1]=d end end
         if #open>0 then
             local entry
             for _,v in ipairs(held) do if v.boss==b then entry=v end end
@@ -1120,7 +1230,7 @@ function L.present(b,fresh)
     if ballot~=b then L.closeVote() ballot=b end
     local eligible=false
     for _,d in ipairs(fresh) do
-        if L.canAnswer(b,d) then
+        if asks(b,d) then
             if not eligible then F.hideForLoot() end
             eligible=true
             showCard(d)
@@ -1140,7 +1250,7 @@ function L.resume()
         local b,open=bosses[i],{}
         for _,d in ipairs(b.drops) do
             local r=d.rows[F.name]
-            if r and not r.answer and L.canAnswer(b,d) then open[#open+1]=d end
+            if r and (not r.answer and L.canAnswer(b,d) or L.canRoll(b,d)) then open[#open+1]=d end
         end
         if #open>0 then return L.present(b,open) end
     end
@@ -1187,11 +1297,14 @@ function L.refresh()
     if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
-    local switch=leader and d and not d.rolled and (F.preview or F.raiding())
+    local switch=leader and d and not d.rolled and not d.winner and (F.preview or F.raiding())
         and F.bonus.manages(F.bonus.current())
     win.all:SetShown(not not switch)
     if switch then tick(win.all,not F.bonus.off(),true) end
-    win.reply:SetShown(not not L.canAnswer(b,d))
+    local rolling=L.canRoll(b,d)
+    win.reply:SetShown(not not (rolling or L.canAnswer(b,d)))
+    win.reply.label:SetText(T(rolling and "Roll 1-100" or "My answer"))
+    u.active(win.reply,rolling)
     win.event:SetShown(not F.preview and F.guild.lootChoice~=nil)
     win.roll:SetShown(not not (leader and d))
     win.give:SetShown(not not (leader and d))
@@ -1205,17 +1318,32 @@ function L.refresh()
     enable(win.start,L.canStart(b,d))
     enable(win.startAll,count>0)
     win.shareRoll:SetShown(not not (leader and d and d.rolled and not F.preview))
-    local again=d and d.rolled and not d.winner
-    if not d or not leader then sure=nil end
-    enable(win.roll,d and d.started and not d.winner and (not d.rolled or L.canRestart(b,d)))
+    local again=d and L.closed(d) and not d.winner
+    if not d or not leader then sure,sureCall=nil,nil end
+    local canCall,why,what=L.canCall(b,d)
+    if not canCall then sureCall=nil end
+    win.call:SetShown(not not (leader and d and not d.rolled))
+    enable(win.call,canCall)
+    win.call.label:SetText(T(d and d.calling and not d.winner and "Listening" or sureCall and "Sure?" or "Players roll"))
+    if d and d.calling and not d.winner then
+        u.active(win.call,true)
+        u.tint(win.call.label,gold)
+    end
+    enable(win.roll,d and d.started and not d.winner and (not L.closed(d) or L.canRestart(b,d)))
     win.roll.label:SetText(T(again and (sure==d and "Sure?" or "Restart") or sure and "Roll now" or "Roll"))
     local ok,reason=L.candidate(b,d,selected)
     if not ok then confirm=nil end
     enable(win.give,ok)
     win.give.label:SetText(confirm and T("Confirm give") or T("Give Loot"))
-    win.note:SetText(sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
+    -- Nobody picked yet: what the rolls wait for.
+    local hint
+    if leader and d and not d.winner and not selected and not L.pending then
+        hint=d.calling and (not F.preview and F.locked() and T("The game hides chat in this fight: rolls are not heard until it ends.")
+            or T("Listening for rolls until you give the item.")) or why and T(why):format(what)
+    end
+    win.note:SetText(sureCall and color(T("No answer yet: %d. Click again to roll."):format(L.unanswered(d)),gold) or sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
         or T("No answer yet: %d. Click again to roll."):format(L.unanswered(d)),gold)
-        or color(leader and (d and d.winner and T("Award recorded") or
+        or hint and color(hint,muted) or color(leader and (d and d.winner and T("Award recorded") or
         (L.pending and T("Waiting for loot receipt...") or ((selected and selected.."   /   " or "")..(T(reason) or (confirm and T("Click again to confirm") or T("Ready"))))))
         or T("Hover equipped items for details."),muted))
 end

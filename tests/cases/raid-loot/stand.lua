@@ -278,6 +278,14 @@ function S.chat(text, sender, who) for _, c in ipairs(crowd(who)) do S.event(c, 
 LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %s", "You receive loot: %sx%d"
 LOOT_ITEM, LOOT_ITEM_MULTIPLE = "%s receives loot: %s.", "%s receives loot: %sx%d."
 
+-- /roll: the whole group reads the line, except those whose chat is shut. S.dice: the next number.
+RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
+function S.say(name, roll, low, high)
+    local text = RANDOM_ROLL_RESULT:format(name, roll, low or 1, high or 100)
+    for _, c in ipairs(crowd()) do if not c.locked then S.event(c, "CHAT_MSG_SYSTEM", text) end end
+end
+function RandomRoll(low, high) S.say(me().name, S.dice or math.random(low, high), low, high) end
+
 -- Loot actions of a client, on its current boss.
 function S.boss(c) local r = c.F.Loot.run return r and r.bosses[#r.bosses], r end
 function S.start(c, d) S.as(c, c.F.Loot.start, S.boss(c), d) end

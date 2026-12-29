@@ -89,6 +89,12 @@ plugins.onBoot(function()
         world.given = world.given or {}
         world.given[#world.given + 1] = { slot = slot, id = world.loot[slot], to = world.raid[i] }
     end
+    -- My /roll: world.dice, else a random number.
+    G.RandomRoll = function(low, high)
+        world.rolled = (world.rolled or 0) + 1
+        sim.fireEvent("CHAT_MSG_SYSTEM", G.RANDOM_ROLL_RESULT:format(world.me, world.dice or math.random(low, high), low, high),
+            "", "", "", "", "", 0, 0, "", 0, 1, nil, 0, false, false, false, false)
+    end
     G.GetLootRollItemLink = function(roll) return world.rolls and world.rolls[roll] and link(world.rolls[roll]) end
 end)
 
@@ -170,6 +176,12 @@ plugins.addSteps(function(steps)
         steps.wait(.1)
     end
     function steps.itemLink(id) return link(id) end
+    -- /roll of anybody: the game's own line, in the client's language.
+    function steps.rolls(name, n, low, high)
+        local text = G.RANDOM_ROLL_RESULT:format(name, n, low or 1, high or 100)
+        sim.fireEvent("CHAT_MSG_SYSTEM", text, "", "", "", "", "", 0, 0, "", 0, 1, nil, 0, false, false, false, false)
+        steps.wait(.1)
+    end
     -- I hand one item to a raid mate through the trade window.
     function steps.tradeAway(name, id)
         local old = { G.UnitName, G.C_Item.GetItemCount, G.GetTradePlayerItemLink }

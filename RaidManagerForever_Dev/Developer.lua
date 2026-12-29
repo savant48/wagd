@@ -132,6 +132,23 @@ function dev.onPublish(_,opened,mask)
     for _,d in ipairs(opened) do answerFor(d,mask) end
 end
 
+-- Simulated raiders roll one after another; one of them stays silent, one rolls twice.
+function dev.onCall(_,d)
+    local L,s,n=F.Loot,F.preview,0
+    local function later(delay,name)
+        C_Timer.After(delay,function()
+            if F.preview==s and d.calling and not d.winner then L.heardRoll(name,math.random(1,100),1,100) end
+        end)
+    end
+    for _,r in ipairs(L.rows(d)) do
+        if r.name~=s.name and L.wants(r) then
+            n=n+1
+            if n~=3 then later(n*.8,r.name) end
+            if n==1 then later(1.4,r.name) end
+        end
+    end
+end
+
 -- Lets a raider-view tester trigger what the raid leader would do.
 local function asLeader(fn)
     local s=F.preview
@@ -305,10 +322,10 @@ local function buildDeveloper(ui)
         if not d or d.winner then return end
         if not d.started then asLeader(function() F.Loot.start(b,d) end) end
         -- Answers are closed by a roll: this is the vote restarted.
-        if d.rolled then
+        if F.Loot.closed(d) then
             F.bonus.giveBack(b,d)
-            for _,r in pairs(d.rows) do r.bonus=nil end
-            d.rolled,d.round=nil,(d.round or 0)+1
+            for _,r in pairs(d.rows) do r.bonus,r.roll=nil,nil end
+            d.rolled,d.calling,d.round=nil,nil,(d.round or 0)+1
         end
         answerFor(d,d.rules,true)
         for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
@@ -317,17 +334,23 @@ local function buildDeveloper(ui)
         F.Loot.refresh()
         panel.redraw()
     end)
-    local leaderStart=action(12,692,144,"Start vote (RL)",function()
+    local leaderStart=action(12,692,108,"Start vote (RL)",function()
         local b=currentBoss()
         if not b or not F.preview.killed then return end
         asLeader(function() F.Loot.start(b) end)
         panel.redraw()
     end)
-    local leaderRoll=action(162,692,144,"Roll (RL)",function()
+    local leaderRoll=action(124,692,68,"Roll (RL)",function()
         local d,b=rollDrop()
         if not d then return end
         asLeader(function() F.Loot.roll(b,d) end)
         if d.rolled then d.roller=raiders[2][1] end
+        panel.redraw()
+    end)
+    local leaderCall=action(196,692,110,"Players roll (RL)",function()
+        local d,b=rollDrop()
+        if not d then return end
+        asLeader(function() F.Loot.call(b,d) end)
         panel.redraw()
     end)
     local lastBoss
@@ -360,6 +383,7 @@ local function buildDeveloper(ui)
         ui.active(votes,d and not d.winner)
         leaderStart:SetShown(not not asRaider)
         leaderRoll:SetShown(not not asRaider)
+        leaderCall:SetShown(not not asRaider)
     end
     function panel.start()
         simulation,asRaider=nil,nil
