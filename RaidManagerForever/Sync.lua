@@ -4,7 +4,11 @@ F.guild=G
 local H=F.hub
 local domains={"ROSTERS","BONUS","EVENTS","WISHLIST","PROFS","BANK","DEBTS"}
 local queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
+-- Who can be whispered: the last packet from a player, when the guild list saw them leave,
+-- when the game said they are not in it, and the grants asked of each author.
+local heard,left,missing,asked={}, {}, {}, {}
 local ticker,paused,session
+local watchdog
 local serial,tokens,last,wait,backoff=0,9,0,0,0
 local function copy(x)
     if type(x)~="table" then return x end
@@ -100,6 +104,56 @@ local function cancel(key)
     for i=#queue,1,-1 do if queue[i].key==key then table.remove(queue,i) end end
     if not next(queue) then stop() end
 end
+local rosterAsked=-100
+local function askRoster()
+    if GetTime()-rosterAsked<15 then return end
+    rosterAsked=GetTime()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
+end
+-- Everybody with the addon publishes a wishlist record at login, and it is passed on.
+local function known(n) return heard[n]~=nil or G.usesAddon(n) end
+-- Whether a whisper to them would only print "No player named ... is currently playing."
+-- The guild list is a cache: a player who has just written to us is here, whatever it says.
+-- `direct`: a single message (LFG, invites), given until a missed heartbeat of the leader.
+local function away(n,direct)
+    -- Nobody without the addon is ever written to.
+    if G.members[n] and not known(n) then return true end
+    if missing[n] and GetTime()-missing[n]<600 then return true end
+    local member=G.members[n]
+    if not member or member.online then return false end
+    local at=heard[n]
+    if not at then return true end
+    return GetTime()-at>(at>(left[n] or 0) and 180 or direct and 75 or 5)
+end
+-- The player left: nothing more goes to them and nothing here waits for them. Records for
+-- the guild stay queued; the player gets all of it with the sync after the next login.
+local function lost(n)
+    for i=#queue,1,-1 do
+        local q=queue[i]
+        if q.target==n and (not G.members[n] or away(n,q.direct)) then table.remove(queue,i) end
+    end
+    if not next(queue) then stop() end
+    serving[n],parts[n]=nil,nil
+    cool[n.."SYNC_CHECK"],cool[n.."BANK_REQ"]=nil,nil
+    for id,who in pairs(claims) do if who==n then claims[id]=nil end end
+    local s=session
+    if not s then return end
+    if s.peer==n and not s.finished then
+        s.last=-100
+        watchdog(s)
+    elseif s.grants then
+        s.asks[n]=nil
+        for k,author in pairs(s.grants) do if author==n then s.grants[k]=nil end end
+        if s.finished and not next(s.grants) then session=nil status() G.refresh() end
+    end
+end
+-- The game itself said so, which is newer than the guild list.
+local function gone(n)
+    if not n or n==F.name or not G.members[n] then return end
+    missing[n]=GetTime()
+    lost(n)
+    askRoster()
+end
 local function pump()
     if not next(queue) then stop() return end
     if F.locked() then paused=true stop() return end
@@ -108,6 +162,7 @@ local function pump()
     local i=1
     for j,q in ipairs(queue) do if not q.bulk then i=j break end end
     local q=queue[i]
+    if q.target and away(q.target,q.direct) then lost(q.target) return end
     tokens=math.min(9,tokens+(t-last)*(q.bulk and 3 or 5)/(1+backoff))
     last=t
     if tokens<1 then return end
@@ -130,6 +185,8 @@ local function pump()
     table.remove(queue,i)
     if result~=0 then
         q.batch.failed=true
+        local codes=Enum and Enum.SendAddonMessageResult
+        if q.target and codes and codes.TargetOffline and result==codes.TargetOffline then gone(q.target) end
     else
         backoff=math.max(0,backoff-.25)
         if q.done and not q.batch.failed then q.done() end
@@ -154,7 +211,7 @@ end
 local function decode(data)
     return E.DeserializeCBOR(E.DecompressString(E.DecodeBase64(data)))
 end
-local function send(packet,target,bulk,done,key,cacheKey,version)
+local function send(packet,target,bulk,done,key,cacheKey,version,direct)
     if not G.key or not G.ready or not E then return end
     local hit=cacheKey and cached[cacheKey]
     local data=hit and hit.rev==version and hit.data
@@ -170,7 +227,7 @@ local function send(packet,target,bulk,done,key,cacheKey,version)
     for i=1,n do
         local text=("1~%d~%d~%d~"):format(serial,i,n)..data:sub((i-1)*230+1,i*230)
         queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,d=domain,
-            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil,c=packet.c}
+            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil,c=packet.c,direct=direct}
     end
     G.wake()
 end
@@ -508,7 +565,7 @@ local function peerOnline()
     for n in pairs(G.peers) do if G.members[n] and G.members[n].online then return true end end
     return false
 end
-local function watchdog(s)
+watchdog=function(s)
     if session~=s then return end
     if paused or GetTime()-s.last<(s.bank and 4 or 9) then
         C_Timer.After(1,function() watchdog(s) end)
@@ -586,6 +643,21 @@ local function rosterKeys(keys)
     end
     return out
 end
+-- Grants to confirm, one GET per record. The rest wait until the author answers the first:
+-- an author without the addon says nothing, one who is offline costs a single line in chat.
+local function ask(s,author)
+    local list=s.asks[author]
+    if session~=s or not list then return end
+    list.started=true
+    local all=GetTime()-(heard[author] or -100)<60
+    repeat
+        local k=table.remove(list,1)
+        if not k then s.asks[author]=nil return end
+        asked[author][k]=GetTime()
+        send({c="GET",d="ROSTERS",k=k},author)
+    until not all
+    C_Timer.After(2,function() if s.asks[author]==list then ask(s,author) end end)
+end
 local function receive(p,n,ch)
     local c,d,k=p.c,p.d,p.k
     local s=session
@@ -657,6 +729,14 @@ local function receive(p,n,ch)
     elseif c=="SYNC_DONE" then
         if s and s.peer==n and p.id==s.id then
             if not s.bank then G.synced=true end
+            for author,list in pairs(s.asks or {}) do
+                if known(author) then
+                    if not list.started then ask(s,author) end
+                else
+                    s.asks[author]=nil
+                    for key,by in pairs(s.grants) do if by==author then s.grants[key]=nil end end
+                end
+            end
             local function done()
                 if session==s then session=nil status() G.refresh() end
             end
@@ -710,13 +790,21 @@ local function receive(p,n,ch)
             if old and old.rev>=v.rev then return end
             -- A cache does not authenticate the author of a grant. Ask the author directly.
             if not G.admin(n) or not allowed(d,k,v,n,old) then
-                if G.members[v.by] and G.members[v.by].online then
-                    local key="grant:"..k..":"..v.by
-                    if (cool[key] or 0)<=GetTime() then
-                        cool[key]=GetTime()+15
-                        s.grants=s.grants or {}
-                        s.grants[k]=v.by
-                        send({c="GET",d=d,k=k},v.by)
+                local by=v.by
+                -- An author we know nothing of waits for the end of this sync: their wishlist
+                -- comes after the roles and shows that they have the addon.
+                if G.members[by] and (not known(by) and G.members[by].online or not away(by)) then
+                    asked[by]=asked[by] or {}
+                    -- An author not heard since login may have no addon any more.
+                    if GetTime()-(asked[by][k] or -1000)>=(heard[by] and 15 or 300) then
+                        s.grants,s.asks=s.grants or {},s.asks or {}
+                        s.grants[k]=by
+                        local list=s.asks[by]
+                        if list then list[#list+1]=k
+                        else
+                            s.asks[by]={k}
+                            if known(by) then ask(s,by) end
+                        end
                     end
                 end
                 return
@@ -783,7 +871,10 @@ function G.receive(msg,ch,sender)
     if not id then return end
     i,total=tonumber(i),tonumber(total)
     if total>1024 or i<1 or i>total or #data>230 then return end
+    heard[n],missing[n]=GetTime(),nil
     if session and session.peer==n then session.last=GetTime() end
+    if session and session.asks and session.asks[n] then ask(session,n) end
+    if not G.members[n].online then askRoster() end
     local buffers=parts[n] or {}
     parts[n]=buffers
     local b=buffers[id]
@@ -813,11 +904,12 @@ function G.receive(msg,ch,sender)
 end
 function G.forward(run) send({c="LOOT_FINAL",run=run}) end
 -- A key drops what is still queued under it: only the latest state leaves.
-function G.message(packet,target,key) send(packet,target,nil,nil,key) end
+function G.message(packet,target,key) send(packet,target,nil,nil,key,nil,nil,true) end
 function G.push(d,k,target) transmit(d,k,target) end
 local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
+    heard,left,missing,asked={}, {}, {}, {}
     session,paused,G.online,G.syncDue,G.bankDue,G.catching=nil,false,false,nil,nil,nil
     G.key,G.members,G.peers=key,{},{}
     G.started,G.synced,G.viewTeam=nil,nil,nil
@@ -862,6 +954,7 @@ end
 function G.events.CHAT_MSG_SYSTEM(msg)
     if not F.readable(msg) then return end
     if not G.key or type(msg)~="string" then return end
+    gone(guildMessageName(msg,ERR_CHAT_PLAYER_NOT_FOUND_S) or guildMessageName(msg,ERR_FRIEND_OFFLINE_S))
     local n=guildMessageName(msg,ERR_GUILD_LEAVE_S) or guildMessageName(msg,ERR_GUILD_REMOVE_SS)
     if n and n~=F.name and (G.members[n] or G.db.WISHLIST[n] or G.db.PROFS[n] or G.db.ROSTERS["@"..n]) then
         removeMember(n)
@@ -911,7 +1004,11 @@ function G.scan()
     local was=G.online
     local arrived={}
     for n,member in pairs(members) do
-        if n~=F.name and member.online and not (G.members[n] and G.members[n].online) then arrived[#arrived+1]=n end
+        local before=G.members[n] and G.members[n].online
+        if member.online then
+            left[n]=nil
+            if n~=F.name and not before then arrived[#arrived+1]=n missing[n]=nil end
+        elseif before then left[n]=GetTime() end
     end
     G.members,G.online=members,online
     H.officer=G.admin(F.name)
@@ -935,10 +1032,11 @@ function G.scan()
             end
         end
     end
-    if session and session.peer and not (members[session.peer] and members[session.peer].online) then
-        session.last=-100
-        watchdog(session)
-    end
+    local waiting={}
+    for _,q in ipairs(queue) do if q.target then waiting[q.target]=true end end
+    for n in pairs(serving) do waiting[n]=true end
+    if session and session.peer then waiting[session.peer]=true end
+    for n in pairs(waiting) do if not members[n] or away(n) then lost(n) end end
     if online and not was then
         for _,row in pairs(db.dirty) do
             if (row.due or 0)<=GetServerTime() then publish(row)

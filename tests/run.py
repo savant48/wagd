@@ -18,6 +18,10 @@ from lupa.lua51 import LuaRuntime
 LuaRuntime().execute((root / "tests" / "smoke.lua").read_text(encoding="utf-8"))
 
 stubs = (root / "tests" / "smoke.lua").read_text(encoding="utf-8").split("local function testForeverNames()")[0]
+live = (root / "tests" / "live.lua").read_text(encoding="utf-8")
+# Clients and time of live.lua, without its scenarios.
+LIVE_STUBS = (live.split("local a=client(names.raid1)")[0]
+    + "local function tick(seconds)" + live.split("local function tick(seconds)", 1)[1].split("\ntick(12)")[0] + "\n")
 with tempfile.TemporaryDirectory() as old:
     release = ""
     for name, commit in RELEASES.items():
@@ -27,6 +31,7 @@ with tempfile.TemporaryDirectory() as old:
             tar.extractall(Path(old) / commit)
         release += f"{name}=[[{Path(old).as_posix()}/{commit}/RaidManagerForever]]\n"
     LuaRuntime().execute(release + stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
+    LuaRuntime().execute(release + stubs + LIVE_STUBS + (root / "tests" / "offline.lua").read_text(encoding="utf-8"))
     LuaRuntime().execute(release + stubs + (root / "tests" / "loot.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))

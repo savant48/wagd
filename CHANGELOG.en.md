@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.36
+- The chat no longer fills with "No player named … is currently playing" when the person who assigned the raid leader roles is not in the game or has removed the addon. Now it is one line at most, and players without the addon are never written to.
+- When a player leaves in the middle of a sync, the addon stops writing to them at once. After they return, an ordinary sync brings them everything.
+
 ## 1.4.35
 - Rosters & Members: drag players with the mouse between TANK, HEAL, MDD and RDD, to the Bench and back, and from Guild members into the roster. Drag a player onto Guild members to take them off the roster.
 - A player can stand in any Core cell, not only the one of their role. A new event takes the role from the roster; the player's profile stays the same.
