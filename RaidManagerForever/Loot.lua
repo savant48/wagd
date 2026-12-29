@@ -127,7 +127,9 @@ function L.rows(drop)
     table.sort(rows,function(a,b)
         if a.answer~=b.answer then return (a.answer or 5)<(b.answer or 5) end
         if a.p~=b.p then return (a.p or 4)<(b.p or 4) end
-        local x,y=L.total(a) or 0,L.total(b) or 0
+        -- While players roll themselves, who has not rolled yet is below any total, even a negative one.
+        local none=drop.calling and -math.huge or 0
+        local x,y=L.total(a) or none,L.total(b) or none
         if x~=y then return x>y end
         return a.name<b.name
     end)
@@ -549,8 +551,10 @@ function L.canStart(b,d)
     return L.leader(b) and L.masterLoot() and d and b.drops[d.index]==d and not d.started and not d.winner
         and not (L.pending and L.pending.drop==d)
 end
+-- The answers of a drop are closed: it was rolled, or its players roll now.
+function L.closed(d) return (d.rolled or d.calling) and true or false end
 function L.canAnswer(b,d)
-    if not L.live(b) or not d or loading[d] or b.drops[d.index]~=d or not d.started or d.rolled or d.winner then return false end
+    if not L.live(b) or not d or loading[d] or b.drops[d.index]~=d or not d.started or L.closed(d) or d.winner then return false end
     local r=d.rows[(F.preview or F).name]
     return r and not r.auto
 end
@@ -578,7 +582,7 @@ local function onlyHere(b,d,name)
     for _,boss in ipairs(bosses) do
         for _,other in ipairs(boss.drops) do
             local r=other~=d and not other.rolled and other.rows[name]
-            if r then r.use=nil end
+            if r and not r.roll then r.use=nil end
         end
     end
 end
@@ -586,7 +590,7 @@ local function record(d,name,answer,auto,p,g,note,use)
     local r=d.rows[name]
     if L.free(d.id) then p=nil end
     -- The roll closes the answers: bonuses are counted from them once.
-    if not r or not d.started or d.rolled or d.winner or not L.enabled(d.rules,answer)
+    if not r or not d.started or L.closed(d) or d.winner or not L.enabled(d.rules,answer)
         or (answer==1 and p~=1 and not L.free(d.id)) then return end
     note=not auto and L.cleanNote(note) or nil
     use=answer<4 and not auto and use and true or nil
@@ -612,7 +616,7 @@ function L.vote(b,d,n,note,use)
     return true
 end
 function L.roll(b,d)
-    if not L.leader(b) or not d or b.drops[d.index]~=d or d.winner or not d.started or d.rolled then return end
+    if not L.leader(b) or not d or b.drops[d.index]~=d or d.winner or not d.started or L.closed(d) then return end
     for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
     F.bonus.apply(b,d)
     d.rolled,d.roller=now(),(F.preview or F).name
@@ -630,15 +634,181 @@ function L.unanswered(d)
 end
 -- The vote opens once more: rolls go, answers stay until changed, spent bonuses return.
 function L.canRestart(b,d)
-    if not L.leader(b) or not d or b.drops[d.index]~=d or not d.rolled or d.winner
+    if not L.leader(b) or not d or b.drops[d.index]~=d or not L.closed(d) or d.winner
         or L.pending and L.pending.drop==d then return false end
     if not F.preview and F.locked() then return false,"The vote can be restarted after combat." end
     if not F.bonus.returnable(b,d) then return false,"Spent bonuses can be returned only by a raid leader of the roster or an officer." end
     return true
 end
-local function reopen(b,d,round)
+-- Players roll themselves ------------------------------------------------------
+-- The one who distributes opens one drop at a time (d.calling, since when): /roll does not
+-- say what it is for. Only that client reads the rolls, from the game's own chat line, and
+-- tells the raid the table ("C"). It ends when the item is given (d.winner) or by Restart.
+-- mine: this player's own roll, for the button. refused: rolls that do not count, and why.
+-- table: when the leader's table was last heard.
+local mine,refused,tables=setmetatable({},{__mode="k"}),setmetatable({},{__mode="k"}),setmetatable({},{__mode="k"})
+local function forget(d)
     for _,r in pairs(d.rows) do r.roll,r.bonus=nil,nil end
-    d.rolled,d.roller,d.round=nil,nil,round
+    d.rolled,d.roller,d.calling,d.caller=nil,nil,nil,nil
+    mine[d],refused[d],tables[d]=nil,nil,nil
+end
+-- Who may roll: those who asked for the item.
+function L.wants(r) return r and r.answer and r.answer<4 and not r.auto or false end
+-- The drop whose players roll now.
+function L.called()
+    local run=(F.preview or L).run
+    for _,b in ipairs(run and run.bosses or {}) do
+        if L.live(b) then
+            for _,d in ipairs(b.drops) do if d.calling and not d.winner then return b,d end end
+        end
+    end
+end
+-- How many rolled and how many can; who left the raid is not waited for.
+function L.rolledCount(d)
+    local n,all=0,0
+    for name,r in pairs(d.rows) do
+        if L.wants(r) and (r.roll or F.preview or F.roster[name]) then
+            all=all+1
+            if r.roll then n=n+1 end
+        end
+    end
+    return n,all
+end
+function L.refused(d,name) return refused[d] and refused[d][name] end
+-- The second value: why not, for the button. The third goes into its text.
+function L.canCall(b,d)
+    if not L.leader(b) or not d or b.drops[d.index]~=d or not d.started or L.closed(d) or d.winner
+        or L.pending and L.pending.drop==d then return false end
+    local _,other=L.called()
+    if other then return false,"Rolls for %s are open. Give it out or press Restart there first.",(F.ui.item(other.id)) end
+    if select(2,L.rolledCount(d))==0 then return false,"Nobody has asked for this item yet." end
+    if not F.preview and F.locked() then return false,"Players can roll after combat: the game hides chat now." end
+    return true
+end
+-- A raid warning needs the lead or an assistant; a Master Looter may have neither.
+local function channel()
+    if F.instanceGroup() and not IsInRaid(LE_PARTY_CATEGORY_HOME) then return "INSTANCE_CHAT" end
+    return (UnitIsGroupLeader("player") or UnitIsGroupAssistant and UnitIsGroupAssistant("player")) and "RAID_WARNING" or "RAID"
+end
+local function sayCall(d)
+    local _,link=C_Item.GetItemInfo(d.id)
+    local answers={}
+    for i=1,3 do if L.enabled(d.rules,i) then answers[#answers+1]=F.T(L.labels[i]) end end
+    C_ChatInfo.SendChatMessage(F.T("Roll for %s: /roll. Counts for answers %s."):format(
+        F.readable(link) and link or F.ui.item(d.id),table.concat(answers," / ")),channel())
+end
+function L.call(b,d)
+    if not L.canCall(b,d) then return end
+    F.bonus.prepare(d)
+    d.calling,d.caller=now(),(F.preview or F).name
+    mine[d],refused[d]=nil,nil
+    -- As at a roll: a tick that cannot count comes off, the points are free for another item.
+    for _,r in pairs(d.rows) do if not L.competes(d,r) then r.use=nil end end
+    if F.preview then
+        if F.dev and F.dev.onCall then F.dev.onCall(b,d) end
+    else
+        sayCall(d)
+        L.sendCall(b,d)
+    end
+    L.present(b,{d})
+    F.refresh()
+    return true
+end
+-- What this player can do about the rolls: nil (nothing to roll for), "open", "sent" (on its
+-- way to the table), "lost" (the leader's table came without it: roll again), "locked", "done".
+function L.rollState(b,d)
+    if not d or not d.calling or d.winner or not L.live(b) or b.drops[d.index]~=d then return end
+    local r=d.rows[(F.preview or F).name]
+    if not L.wants(r) then return end
+    if r.roll then return "done" end
+    local m=mine[d]
+    if m and m.roll and not (tables[d] and tables[d]>m.at+8) then return "sent" end
+    if m and not m.roll and GetTime()-m.at<3 then return "sent" end
+    if not F.preview and F.locked() then return "locked" end
+    return m and m.roll and "lost" or "open"
+end
+function L.canRoll(b,d)
+    local state=L.rollState(b,d)
+    return state=="open" or state=="lost"
+end
+-- The game's own roll, by a click: everybody sees it, and nothing here can make one up.
+function L.rollMine(b,d)
+    if not L.canRoll(b,d) then return end
+    if F.preview then return L.heardRoll(F.preview.name,math.random(1,100),1,100) end
+    mine[d]={at=GetTime()}
+    RandomRoll(1,100)
+    -- The line did not come: the button works again.
+    C_Timer.After(3.1,F.refresh)
+    F.refresh()
+end
+-- "%s rolls %d (%d-%d)" in the client's language, whose arguments may be numbered.
+local rollFormat,rollPattern,rollOrder
+local function parseRoll(msg)
+    local format=RANDOM_ROLL_RESULT
+    if type(format)~="string" or type(msg)~="string" then return end
+    if format~=rollFormat then
+        rollFormat,rollOrder=format,{}
+        rollPattern="^"..format:gsub("[%^%$%(%)%.%[%]%*%+%-%?%%]","%%%0"):gsub("%%%%(%d*)%%?%$?([sd])",function(n,kind)
+            rollOrder[#rollOrder+1]=tonumber(n) or #rollOrder+1
+            return kind=="s" and "(.+)" or "(%d+)"
+        end).."$"
+    end
+    local found={msg:match(rollPattern)}
+    if #found~=4 then return end
+    local v={}
+    for i,n in ipairs(rollOrder) do v[n]=found[i] end
+    if not v[1] or not tonumber(v[2]) or not tonumber(v[3]) or not tonumber(v[4]) then return end
+    -- The name may come coloured or as a player link.
+    local name=v[1]:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|H.-|h(.-)|h","%1"):gsub("^%[(.*)%]$","%1")
+    return F.guild.name(name),tonumber(v[2]),tonumber(v[3]),tonumber(v[4])
+end
+-- A line with the first name alone still names one player, if nobody else has it.
+local function whose(d,name)
+    if d.rows[name] or F.roster[name] then return name end
+    local found
+    for full in pairs(d.rows) do
+        if full:sub(1,#name+1)==name.." " then
+            if found then return name end
+            found=full
+        end
+    end
+    return found or name
+end
+local telling=setmetatable({},{__mode="k"})
+function L.heardRoll(name,roll,low,high)
+    local b,d=L.called()
+    if not d then return end
+    name=whose(d,name)
+    local fair=low==1 and high==100 and roll>=1 and roll<=100
+    if fair and name==(F.preview or F).name and not (mine[d] and mine[d].roll and L.rollState(b,d)=="sent") then
+        mine[d]={at=GetTime(),roll=roll}
+    end
+    if not F.preview and not L.leader(b) then return F.refresh() end
+    local r=d.rows[name]
+    if not r then
+        F.say(F.T("%s rolled %d for %s, but was not there when it dropped."):format(name,roll,(F.ui.item(d.id))))
+        return
+    end
+    local why=not L.wants(r) and (r.answer and "Rolled %d. Not counted: the answer is Pass." or "Rolled %d. Not counted: no answer for this item.")
+        or r.roll and "Rolled again: %d. Only the first roll counts."
+        or not fair and "Rolled %d (%d-%d). Only /roll 1-100 counts."
+    refused[d]=refused[d] or {}
+    if why then refused[d][name]={roll=roll,text=F.T(why):format(roll,low,high)}
+    else
+        refused[d][name]=nil
+        r.roll=roll
+        -- Points go with the player's own roll: who never rolls keeps them.
+        F.bonus.apply(b,d,name)
+        if not F.preview and not telling[d] then
+            telling[d]=true
+            C_Timer.After(1,function() telling[d]=nil L.sendCall(b,d) end)
+        end
+    end
+    F.refresh()
+end
+local function reopen(b,d,round)
+    forget(d)
+    d.round=round
     d.log[#d.log+1]={at=now(),restarted=round}
     L.present(b,{d})
 end
@@ -1184,6 +1354,9 @@ local function share(b)
     end
     for _,d in ipairs(b.drops) do
         if d.rolled and not d.winner then L.sendRoll(b,d,false,true)
+        elseif d.calling and not d.winner then
+            if d.round then L.say(L.restartPacket(b,d)) end
+            L.sendCall(b,d,true)
         elseif d.round and not d.winner then L.say(L.restartPacket(b,d)) end
     end
 end
@@ -1308,7 +1481,7 @@ local function answersPacket(b,d,names,code)
 end
 local function hearAnswers(b,d,data)
     local names=rosterKey(d)
-    if not d.rolled or #data~=#names then return end
+    if not L.closed(d) or #data~=#names then return end
     for i,name in ipairs(names) do
         local code=F.decode(data,i,1)
         local use=code>=32
@@ -1341,6 +1514,56 @@ function L.sendRoll(b,d,manual,repeated)
     send(table.concat(packet,":"),"rolls",manual)
     if not manual and not F.locked() then send(answersPacket(b,d,names,code),"answers",false) end
     if not repeated then later(b,"P",share) end
+end
+-- The whole table of a drop whose players roll themselves: two digits a player as in "R",
+-- "--" for no roll yet. Earlier versions skip "C": they show the answers and the award.
+function L.sendCall(b,d,repeated)
+    if F.preview or not d.calling or not L.leader(b) then return end
+    local names,code=rosterKey(d)
+    local rolls,extra={},{}
+    for i,name in ipairs(names) do
+        local r=d.rows[name]
+        rolls[i]=r.roll and ("%02d"):format(r.roll%100) or "--"
+        if r.bonus then extra[#extra+1]=F.encode(i,1)..F.encode(r.bonus+2048,2) end
+    end
+    local packet={"C",b.wire or b.at,d.id,numberOf(b,d),d.round or 0,code,table.concat(rolls)}
+    if extra[1] then packet[#packet+1]=table.concat(extra) end
+    send(table.concat(packet,":"),"rolls",false)
+    if d.winner then return end
+    if not F.locked() then send(answersPacket(b,d,names,code),"answers",false) end
+    if not repeated then later(b,"P",share) end
+end
+-- Places by the sorted names. nil: the packet is broken.
+local function readBonuses(names,extra)
+    local bonuses={}
+    for pos=1,#extra,3 do
+        local name=names[F.decode(extra,pos,1)]
+        if not name then return end
+        bonuses[name]=F.decode(extra,pos+1,2)-2048
+    end
+    return bonuses
+end
+local function hearCall(b,d,sender,round,key,rolls,extra)
+    local last=d.round or 0
+    if not d.started or round<last or round>99 or round==last and d.rolled or d.winner and not d.calling then return end
+    local names,code=rosterKey(d)
+    -- With another list of people the button still works, only the table stays empty.
+    local same=code==key and #rolls==#names*2
+    local bonuses=same and readBonuses(names,extra)
+    if same and not bonuses or #rolls%2~=0 then return end
+    if round>last then forget(d) d.round=round end
+    local opened=not d.calling
+    if opened then d.calling,d.caller=now(),sender end
+    if same then
+        for i,name in ipairs(names) do
+            local r=d.rows[name]
+            local roll=tonumber(rolls:sub(i*2-1,i*2))
+            r.roll=roll and (roll==0 and 100 or roll) or nil
+            r.bonus=r.roll and bonuses[name] or nil
+        end
+        tables[d]=GetTime()
+    end
+    if opened and not d.winner then L.present(b,{d}) end
 end
 -- Encode UTF-8 bytes with the wishlist alphabet so chat cannot expand markup,
 -- replace player macros or change the length of a note.
@@ -1424,7 +1647,7 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQBODMXAG]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBODMXAGC]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
@@ -1500,6 +1723,10 @@ function L.receive(sender,packet)
         local id,n,key,data=body:match("^(%d+):(%d+):(%d+):([%w_%-]+)$")
         local d=id and findDrop(b,tonumber(id),tonumber(n))
         if d and not d.winner and select(2,rosterKey(d))==tonumber(key) then hearAnswers(b,d,data) end
+    elseif kind=="C" and leader then
+        local id,n,round,key,rolls,extra=body:match("^(%d+):(%d+):(%d+):(%d+):([%d%-]+):?([%w_%-]*)$")
+        local d=id and #extra%3==0 and findDrop(b,tonumber(id),tonumber(n))
+        if d then hearCall(b,d,sender,tonumber(round),tonumber(key),rolls,extra) end
     elseif kind=="R" and leader then
         local id,n,key,rolls,extra=body:match("^(%d+):(%d+):(%d+):(%d+):?([%w_%-]*)$")
         if not id or #extra%3~=0 then return end
@@ -1507,12 +1734,10 @@ function L.receive(sender,packet)
         if not d or not d.started or d.rolled then return end
         local names,code=rosterKey(d)
         if code~=tonumber(key) or #rolls~=#names*2 then return end
-        local bonuses={}
-        for pos=1,#extra,3 do
-            local name=names[F.decode(extra,pos,1)]
-            if not name then return end
-            bonuses[name]=F.decode(extra,pos+1,2)-2048
-        end
+        local bonuses=readBonuses(names,extra)
+        if not bonuses then return end
+        -- A leader of an earlier version took over and rolled for everybody.
+        d.calling,d.caller=nil,nil
         for i,name in ipairs(names) do
             local roll=tonumber(rolls:sub(i*2-1,i*2))
             d.rows[name].roll=roll==0 and 100 or roll
@@ -1551,7 +1776,7 @@ function L.receive(sender,packet)
                 local auto=a==5 or (tokens[id] and L.unusable(id,d.rows[sender].class)) or false
                 local g={F.decode(body,pos+6,4),F.decode(body,pos+10,4)}
                 record(d,sender,auto and 4 or a,auto,p>0 and p or nil,g,entry.note,use)
-                if use and a<4 and not d.rolled then onlyHere(b,d,sender) end
+                if use and a<4 and not L.closed(d) then onlyHere(b,d,sender) end
             end
         end
     end
@@ -1586,6 +1811,11 @@ L.events={
     end,
     UPDATE_INSTANCE_INFO=update, ZONE_CHANGED_NEW_AREA=update,
     BOSS_KILL=kill,
+    CHAT_MSG_SYSTEM=function(msg)
+        if F.preview or not F.readable(msg) or not L.called() then return end
+        local name,roll,low,high=parseRoll(msg)
+        if name then L.heardRoll(name,roll,low,high) end
+    end,
     ENCOUNTER_END=function(id,name,_,_,success)
         if F.readable(success) and success==1 then kill(id,name) end
     end,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.43
+- Raid Loot: the raid leader chooses who rolls for an item. Roll still rolls for everybody. The new Players roll button announces the item in a raid warning, and players roll themselves: with the Roll button on the card or in the table, or with a plain `/roll`.
+- Rolls from chat go straight into the table with their bonus. The first roll of 1–100 counts from everyone who answered Need, Upgrade or Offspec. The addon listens until the item is given, one item at a time.
+- A bonus or penalty is spent when the player rolls. Who never rolls loses nothing. Restart cancels the rolls and returns the points.
+- Players with an older version do not see the button, but their `/roll` counts.
+
 ## 1.4.42
 - Raid Loot: when a boss drops two of the same item, the first recipient is no longer lost from the history. Recipients now tell the raid about their item, and merging two records keeps both. It works fully once both the recipient and whoever keeps the raid record have updated. A raid leader or an officer can fix what is already lost in Raid Loot → History.
 
