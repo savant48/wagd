@@ -435,7 +435,8 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     return area
 end
 
-F.ui={M=M,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+-- over: the level of a popup that has to lie over the main window, both being DIALOG.
+F.ui={M=M,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()
