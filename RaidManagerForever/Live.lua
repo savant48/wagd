@@ -15,6 +15,16 @@ function G.person(n)
     return {name=n,note=note~="" and note or nil,main=H.roleStyle(v.main) and v.main or "RDD",off=H.roleStyle(v.off) and v.off,
         classID=m.class or v.class or "UNKNOWN",online=m.online,jobs={},spec=G.role(n)}
 end
+-- The place of a player in a roster's Core. "roles" is optional and names only those put
+-- there by another role than their profile's; anything unreadable in it means the profile.
+function G.rosterRole(r,n)
+    local role=type(r.roles)=="table" and r.roles[n]
+    return role~="off" and H.roleStyle(role) and role or G.person(n).main
+end
+-- A roster does not change in a fight. The event comes before the game's own answer turns.
+local fighting=false
+function G.fighting() return fighting or InCombatLockdown and InCombatLockdown() and true or false end
+function G.setFighting(on) fighting=on end
 function G.view()
     local db=G.db
     local s={people={},groups={},events={},lockouts={},mine={},index={}}
@@ -46,9 +56,15 @@ function G.view()
         local a=db.ROSTERS[id]
         do
             local g={id=id,core={},bench={},leader=person(a.owner),size=a.size,name=a.name,team=G.validTeam(a.team),schedule=a.schedule,
-                progress=G.progress(id)}
+                progress=G.progress(id),roles={}}
             for _,key in ipairs({"core","bench"}) do
-                for _,n in ipairs(a[key]) do if G.members[n] and not G.leftRoster(a,n) then table.insert(g[key],person(n)) end end
+                for _,n in ipairs(a[key]) do
+                    if G.members[n] and not G.leftRoster(a,n) then
+                        local p=person(n)
+                        table.insert(g[key],p)
+                        g.roles[p]=G.rosterRole(a,n)
+                    end
+                end
             end
             s.groups[#s.groups+1]=g
             idx[id]=#s.groups
@@ -241,15 +257,28 @@ function G.keepProgress(id)
         end
     end
 end
-function G.move(id,name,dest)
+-- dest: "core", "bench", or nil to remove. role: the place in Core; without it a player keeps
+-- the one they had in this roster. Core may hold more players than the raid size.
+function G.move(id,name,dest,role)
     local r=G.db.ROSTERS[id]
-    if not r or r.deleted then return end
+    if not r or r.deleted or G.fighting() then return end
     r=G.pruneRoster(r)
-    if dest=="core" and #r.core>=r.size then return end
+    local from
     for _,key in ipairs({"core","bench"}) do
-        for i,n in ipairs(r[key]) do if n==name then table.remove(r[key],i) break end end
+        for _,n in ipairs(r[key]) do if n==name then from=from or key end end
     end
-    if dest then table.insert(r[dest],name) end
+    if from==dest and (not dest or not role or role==G.rosterRole(r,name)) then return end
+    if from~=dest then
+        for _,key in ipairs({"core","bench"}) do
+            for i=#r[key],1,-1 do if r[key][i]==name then table.remove(r[key],i) end end
+        end
+        if dest then table.insert(r[dest],name) end
+    end
+    if role or not dest then
+        r.roles=r.roles or {}
+        r.roles[name]=dest and role~=G.person(name).main and role or nil
+        if not next(r.roles) then r.roles=nil end
+    end
     G.welcome(r,dest and G.validTeam(r.team),name)
     local best=G.progress(id)
     if next(best) then r.progress=best end

@@ -948,6 +948,7 @@ function G.scan()
     -- Recipes learned before the guild roster was ready.
     if G.shareLearned then G.shareLearned() end
     G.rankStamp()
+    G.trackLeft(members,complete)
     G.trackTeam()
     local mine=db.WISHLIST[F.name]
     if not mine or mine.updatedAt~=F.me.updatedAt or mine.team~=G.teamChoice() or not G.accountPublished(mine.account) then G.profile() end

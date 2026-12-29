@@ -29,6 +29,7 @@ python tests/run.py
 | Home: цифри, ролі, професії з гри й із синку, тиха відмова, ростери, офлайн-фільтр, два розміри (live.lua) | `testHome` |
 | Історія чату, злиття з `C_Club`, спільнота, lockdown (у live.lua, гільдійний клієнт) | `testChat` |
 | Шапка під блокуванням: пауза, черга, тултіп у бою та інстансі, доставка без події, 1.0.0 (live.lua) | `testLockdownHeader` |
+| Ростери: комірка на вибір, 11 із 10, бій, хто вийшов із гільдії, 1.0.0 / 1.0.9 / 1.4.19 (live.lua) | `testRosterRoles` |
 | Сітка My Character і висота фонів Raid Browser | `checkPaperDoll`, `F.resizeRaids` |
 | P1–P3 (зокрема голова), Shift-лінк, Alt-попит, фільтри, мінімальна ширина рядка | `testBrowserControls` |
 | Токени, сумки, банк, фільтри | `tokenCount`, `BAG_UPDATE_DELAYED`, `F.tierRows` |
@@ -51,7 +52,7 @@ python tests/run.py
 
 [quick.lua](../tests/quick.lua) — після нього: віконце швидких дій (поява в рейді, закриття, бій, три розміри, дії лідера, числа, точки виклику).
 
-Для live.lua `run.py` бере випущені 1.0.0 (`git archive 4fec41f`) і 1.0.9 (`0373179`) у тимчасову теку (потрібен `git`), тож сумісність перевіряється на справжньому старому коді. Гільдійний пошук групи перевіряє `testLFG` у live.lua. Голову та нагороду перевіряють `testQuestHead` (smoke.lua), блок Quest head у flb.lua та в live.lua.
+Для live.lua `run.py` бере випущені 1.0.0 (`git archive 4fec41f`), 1.0.9 (`0373179`) і 1.4.19 (`dfc1db8`) у тимчасову теку (потрібен `git`), тож сумісність перевіряється на справжньому старому коді. Гільдійний пошук групи перевіряє `testLFG` у live.lua. Голову та нагороду перевіряють `testQuestHead` (smoke.lua), блок Quest head у flb.lua та в live.lua.
 
 Тест-кейси по кожному екрану, наскрізні флови гравця та сценарії для симулятора wow-sandbox — у [tests/cases/](../tests/cases/README.md). Там же позначено, що покриває Lua, що проганяється в симуляторі, а що лише в грі. Обмін кількох клієнтів під час роздачі луту перевіряє окремий [стенд](../tests/cases/raid-loot/README.md): `python tests/cases/raid-loot/run.py`; його `FAIL` — відома проблема зі [звіту](../reports/raid-loot/README.md), а не збій.
 

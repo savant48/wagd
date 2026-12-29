@@ -2529,3 +2529,195 @@ local function testLockdownHeader()
     print("Lockdown header: paused, in queue, combat and instance wording, late delivery without events, 1.0.0, both languages and no guild OK")
 end
 testLockdownHeader()
+
+-- A roster remembers the cell a player stands in ("roles", optional) and Core may hold more
+-- players than the raid size: the same through the real 1.0.0, 1.0.9 and 1.4.19.
+local function testRosterRoles()
+    local me,peer,officer=names.raid1,names.raid2,names.raid3
+    local saved={GetNumGuildMembers,GetGuildRosterInfo,GetGuildRosterShowOffline,InCombatLockdown,C_EncodingUtil.SerializeCBOR,C_GuildInfo}
+    local mine=names.player
+    guild="Alpha"
+    local rows,order,total,showOffline={},{},nil,true
+    local function join(n,rank) rows[n]=rank order[#order+1]=n end
+    local function leave(n)
+        rows[n]=nil
+        for i,v in ipairs(order) do if v==n then table.remove(order,i) break end end
+    end
+    local extra={}
+    join(me,0) join(peer,2) join(officer,1)
+    for i=1,10 do extra[i]="Extra Raider"..string.char(96+i) join(extra[i],2) end
+    GetNumGuildMembers=function() return total or #order,#order,#order end
+    GetGuildRosterShowOffline=function() return showOffline end
+    GetGuildRosterInfo=function(i)
+        local n=order[i]
+        if n then return n.."-Forever",guildRanks[rows[n]+1],rows[n],60,nil,nil,nil,nil,true,nil,"MAGE" end
+    end
+    -- Real packets are copies: nobody may share a table with the sender.
+    local function deep(t)
+        if type(t)~="table" then return t end
+        local r={}
+        for k,v in pairs(t) do r[k]=deep(v) end
+        return r
+    end
+    C_EncodingUtil.SerializeCBOR=function(p) return saved[5](deep(p)) end
+    local asked=0
+    C_GuildInfo={GuildRoster=function() asked=asked+1 end}
+    local function reset()
+        for _,f in ipairs(frames) do f.events=nil end
+        clients={}
+        advance(120)
+        for fn in pairs(pumps) do pumps[fn]=nil end
+    end
+    local function join3(root)
+        reset()
+        local a,b=client(me,nil,{language="en",settings={}}),client(peer,nil,{language="en",settings={}})
+        names.player=officer
+        local c=client(officer,root,{language="en",settings={}})
+        names.player=mine
+        active=a
+        tick(20)
+        return a,b,c
+    end
+    local function has(list,n) for i,v in ipairs(list) do if v==n then return i end end end
+    local function roster(c,id) return c.guild.db.ROSTERS[id] end
+    local function make(a,core,size)
+        active=a
+        local id=a.guild.id()
+        assert(a.guild.put("ROSTERS",id,{owner=me,core=core,bench={},size=size or 10,name="Ten"},"ROSTER_UPD"))
+        return id
+    end
+
+    for name,root in pairs({["1.0.0"]=OLD_ADDON,["1.0.9"]=LAST_ADDON,["1.4.19"]=RELEASED_ADDON}) do
+        local a,b,c=join3(root)
+        local id=make(a,{me})
+        a.guild.move(id,peer,"core","TANK") tick(5)
+        for _,x in ipairs({a,b,c}) do
+            assert(roster(x,id).roles[peer]=="TANK" and #roster(x,id).core==2,name.." gets it")
+        end
+        -- The released version edits the same roster: the field goes back untouched.
+        active=c c.guild.move(id,extra[1],"core") tick(5)
+        assert(has(roster(a,id).core,extra[1]) and roster(a,id).roles[peer]=="TANK","an edit in "..name)
+        active=c c.guild.move(id,peer,"bench") tick(5)
+        assert(has(roster(a,id).bench,peer) and roster(a,id).roles[peer]=="TANK")
+        active=a a.guild.move(id,peer,"core") tick(5)
+        assert(a.guild.rosterRole(roster(a,id),peer)=="TANK","back into the same cell")
+        -- It removes the player and knows nothing of roles: the leftover does not come alive.
+        active=c c.guild.move(id,peer) tick(5)
+        assert(not has(roster(a,id).core,peer))
+        active=a a.guild.move(id,peer,"core") tick(5)
+        assert(a.guild.rosterRole(roster(a,id),peer)=="RDD" and not roster(c,id).roles)
+        -- More than the size: accepted, shown and passed on.
+        for i=2,9 do active=a a.guild.move(id,extra[i],"core",i==9 and "HEAL" or nil) end
+        tick(6)
+        assert(#roster(a,id).core==11 and #roster(c,id).core==11,name.." accepts 11 of 10")
+        active=c
+        assert(#c.guild.view().groups[1].core==11)
+        c.guild.move(id,extra[10],"core") tick(5)
+        assert(#roster(a,id).core==11,name.." itself adds nobody to a full Core")
+        c.guild.move(id,extra[2],"bench") tick(5)
+        assert(#roster(a,id).core==10 and roster(a,id).roles[extra[9]]=="HEAL")
+        -- A roster made there has no field at all.
+        active=c
+        local own=c.guild.id()
+        assert(c.guild.put("ROSTERS",own,{owner=officer,core={officer},bench={},size=10,name="Old"},"ROSTER_UPD"))
+        tick(5)
+        assert(a.guild.rosterRole(roster(a,own),officer)=="RDD" and #a.guild.view().groups==2)
+        -- A late client reads the roster from the released one alone.
+        b.guild.db.ROSTERS[id]=nil
+        clients={b,c} advance(30)
+        active=b assert(b.guild.sync()) tick(25)
+        assert(roster(b,id) and roster(b,id).roles[extra[9]]=="HEAL","relayed by "..name)
+    end
+
+    local a,b,c=join3()
+    local g=a.guild
+    -- Values nobody can read mean the player's own role.
+    for _,bad in ipairs({"garbage",{[peer]="KING"},{[peer]={}},{[peer]="off"},{[peer]=7},7}) do
+        local id=make(a,{me,peer})
+        local v=deep(roster(a,id)) v.roles=bad
+        assert(g.put("ROSTERS",id,v,"ROSTER_UPD")) tick(4)
+        active=b
+        assert(b.guild.rosterRole(roster(b,id),peer)=="RDD" and b.guild.view())
+        active=a g.move(id,peer,"core","MDD")
+        assert(roster(a,id).roles[peer]=="MDD")
+        assert(g.delete("ROSTERS",id)) tick(2)
+    end
+
+    local id=make(a,{me,peer})
+    local function rev() return roster(a,id).rev end
+    g.move(id,peer,"core","HEAL")
+    assert(#roster(a,id).core==2 and has(roster(a,id).core,peer)==2 and roster(a,id).roles[peer]=="HEAL")
+    -- The same place writes nothing, the own role leaves no field.
+    local at=deep(roster(a,id))
+    g.move(id,peer,"core","HEAL") g.move(id,peer,"core") g.move(id,extra[1])
+    assert(rev()==at.rev and roster(a,id).updatedAt==at.updatedAt)
+    g.move(id,peer,"core","RDD") assert(not roster(a,id).roles)
+    g.move(id,peer,"core","TANK") g.move(id,peer,"bench")
+    assert(roster(a,id).roles[peer]=="TANK" and #roster(a,id).core==1)
+    -- Transfer keeps it.
+    tick(4) active=a
+    assert(g.transfer(id,officer)) tick(5)
+    assert(roster(b,id).owner==officer and roster(b,id).roles[peer]=="TANK")
+    active=a g.move(id,peer) assert(not roster(a,id).roles)
+    -- The profile keeps its own role.
+    g.move(id,peer,"core","TANK")
+    assert(g.person(peer).main=="RDD")
+    -- A fight changes nothing; both the event and the game's own answer count.
+    g.setFighting(true) g.move(id,peer) assert(has(roster(a,id).core,peer))
+    g.setFighting(false) InCombatLockdown=function() return true end
+    g.move(id,peer) assert(has(roster(a,id).core,peer))
+    InCombatLockdown=saved[4]
+
+    -- Leaving the guild. First: lists that must remove nobody.
+    for _,x in ipairs(clients) do active=x assert(x.guild.sync()) tick(25) end
+    for _,x in ipairs(clients) do assert(x.guild.synced and not x.guild.exchanging(),"cleaning may run") end
+    active=a
+    g.move(id,extra[1],"core","TANK") g.move(id,extra[2],"bench") tick(40)
+    local function whole() return has(roster(a,id).core,extra[1]) and has(roster(a,id).bench,extra[2]) and has(roster(a,id).core,peer) end
+    local function scan() for _,x in ipairs(clients) do active=x x.guild.scan() end active=a end
+    leave(extra[1]) total=#order+1 -- cut short: the count says one more than could be read
+    for _=1,6 do scan() tick(10) end
+    assert(whole(),"an incomplete list removes nobody")
+    total=nil showOffline=false
+    for _=1,6 do scan() tick(10) end
+    assert(whole(),"nor does a list without offline players")
+    showOffline=true total=0
+    for _=1,6 do scan() tick(10) end
+    assert(whole(),"nor an empty one")
+    -- One complete list, then a cut one: the count starts again.
+    total=nil scan() total=#order+1 tick(6) scan() tick(35)
+    assert(whole(),"one complete list is not enough")
+    total=nil asked=0 scan() tick(35)
+    assert(whole() and asked>0,"it asks the game for a second list")
+    -- Missing once and back in the next list.
+    join(extra[1],2) scan() tick(35)
+    assert(whole() and roster(a,id).roles[extra[1]]=="TANK")
+
+    -- Shown members are the real ones even before the record is cleaned.
+    leave(extra[1]) scan()
+    assert(#g.view().groups[1].core==2 and whole())
+    -- Not synced yet, in a fight: waits.
+    tick(6)
+    local synced={}
+    for i,x in ipairs(clients) do synced[i]=x.guild.synced x.guild.synced=nil end
+    scan() tick(35) assert(whole(),"not before the exchange")
+    for i,x in ipairs(clients) do x.guild.synced=synced[i] end
+    InCombatLockdown=function() return true end
+    scan() tick(35) assert(whole(),"not in a fight")
+    InCombatLockdown=saved[4]
+    -- A raider's client has no right to do it.
+    clients={b} scan() tick(6) scan() tick(35)
+    assert(has(roster(b,id).core,extra[1]),"a raider changes nothing")
+    clients={a,b,c}
+    scan() tick(6) scan() tick(40)
+    for _,x in ipairs(clients) do
+        local r=roster(x,id)
+        assert(not has(r.core,extra[1]) and has(r.core,peer) and has(r.bench,extra[2]),x.name)
+        assert(r.roles[peer]=="TANK" and not r.roles[extra[1]])
+    end
+
+    GetNumGuildMembers,GetGuildRosterInfo,GetGuildRosterShowOffline,InCombatLockdown,C_EncodingUtil.SerializeCBOR,C_GuildInfo=unpack(saved,1,6)
+    names.player=mine
+    print("Rosters: a cell of the leader's choice, 11 of 10, fights, players who left the guild, and 1.0.0, 1.0.9, 1.4.19 both ways OK")
+end
+testRosterRoles()

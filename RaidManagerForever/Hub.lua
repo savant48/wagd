@@ -27,6 +27,7 @@ function H.nick(name,class) return U.color(name,H.classHex(name,class)) end
 -- What Escape closes before the window itself: each returns true if it closed something.
 H.closers={}
 function H.dismiss()
+    if H.cancelDrag() then return true end
     if H.closePopup() then return true end
     if H.overlay.frame:IsShown() then H.close() return true end
     for _,close in ipairs(H.closers) do if close() then return true end end
@@ -173,6 +174,8 @@ end
 -- moves it to the card that is under the mouse now. A "host" is a clickable card that
 -- stays dark itself and lights the rows in it: they take no mouse, so it is watched.
 local lamp,host,watcher
+-- What the mouse carries from one place of the page to another (Dragging, below).
+local carry
 local function under(surface)
     if surface.viewport and not surface.viewport:IsMouseOver() then return end
     if H.overlay and H.overlay.frame:IsShown()
@@ -190,7 +193,7 @@ local function light(card)
 end
 local function watch()
     if host and not (host.hosts and host:IsVisible() and host:IsMouseOver()) then host=nil end
-    local at=host or lamp
+    local at=not carry and (host or lamp)
     if at then light(under(at.surface)) else watcher:Hide() end
 end
 -- A tooltip is costly to build, and while the wheel turns a list a new row comes under
@@ -210,6 +213,8 @@ local function tipOf(b)
     resting=b
 end
 local function enter(b)
+    -- Nothing lights up or explains itself under a carried card.
+    if carry then return end
     host=b.hosts and b or nil
     light(under(b.surface))
     if host or lamp then
@@ -300,6 +305,7 @@ function Surface:playerHover(x,y,w,h,name,click)
             if name then GameTooltip:Hide() H.playerMenu(b,name) end
         elseif click then click() end
     end)
+    b:SetScript("OnMouseDown",H.press)
     b:EnableMouse(true)
     b.enter=function() H.playerTip(b,name) end
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -318,9 +324,10 @@ function Surface:box(x,y,w,h,variant)
     if b.lit then b.lit:Hide() end
     if b.demo then b.demo:Hide() end
     if b.ringExample then b.ringExample:Hide() end
-    b.glows,b.hosts=nil,nil
+    b.glows,b.hosts,b.grab=nil,nil,nil
     b:EnableMouse(false)
     b:SetScript("OnMouseUp",nil)
+    b:SetScript("OnMouseDown",nil)
     U.style(b,variant or "panel")
     -- Boxes of one surface share a frame level: one drawn inside another goes above it.
     local depth=0
@@ -644,6 +651,162 @@ function Surface:search(x,y,w,placeholder,value,change)
     return e
 end
 
+-- Dragging ----------------------------------------------------------------------
+-- A card is picked up anywhere but on its buttons and put on a target of the page.
+-- What is carried is plain data (names and ids), never a frame: cards are pooled and a
+-- long list draws only those in view. Data that arrives meanwhile is saved as usual, only
+-- the redraw waits for the mouse button.
+local PULL,EDGE,SPEED=5,34,460
+local pressed,mover
+-- A place to put things on, unseen until something is carried.
+H.kinds.target=function(parent)
+    local t=CreateFrame("Frame",nil,parent)
+    t.fill=F.ThemeManager.shape(t,"ARTWORK")
+    t.ring=F.ThemeManager.shape(t,"OVERLAY",0,true)
+    t.label=U.text(t,0,0,1,1,"",nil,"CENTER")
+    return t
+end
+-- "over": nil unseen, false offered, true under the mouse.
+local function markTarget(t,over)
+    local spec=t.spec
+    F.ThemeManager.fit(t)
+    t.fill:SetShown(over or false)
+    t.ring:SetShown(over~=nil)
+    t.label:SetShown(over and spec.label and true or false)
+    if over==nil then return end
+    local r,g,b=U.rgb(spec.danger and "dangerBorder" or "cardSelectedBorder")
+    t.ring:SetColorTexture(r,g,b,over and 1 or .4)
+    if not over then return end
+    if spec.danger then r,g,b=U.rgb("dangerBg") end
+    t.fill:SetColorTexture(r,g,b,spec.danger and .86 or .16)
+    U.tint(t.label,spec.danger and "dangerText" or gold)
+end
+-- spec: accepts(item), drop(item), and for a removal danger and label.
+-- "above" lifts it over the lists of a page.
+function Surface:target(x,y,w,h,spec,above)
+    local t=self:get("target",x,y,w,h)
+    t:SetFrameLevel(self.frame:GetFrameLevel()+(above and 14 or 4))
+    t.spec=spec
+    t.label:ClearAllPoints()
+    U.place(t.label,6,h/2-16,w-12,32)
+    U.font(t.label,M.fontLg,true)
+    t.label:SetText(spec.label or "")
+    markTarget(t)
+    return t
+end
+-- item: what the page wants back, plus paint(surface,w,h) for the copy under the mouse.
+function Surface:grab(b,item)
+    b.grab=item
+    b:SetScript("OnMouseDown",H.press)
+end
+local function eachTarget(fn)
+    local function scan(s) for i=1,s.used.target or 0 do fn(s.pool.target[i],s) end end
+    scan(H.body)
+    for _,list in pairs(H.body.scrolls or {}) do if list.viewport:IsVisible() then scan(list) end end
+end
+-- Ends it without putting anything anywhere; the redraw that waited comes last.
+local function letGo(drop)
+    local item,target=carry,carry and carry.target
+    carry,pressed=nil,nil
+    if mover then mover:Hide() end
+    if not item then return false end
+    H.ghost.frame:Hide()
+    eachTarget(function(t) markTarget(t) end)
+    if drop and target then target.drop(item.data) end
+    if item.redraw and H.win:IsShown() then H.redraw() end
+    return true
+end
+function H.cancelDrag() return letGo() end
+function H.dragged() return carry and carry.data end
+local function lift()
+    local p=pressed
+    carry={data=p.item,dx=p.dx,dy=p.dy}
+    GameTooltip:Hide()
+    resting=nil
+    light(nil)
+    if not H.ghost then H.ghost=H.surface(H.win,0,0,1,1,90) end
+    local ghost=H.ghost
+    ghost.frame:SetScale(H.body.frame:GetScale())
+    ghost.frame:SetSize(p.w,p.h)
+    ghost:begin()
+    p.item.paint(ghost,p.w,p.h)
+    ghost.frame:Show()
+    eachTarget(function(t) if t.spec.accepts(carry.data) then markTarget(t,false) end end)
+end
+-- Near the edge of a list that has targets the list moves, the faster the nearer.
+local function pullLists(x,y,dt)
+    for _,list in pairs(H.body.scrolls or {}) do
+        local v=list.viewport
+        if (list.used.target or 0)>0 and v:IsVisible() and (list.limit or 0)>0 then
+            local k=v:GetEffectiveScale()
+            local left,top=(v:GetLeft() or 0)*k,(v:GetTop() or 0)*k
+            local bottom,edge=top-list.h*k,EDGE*k
+            local depth=0
+            if x>=left and x<=left+list.w*k then
+                if y>top-edge and y<top+edge then depth=-math.min(1,(y-top+edge)/edge)
+                elseif y<bottom+edge and y>bottom-edge then depth=math.min(1,(bottom+edge-y)/edge) end
+            end
+            -- A slow pull moves less than a pixel a frame: the rest is kept for the next one.
+            carry.rest=depth~=0 and (carry.rest or 0)+depth*SPEED*dt or 0
+            local whole=carry.rest<0 and math.ceil(carry.rest) or math.floor(carry.rest)
+            if whole~=0 then
+                carry.rest=carry.rest-whole
+                list:scrollTo(list.offset+whole)
+            end
+        end
+    end
+end
+local function aim()
+    local found
+    eachTarget(function(t,s)
+        if not found and t:IsMouseOver() and (not s.viewport or s.viewport:IsMouseOver())
+            and t.spec.accepts(carry.data) then found=t.spec end
+    end)
+    if found==carry.target then return end
+    carry.target=found
+    eachTarget(function(t)
+        if t.spec.accepts(carry.data) then markTarget(t,t.spec==found) end
+    end)
+end
+local function follow(_,dt)
+    local x,y=GetCursorPosition()
+    if not IsMouseButtonDown("LeftButton") then
+        if carry then aim() end
+        letGo(true)
+        return
+    end
+    if not carry then
+        if math.abs(x-pressed.x)<PULL and math.abs(y-pressed.y)<PULL then return end
+        lift()
+    end
+    local f=H.ghost.frame
+    local k=f:GetEffectiveScale()
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x/k-carry.dx,y/k+carry.dy)
+    pullLists(x,y,dt or 0)
+    aim()
+end
+-- The mouse goes down on a card or on a name written on it.
+function H.press(b,key)
+    if key~="LeftButton" or carry then return end
+    touched(b.surface)
+    local card=under(b.surface)
+    if not card or not card.grab then return end
+    local x,y=GetCursorPosition()
+    local k=card:GetEffectiveScale()
+    local w,h=math.min(card.rect.w,250),card.grab.h or card.rect.h
+    pressed={item=card.grab,x=x,y=y,w=w,h=h,
+        dx=clamp(x/k-(card:GetLeft() or 0),8,w-8),dy=clamp((card:GetTop() or 0)-y/k,6,h-6)}
+    if not mover then
+        mover=CreateFrame("Frame",nil,H.win)
+        mover:Hide()
+        mover:SetScript("OnUpdate",follow)
+        -- The window was closed under the hand.
+        mover:SetScript("OnHide",function() letGo() end)
+    end
+    mover:Show()
+end
+
 local function paint(section,filtering)
     local body=H.body
     -- A filter keeps the edit boxes, and with them the focus.
@@ -664,6 +827,7 @@ end
 -- within the frame, so nothing blinks.
 function H.redraw(filtering)
     if H.warming then return end
+    if carry then carry.redraw=true return end
     if job and coroutine.running()==job.co then return end
     local old,section=job,H.section
     job=nil
@@ -718,6 +882,7 @@ function H.closePopup()
     return true
 end
 function H.popup(w,h,title)
+    H.cancelDrag()
     if not H.veil then
         H.veil=H.surface(H.overlay.frame,0,0,H.width(),H.h,40)
         H.popupWindow=H.surface(H.veil.frame,0,0,1,1,10)
@@ -797,6 +962,7 @@ function H.dropdown(s,key,x,y,w,label,items,face,up)
     list:finish(full)
 end
 function H.modal(w,h,title,anchorX,anchorY)
+    H.cancelDrag()
     H.closePopup()
     dialogClosed()
     closeList()
@@ -1632,6 +1798,7 @@ end
 function H.width() return H.w or 1180 end
 
 function H.go(i)
+    H.cancelDrag()
     if not H.tabShown(i) then i=1 end
     H.close()
     GameTooltip:Hide()

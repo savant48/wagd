@@ -109,6 +109,37 @@ local function composeSchedule(chosen,from,to,note)
     return ("%s %02d:%02d–%02d:%02d"):format(table.concat(days," / "),h1,m1,h2,m2)..(note~="" and "  •  "..note or "")
 end
 G.schedule={parse=parseSchedule,compose=composeSchedule}
+-- Buttons that change who is in a roster do nothing in a fight: grey, and they say why.
+local COMBAT="Rosters cannot be changed in combat."
+local function hideTip() GameTooltip:Hide() end
+local function peaceful(b)
+    if not G.fighting() then return b end
+    b:SetEnabled(false)
+    -- Without this the game sends no mouse events to a disabled button.
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+    b.enter=function()
+        GameTooltip:SetOwner(b,"ANCHOR_TOPLEFT")
+        GameTooltip:SetText(T(COMBAT),1,.5,.5,1,true)
+        GameTooltip:Show()
+    end
+    b:SetScript("OnLeave",hideTip)
+    return b
+end
+-- An open window with such a button is brought up to date when a fight starts or ends.
+local windowFight
+local function onFight(fn) windowFight={id=H.modalID,fn=fn} fn() end
+local function fight(on)
+    G.setFighting(on)
+    if on then H.cancelDrag() end
+    if not G.active() or not F.mainVisible() or H.section~=2 then return end
+    if H.overlay.frame:IsShown() then
+        H.stale=true
+        if windowFight and windowFight.id==H.modalID then windowFight.fn() end
+    else H.redraw() end
+end
+function G.events.PLAYER_REGEN_DISABLED() fight(true) end
+local wake=G.events.PLAYER_REGEN_ENABLED
+function G.events.PLAYER_REGEN_ENABLED() wake() fight(false) end
 local eventPopup
 -- A button that opens a list of {value, text} under or above itself.
 local function dropdown(s,x,y,w,height,options,current,change)
@@ -246,7 +277,8 @@ function rosterModal(existing)
     local seen={title=title:GetText(),size=sizeChoice,days=days(),from=from:GetText(),to=to:GetText(),about=about:GetText()}
     local why=s:label(18,446,430,16,"","negative",10,false,"CENTER")
     if original then
-        s:button(18,410,128,34,T("Delete"),function()
+        local delete=s:button(18,410,128,34,T("Delete"),function()
+            if G.fighting() then return F.say(COMBAT) end
             -- Raids that have not started go with their roster; past ones keep their loot.
             local planned={}
             for id,v in pairs(G.db.EVENTS) do
@@ -255,10 +287,12 @@ function rosterModal(existing)
             end
             local text=#planned>0 and string.format(T("Delete roster and planned events (%d)?"),#planned) or T("Delete roster?")
             G.confirm(text,function()
+                if G.fighting() then return F.say(COMBAT) end
                 for _,id in ipairs(planned) do G.delete("EVENTS",id) end
                 G.delete("ROSTERS",existing)
             end)
         end,"bad")
+        onFight(function() delete:SetEnabled(true) delete.enter=nil peaceful(delete) end)
     end
     s:button(180,410,128,34,T("Cancel"),H.close)
     s:button(318,410,130,34,T(original and "Save" or "Create"),function()
@@ -290,9 +324,6 @@ function rosterModal(existing)
         if named then r.name=title:GetText() end
         if sized then r.size=sizeChoice end
         if timed then r.schedule=schedule end
-        if #r.core>r.size then
-            return refuse(string.format(T("The core has %d players and the raid size is %d."),#r.core,r.size))
-        end
         if #teams>0 and (moved or not original) then r.team=team end
         -- Whoever is on the list now stays on it, from whichever team they are.
         for _,key in ipairs({"core","bench"}) do
@@ -506,6 +537,8 @@ local function eventFields(s,g,height,original)
             startTs=a,endTs=b,owner=original and original.owner or F.name}
     end
 end
+-- Where a player of the page's roster stands; the demo and guests go by the profile.
+local function placeOf(g,p) return g.roles and g.roles[S.index[p.name]] or p.main end
 local function eventModal(event)
     local original=event and G.db.EVENTS[event.id]
     if event and (not original or original.deleted) then return gone("This event was deleted.") end
@@ -536,6 +569,7 @@ local function eventModal(event)
         local n=0
         for _ in pairs(invited) do n=n+1 end
         heading:SetText(T("Event roster").."   ("..n..")")
+        F.ui.tint(heading,n>g.size and "negative" or white)
     end
     local function add(p,source)
         if invited[p.name] then return end
@@ -547,7 +581,8 @@ local function eventModal(event)
         local label=list:label(10,y,237,29,H.name(p),white,12,true)
         local main,off,kept
         -- The saved role stays until a role is clicked, also when the profile no longer has it.
-        local saved=original and original.invites[p.name]
+        -- Whoever is new here starts with their role in the roster.
+        local saved=original and original.invites[p.name] or placeOf(g,p)
         local function paint(role)
             local style=H.roleStyle(p.main)
             F.ui.style(main,style[1],role==p.main and "found" or nil)
@@ -600,7 +635,7 @@ local function eventModal(event)
     for i,id in ipairs(g.bench) do
         local p=S.people[id]
         local b
-        b=choices:button((choices==s and 92 or 0)+(i-1)%3*177,choices==s and bench or math.floor((i-1)/3)*30,174,28,"+ "..p.name.." ("..p.main..")",function()
+        b=choices:button((choices==s and 92 or 0)+(i-1)%3*177,choices==s and bench or math.floor((i-1)/3)*30,174,28,"+ "..p.name.." ("..placeOf(g,p)..")",function()
             append(p,"Bench") b:Hide()
         end,H.roleStyle("TANK"),nil,false,10)
     end
@@ -670,7 +705,9 @@ local function remove(p)
     local s=H.modal(406,166,T("Remove player"))
     s:label(18,48,372,48,string.format(T("Remove %s from %s?"),H.name(p),T(names[group]))):SetWordWrap(true)
     s:button(117,110,130,34,T("Cancel"),H.close)
-    s:button(257,110,130,34,T("Remove"),function() if not live then return H.demo() end G.move(S.groups[group].id,p.name) H.close() end,"bad")
+    local id=S.groups[group].id
+    local b=s:button(257,110,130,34,T("Remove"),function() if not live then return H.demo() end G.move(id,p.name) H.close() end,"bad")
+    onFight(function() b:SetEnabled(true) b.enter=nil peaceful(b) end)
 end
 -- "over": opened from the loot history, which stays underneath.
 local function participants(e,over)
@@ -716,7 +753,7 @@ end
 local function count(e)
     local n=0
     for _,a in ipairs(e.sign) do if a.status=="Confirmed" or a.status=="Showed up" then n=n+1 end end
-    return F.ui.color(n,green).." / "..e.size
+    return F.ui.color(n,n>e.size and "negative" or green).." / "..e.size
 end
 local reveal=false
 local function openEvent(e,i)
@@ -729,8 +766,36 @@ local function canEdit()
     if live then return S.groups[group] and G.manages(G.db.ROSTERS[S.groups[group].id]) end
     return H.officer or S.groups[group].leader==1
 end
-local function memberCard(s,p,x,y,w,bench)
-    s:glow(s:box(x,y,w,29,H.classTint(p)))
+-- Where a player of a roster is: "bench", or "core" and the role, or nothing.
+local function has(list,id)
+    for _,v in ipairs(list) do if v==id then return true end end
+end
+local function spot(g,id)
+    return has(g.core,id) and "core"..placeOf(g,S.people[id]) or has(g.bench,id) and "bench" or nil
+end
+-- Lets a player's card be dragged. "from" is the list it is taken out of.
+local function draggable(s,box,g,p,from,at)
+    if not canEdit() or G.fighting() then return end
+    s:grab(box,{roster=g.id,name=p.name,from=from,at=at,h=29,paint=function(ghost,w,h)
+        F.ui.style(ghost:box(0,0,w,h,H.classTint(p)),H.classTint(p),"found")
+        local room=w-(p.off and 90 or 50)
+        local label=ghost:label(6,0,room,h,H.name(p),white,H.measure(p.name,11)>room and 9 or 11)
+        local x=math.min(room,label:GetStringWidth())+14
+        ghost:role(x,7,p.main)
+        ghost:role(x+40,7,p.off,true)
+    end})
+end
+-- The roster and the rights are looked up again: both may have changed under the hand.
+local function drop(item,dest,role)
+    if not live then return H.demo() end
+    local r=G.db.ROSTERS[item.roster]
+    if not r or r.deleted then return F.say("This roster was deleted.") end
+    if not G.manages(r) then return F.say("You can no longer change this roster.") end
+    if dest and not G.members[item.name] then return end
+    G.move(item.roster,item.name,dest,role)
+end
+local function memberCard(s,g,p,x,y,w,bench)
+    draggable(s,s:glow(s:box(x,y,w,29,H.classTint(p))),g,p,bench and "bench" or "core",bench and "bench" or "core"..placeOf(g,p))
     local buttons=canEdit() and 49 or 0
     local badges=(p.off and 80 or 40)+buttons
     local label=s:label(x+6,y,w-badges-10,29,H.name(p),white,H.measure(p.name,11)>w-badges-19 and 9 or 11)
@@ -739,15 +804,15 @@ local function memberCard(s,p,x,y,w,bench)
     s:role(badgeX,y+6,p.main)
     s:role(badgeX+40,y+6,p.off,true)
     if canEdit() then
-        s:button(x+w-47,y+5,20,19,bench and "+" or "–",function() if live then G.move(S.groups[group].id,p.name,bench and "core" or "bench") else H.demo() end end,bench and "primary" or "bad")
-        s:button(x+w-24,y+5,20,19,"×",function() remove(p) end,"nav")
+        peaceful(s:button(x+w-47,y+5,20,19,bench and "+" or "–",function() if live then G.move(S.groups[group].id,p.name,bench and "core" or "bench") else H.demo() end end,bench and "primary" or "bad"))
+        peaceful(s:button(x+w-24,y+5,20,19,"×",function() remove(p) end,"nav"))
     end
 end
 local function coreGrid(s,g,top)
     local groups={TANK={},HEAL={},MDD={},RDD={}}
     for _,id in ipairs(g.core) do
         local p=S.people[id]
-        table.insert(groups[p.main],p)
+        table.insert(groups[placeOf(g,p)],p)
     end
     -- Two columns only while they leave room for a full name.
     local two=s.w>=520
@@ -763,14 +828,13 @@ local function coreGrid(s,g,top)
             s:label(x+9,top+3,120,22,r,H.roleStyle(r)[2],11,true)
             s:label(x+width-55,top+3,45,22,#people,muted,11,true,"RIGHT")
             if #people==0 then s:label(x+9,top+26,190,24,T("Empty"),muted,11) end
-            for i,p in ipairs(people) do memberCard(s,p,x+7,top+29+(i-1)*33,width-14,false) end
+            for i,p in ipairs(people) do memberCard(s,g,p,x+7,top+29+(i-1)*33,width-14,false) end
+            s:target(x,top,width,height,{accepts=function(item) return item.at~="core"..r end,
+                drop=function(item) drop(item,"core",r) end})
         end
         top=top+height+10
     end
     return top
-end
-local function has(list,id)
-    for _,v in ipairs(list) do if v==id then return true end end
 end
 local function roster(s,g)
     local w=s.w
@@ -801,18 +865,22 @@ local function roster(s,g)
     local lower=#progress>0 and 22 or 0
     if lower>0 then s:label(0,70,w,21,T("Progress").."   "..table.concat(progress,"   •   "),muted,12) end
     s:box(0,80+lower,w,1,"divider")
-    s:label(0,91+lower,w,24,T("Core team"),gold,13,true)
+    -- More players than the raid size is allowed, but stands out.
+    s:label(0,91+lower,w,24,T("Core team").."   ("..T("%d of %d"):format(#g.core,g.size)..")",#g.core>g.size and "negative" or gold,13,true)
     local y=coreGrid(s,g,126+lower)
     s:box(0,y,w,1,"divider")
     s:label(0,y+9,w,24,T("Bench / Unassigned").."   ("..#g.bench..")","info",12,true)
+    local benchTop=y+5
     y=y+40
     if #g.bench==0 then s:label(0,y,w,22,T("Empty"),muted,11) y=y+25 end
     local cols=math.max(1,math.floor((w+6)/250))
     local width=math.floor((w+6)/cols)-6
     for i,id in ipairs(g.bench) do
-        memberCard(s,S.people[id],(i-1)%cols*(width+6),y+math.floor((i-1)/cols)*35,width,true)
+        memberCard(s,g,S.people[id],(i-1)%cols*(width+6),y+math.floor((i-1)/cols)*35,width,true)
     end
     y=y+math.ceil(#g.bench/cols)*35+9
+    s:target(0,benchTop,w,y-benchTop-5,{accepts=function(item) return item.at~="bench" end,
+        drop=function(item) drop(item,"bench") end})
     local events={}
     for i,e in ipairs(S.events) do if e.group==group then events[#events+1]=i end end
     s:box(0,y,w,1,"divider")
@@ -898,6 +966,7 @@ local function guildRow(list,id,g,y,c)
     -- The card takes the class colour; a match by the off spec only is paler.
     local tint=H.classColors[p.classID] and H.classTint(p)
     local card=list:glow(list:box(0,y,w,50,tint and (offset and tint.."_dim" or tint) or offset and "rowAlt" or "card"))
+    if g then draggable(list,card,g,p,"guild",spot(g,id)) end
     local narrow,available,extra,buttonY=c.narrow,c.available,c.extra,y+c.buttonY
     if c.altOf then
         local line=list:label(10,y+47,w-20,19,c.altOf,muted,11)
@@ -907,11 +976,11 @@ local function guildRow(list,id,g,y,c)
     local right=w-8
     if c.bench then
         right=right-54
-        list:button(right,buttonY,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10)
+        peaceful(list:button(right,buttonY,54,20,T("+ Bench"),function() if live then G.move(g.id,p.name,"bench") else H.demo() end end,H.roleStyle("TANK"),nil,false,10))
     end
     if c.core then
         right=right-59
-        list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10)
+        peaceful(list:button(right,buttonY,54,20,T("+ Core"),function() if live then G.move(g.id,p.name,"core") else H.demo() end end,"good",nil,false,10))
     end
     list:label(8,y+5,10,23,"•",p.online and "onlineDot" or "offlineDot",15,true)
     local name=list:label(20,y+5,available,23,H.name(p),white,11)
@@ -961,6 +1030,11 @@ H.builders[2]=function(s)
     local pane=s:scroll("roster",12,80,left-19,h-93)
     if g then pane:finish(roster(pane,g)) else pane:begin() pane:label(12,10,320,28,T("Empty"),muted) pane:finish(42) end
     s:box(x,67,width,h-67)
+    -- Bringing a player back among the guild members takes them off the roster.
+    if g then
+        s:target(x,67,width,h-67,{danger=true,label=T("Remove from roster"),
+            accepts=function(item) return item.from~="guild" end,drop=function(item) drop(item) end},true)
+    end
     local people={}
     local mine=live and G.team(F.name)
     local only=mine and G.settings.onlyMyTeam

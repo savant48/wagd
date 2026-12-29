@@ -1,5 +1,5 @@
 -- FL-34: stale roster and event forms, a saved role the profile lost, deleting a roster with
--- planned and past raids, a card of a deleted event, too small a raid size, a raid that has
+-- planned and past raids, a card of a deleted event, more players than the raid size, a raid that has
 -- started, the 30-day cleanup and a forged bonus spend. Cases ROS-12, CAL-10..CAL-12, SYNC-14.
 openAddon("Rosters & Members")
 local F = addon()
@@ -17,7 +17,7 @@ local function event(title, at, roles)
         startTs=at, endTs=at+3600, owner=me, invites=roles or {[me]="TANK"}}
 end
 
--- Too many players for the chosen size: the reason is shown.
+-- More players than the chosen size: saved, and the counter says so.
 local many = {me}
 for i = 1, 11 do many[#many+1] = "Raider " .. string.char(64+i) end
 record(peer, "ROSTERS", "R2", roster(many, {name="Big", size=40}), "ROSTER_UPD")
@@ -26,9 +26,9 @@ nav("Calendar") nav("Rosters & Members")
 click("Edit roster") wait(.5)
 for i = 2, #many do F.guild.members[many[i]] = {rank=3, rankName="Member", class="MAGE", level=60} end
 click("10-player") click("Save") wait(.5)
-expectText("The core has 12 players")
+expect(db().ROSTERS.R2.size == 10 and #db().ROSTERS.R2.core == 12, "the smaller size is saved")
+expectText("Core team   (12 of 10)")
 saveScene("34-size")
-click("Cancel") wait(.5)
 F.guild.delete("ROSTERS", "R2") wait(1)
 for i = 2, #many do F.guild.members[many[i]] = nil end
 

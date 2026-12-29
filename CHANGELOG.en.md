@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.32
+- Rosters & Members: drag players with the mouse between TANK, HEAL, MDD and RDD, to the Bench and back, and from Guild members into the roster. Drag a player onto Guild members to take them off the roster.
+- A player can stand in any Core cell, not only the one of their role. A new event takes the role from the roster; the player's profile stays the same.
+- Core team shows how many players it has: "5 of 10". Core can be larger than the raid size; the heading then turns red.
+- Players who leave the guild disappear from rosters by themselves.
+- Rosters cannot be changed in combat: the buttons are greyed out.
+- Older versions show the player in the cell of their profile role. They cannot add anyone to a full Core, or save Edit roster while there are more players than the raid size. Update the whole guild.
+
 ## 1.4.31
 - Quick panel: dragging it by a button no longer leaves the button lit.
 - Greyed out buttons of the addon show no press.

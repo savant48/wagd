@@ -172,22 +172,45 @@ local function eachEvent(fn)
         if ev and not ev.deleted and ev.startTs and ev.endTs>=GetServerTime() then fn(id,ev) end
     end
 end
+-- Of guests or roles, only those of players still listed.
 local function guestsOnly(guests,present)
     local left={}
     for n,team in pairs(type(guests)=="table" and guests or {}) do if present[n] then left[n]=team end end
     return next(left) and left or nil
 end
--- A copy without the players who moved to another team, and whether anyone was dropped.
+-- Who left the guild. A list cut short must never empty a roster: a player counts as gone
+-- only when two complete lists, some seconds apart, lack them and the last one is recent.
+-- A list that is not complete starts the count again.
+local CONFIRM,FRESH=5,60
+local absent,listedAt,absentFor={},nil,nil
+function G.trackLeft(members,complete)
+    local now,out=GetTime(),{}
+    if absentFor~=G.db then absent,absentFor={},G.db end
+    if complete then
+        eachRoster(function(_,r)
+            for _,key in ipairs({"core","bench"}) do
+                for _,n in ipairs(r[key]) do if not members[n] then out[n]=absent[n] or now end end
+            end
+        end)
+    end
+    absent,listedAt=out,complete and now or nil
+end
+function G.leftGuild(n)
+    local since=absent[n]
+    return since and absentFor==G.db and listedAt-since>=CONFIRM and GetTime()-listedAt<=FRESH or false
+end
+-- A copy without the players who moved to another team or left the guild, and whether
+-- anyone was dropped.
 function G.pruneRoster(r)
     local out,changed,present=G.copy(r),false,{}
     for _,key in ipairs({"core","bench"}) do
         out[key]={}
         for _,n in ipairs(r[key]) do
-            if G.leftRoster(r,n) then changed=true
+            if G.leftRoster(r,n) or G.leftGuild(n) then changed=true
             else table.insert(out[key],n) present[n]=true end
         end
     end
-    out.guests=guestsOnly(out.guests,present)
+    out.guests,out.roles=guestsOnly(out.guests,present),guestsOnly(out.roles,present)
     return out,changed
 end
 local function pruneEvent(id,ev)
@@ -255,10 +278,13 @@ end
 local cleaning
 local function clean()
     if not G.active() or not G.key or not G.synced or G.exchanging() or F.locked()
-        or InCombatLockdown() or IsInInstance() or #resolve().list==0 then return end
-    local work={}
+        or InCombatLockdown() or IsInInstance() then return end
+    local work,ask={},false
     eachRoster(function(id,r)
         if G.manages(r) then
+            for _,key in ipairs({"core","bench"}) do
+                for _,n in ipairs(r[key]) do ask=ask or absent[n] and not G.leftGuild(n) end
+            end
             local out,changed=G.pruneRoster(r)
             if changed then work[#work+1]={"ROSTERS",id,out,"ROSTER_UPD"} end
         end
@@ -270,10 +296,12 @@ local function clean()
         end
     end)
     for _,w in ipairs(work) do G.put(w[1],w[2],w[3],w[4]) end
+    -- Someone is missing, but only one list says so: another one settles it.
+    if ask and C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
 end
 -- Several officers may notice at once: the random wait lets the first one do it.
 function G.cleanSoon()
-    if cleaning or #resolve().list==0 then return end
+    if cleaning or #resolve().list==0 and not next(absent) then return end
     cleaning=true
     C_Timer.After(8+math.random()*20,function() cleaning=nil if G.db then clean() end end)
 end
