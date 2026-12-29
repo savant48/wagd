@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.42
+- Raid Loot: when a boss drops two of the same item, the first recipient is no longer lost from the history. Recipients now tell the raid about their item, and merging two records keeps both. It works fully once both the recipient and whoever keeps the raid record have updated. A raid leader or an officer can fix what is already lost in Raid Loot → History.
+
 ## 1.4.41
 - Raid Browser: bosses no longer have ticks. The lit buttons are the chosen ones.
 

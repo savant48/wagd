@@ -496,9 +496,9 @@ local function noteLoot(state,name,id)
     state.acquired[name] = state.acquired[name] or {}
     state.acquired[name][id] = GetServerTime()
 end
-function F.recordLoot(state,name,id,link,source)
+function F.recordLoot(state,name,id,link,source,when)
     if not F.readable(name) or not F.readable(id) or not name or not id then return end
-    if state==F then F.Loot.received(name,id,link,source) end
+    if state==F then F.Loot.received(name,id,link,source,when) end
     noteLoot(state,name,id)
     F.refresh()
 end

@@ -253,4 +253,84 @@ do
     corpse="Creature-0-onyxia"
     print("drop list: containers from the bags are ignored OK")
 end
+-- Loot lines reach only those nearby: the recipient tells the raid, so copies are counted right.
+local function helm(c,n) for _,d in ipairs(boss(c).drops) do if d.id==HELM and d.copy==n then return d.winner end end end
+local function sees(to,...)
+    for _,c in ipairs({...}) do c.event("CHAT_MSG_LOOT","|Hplayer:"..to..":1|h["..to.."]|h receives loot: "..link(HELM)..".",to) end
+    deliver()
+end
+local function reports(c)
+    local n=0
+    for _,p in ipairs(c.sent) do if p:sub(1,2)=="G:" then n=n+1 end end
+    return n
+end
+do
+    loot={HELM,HELM}
+    local a,b,c=raid({{ML},{SUM},{AMB}})
+    local old=client("Amber Light",RELEASED_ADDON)
+    open(a) step(5)
+    sees(SUM,b) -- far from the others
+    assert(reports(b)==1)
+    for _,x in ipairs({a,b,c}) do assert(helm(x,1)==SUM and not helm(x,2),x.name..": the far recipient") end
+    step(30)
+    sees(AMB,a,c)
+    for _,x in ipairs({a,c}) do assert(helm(x,1)==SUM and helm(x,2)==AMB,x.name..": the second copy") end
+    assert(reports(c)==1 and helm(b,2)==AMB and count(b)==2)
+    print("own report: a far recipient keeps the first copy, a released client lives on OK")
+end
+do
+    loot={HELM,HELM}
+    local a,b,c=raid({{ML},{SUM},{AMB}})
+    open(a) step(5)
+    -- The usual case, everybody nearby: the report adds nothing.
+    sees(SUM,a,b,c)
+    for _,x in ipairs({a,b,c}) do assert(helm(x,1)==SUM and not helm(x,2),x.name..": counted once") end
+    -- The same report once more, and late.
+    local packet
+    for _,p in ipairs(b.sent) do if p:sub(1,2)=="G:" then packet=p end end
+    step(40)
+    as(a,a.F.Loot.receive,SUM,packet)
+    assert(helm(a,1)==SUM and not helm(a,2),"a late repeat")
+    -- Two copies to one player, both seen by nobody else.
+    step(30) sees(SUM,b)
+    for _,x in ipairs({a,b,c}) do assert(helm(x,1)==SUM and helm(x,2)==SUM and count(x)==2,x.name..": both of one player") end
+    print("own report: never counted twice OK")
+end
+
+-- Two records that gave one copy to two players, as they met in the guild.
+do
+    local a=raid({{ML}})
+    local L=a.F.Loot
+    local function drop(copy,winner,awarded,extra)
+        local d={id=HELM,copy=copy,at=100,rows={},log={},index=copy}
+        if winner then
+            d.winner,d.awarded=winner,awarded
+            d.rows[winner]={name=winner,gear={0,0}}
+            d.log[1]={at=awarded,winner=winner,from=extra and extra.from,by=extra and extra.by}
+        end
+        return d
+    end
+    local function kill(...) return {name="Onyxia",at=100,players={},drops={...}} end
+    local function who(b) return (b.drops[1].winner or "-").."/"..(b.drops[2] and b.drops[2].winner or "-") end
+    local early=function() return kill(drop(1,SUM,1000)) end
+    local late=function() return kill(drop(1,AMB,1100),drop(2)) end
+    local m=L.mergeKill(late(),early())
+    assert(who(m)==AMB.."/"..SUM and m.drops[2].awarded==1000 and m.drops[2].rows[SUM],who(m))
+    local other=kill(drop(1,SUM,1000),drop(2))
+    assert(who(L.mergeKill(other,late()))==AMB.."/"..SUM)
+    assert(who(L.mergeKill(m,early()))==AMB.."/"..SUM,"a stale record changes nothing")
+    assert(who(L.mergeKill(early(),L.mergeKill(late(),early())))==AMB.."/"..SUM)
+    -- One receipt under two numbers is not two.
+    local both=function() return kill(drop(1,SUM,1000),drop(2,AMB,1100)) end
+    assert(who(L.mergeKill(late(),both()))==AMB.."/"..SUM,who(L.mergeKill(late(),both())))
+    assert(who(L.mergeKill(both(),late()))==SUM.."/"..AMB)
+    -- A trade and a correction replace the recipient.
+    assert(who(L.mergeKill(kill(drop(1,AMB,1100,{from=SUM}),drop(2)),early()))==AMB.."/-","a trade")
+    assert(who(L.mergeKill(early(),kill(drop(1,AMB,1100,{from=SUM,by=ML}),drop(2))))==AMB.."/-","a correction")
+    -- Traded on from the copy it had moved to: the old record must not bring it back.
+    assert(who(L.mergeKill(kill(drop(1,AMB,1100),drop(2,ML,1200,{from=SUM})),early()))==AMB.."/"..ML,"traded on")
+    -- No free copy: as before, the later one stays.
+    assert(who(L.mergeKill(kill(drop(1,AMB,1100)),early()))==AMB.."/-")
+    print("merge: one copy, two recipients, both kept OK")
+end
 C_Timer.After=after
