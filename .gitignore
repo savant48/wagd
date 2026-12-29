@@ -39,3 +39,6 @@ Desktop.ini
 
 # Kept on this machine only.
 /ideas.md
+
+# Source pictures of site/, only the cropped WebP is kept.
+/site/renders/
