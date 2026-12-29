@@ -112,6 +112,15 @@ local function click(label)
     end
     error("button not found "..label)
 end
+-- Raid Browser bosses are switches: this leaves only the named one ticked.
+local function onlyBoss(name)
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnClick and w.label and w.label.value=="Clear" and w.enabled~=false then
+            w.scripts.OnClick(w,"LeftButton") break
+        end
+    end
+    click(name)
+end
 UIParent,GameTooltip,ChatFrame1EditBox,ChatFrame1=widget(),widget(),widget(),widget()
 function GameTooltip:AddLine(value) self.line=value end
 Minimap=widget(UIParent)
@@ -850,7 +859,7 @@ testDemand()
 
 local function testRaidResize()
     click("Raid Browser")
-    click("Chillhowl")
+    onlyBoss("Chillhowl")
     local drops
     for _,raid in ipairs(F.raids) do
         for _,boss in ipairs(raid.bosses) do if boss.name=="Chillhowl" then drops=boss.items end end
@@ -3392,7 +3401,7 @@ local function testHiddenHover()
     end
     H.go(1)
     click("Raid Browser")
-    click("Chillhowl")
+    onlyBoss("Chillhowl")
     methods.IsMouseOver=function() return true end
     quiet("Raid Browser")
     for _,view in ipairs({"My Character","Demand","Set Priority","Raid Browser"}) do
@@ -4068,7 +4077,7 @@ local function testBrowserControls()
     end
     press(named(F.raids[1].name.." ("..F.raids[1].size..")") or assert(named(raid.name.." ("..raid.size..")")))
     press(assert(named(raid.name.." ("..raid.size..")",2) or named(raid.name.." ("..raid.size..")")))
-    click(target.name) advance(1)
+    onlyBoss(target.name) advance(1)
     local ids={}
     for _,id in ipairs(target.items) do if not F.hiddenItem(id) then ids[#ids+1]=id end end
     local cloth,plate,cloak,ring,sword,late=ids[1],ids[2],ids[3],ids[4],ids[5],ids[6]
@@ -4200,7 +4209,7 @@ local function testBrowserControls()
     assert(select(2,shown())>=6,"the whole boss list is back")
     -- Filters survive a boss change and apply to search.
     pick(typeButton,"Plate","Cloth")
-    click((raid.bosses[1]==target and raid.bosses[2] or raid.bosses[1]).name) advance(1)
+    onlyBoss((raid.bosses[1]==target and raid.bosses[2] or raid.bosses[1]).name) advance(1)
     assert(caption(typeButton)=="Cloth, Plate" and not entry("Cloth"),"a boss click closes the menu")
     search:SetText(tostring(plate)) advance(1)
     only(plate)
@@ -4277,6 +4286,193 @@ local function testBrowserControls()
     print("Raid Browser type and slot filters and minimum width OK")
 end
 testBrowserControls()
+
+-- Raid Browser bosses are switches: several at once, All, Clear, one merged loot list.
+local function testBossSwitches()
+    local saved={F.me.wishlist,IsAltKeyDown,C_Item.GetItemInfo,C_Item.GetItemInfoInstant}
+    local alt=false
+    IsAltKeyDown=function() return alt end
+    C_Item.GetItemInfo=function(id) return "Gear "..id,"[Gear "..id.."]",nil,nil,nil,nil,nil,nil,nil,123 end
+    F.me.wishlist={}
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+    local function press(w) assert(w).scripts.OnClick(w,"LeftButton") advance(1) end
+    local function named(text)
+        for _,w in ipairs(frames) do
+            if w.scripts.OnClick and w:visible() and w.label and w.label.value==text then return w end
+        end
+    end
+    local function said(text)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.value and tostring(w.value):find(text,1,true) then return w end
+        end
+    end
+    local function navRow(boss)
+        for _,w in ipairs(frames) do if w.box and w.entry==boss and w:visible() then return w end end
+    end
+    local function on(boss)
+        local row=assert(navRow(boss),boss.name)
+        assert(row.box.glyph:visible()==(row.variant=="on") and row.box.variant==(row.variant=="on" and "checked" or "check"))
+        return row.variant=="on"
+    end
+    local function rows()
+        local found={}
+        for _,w in ipairs(frames) do if w.levels and w:visible() then found[#found+1]=w end end
+        return found
+    end
+    local area
+    -- The whole list from top to bottom: item IDs, and boss names of the header rows.
+    local function listed()
+        area=rows()[1] and rows()[1].parent
+        if not area then return {} end
+        local out,seen={},{}
+        for _=1,15 do area.scripts.OnMouseWheel(area,1) end
+        for _=1,15 do
+            for _,w in ipairs(rows()) do
+                if not seen[w.entry] then
+                    seen[w.entry]=true
+                    local head=type(w.entry)=="table"
+                    assert(w.boss:visible()==head and w.pic:visible()==not head and (w.id==nil)==head)
+                    out[#out+1]=head and w.entry.boss.name or w.entry
+                end
+            end
+            area.scripts.OnMouseWheel(area,-1)
+        end
+        for _=1,15 do area.scripts.OnMouseWheel(area,1) end
+        return out
+    end
+    local function same(want)
+        local got=listed()
+        assert(#got==#want,#got.." rows, not "..#want)
+        for i,v in ipairs(want) do assert(got[i]==v,"row "..i..": "..tostring(got[i])) end
+    end
+    local function openRaid(raid)
+        for _,r in ipairs(F.raids) do
+            local b=named(r.name.." ("..r.size..")")
+            if b then press(b) break end
+        end
+        local last
+        for _,w in ipairs(frames) do
+            if w.scripts.OnClick and w:visible() and w.label and w.label.value==raid.name.." ("..raid.size..")" then last=w end
+        end
+        press(last)
+    end
+    local function heading(name)
+        for _,w in ipairs(frames) do
+            if w:visible() and w.value==name and w.relative==-31 then return true end
+        end
+    end
+    local barrow,hyjal,onyxia=F.raids[1],F.raids[2],F.raids[3]
+    openRaid(barrow)
+    local one,two,three=barrow.bosses[1],barrow.bosses[2],barrow.bosses[3]
+    press(named("Clear"))
+    for _,boss in ipairs(barrow.bosses) do assert(not on(boss)) end
+    assert(#rows()==0 and said("Pick one or more bosses") and not said("0 drops") and not named("Reset filters"))
+    assert(not named("Clear").enabled and not named("View boss demand").enabled)
+
+    -- Two bosses, ticked in the wrong order: the list still follows the boss list.
+    press(navRow(two))
+    assert(on(two) and not on(one) and heading(two.name) and named("View boss demand").enabled)
+    same(two.items)
+    press(navRow(one))
+    assert(on(one) and on(two) and not on(three))
+    local want={}
+    for _,id in ipairs(one.items) do want[#want+1]=id end
+    want[#want+1]=two.name
+    for _,id in ipairs(two.items) do want[#want+1]=id end
+    same(want)
+    assert(said(#one.items+#two.items.." drops") and heading(one.name))
+    -- The heading follows the boss at the top of the list, and a new choice scrolls up.
+    for _=1,20 do area.scripts.OnMouseWheel(area,-1) end
+    assert(heading(two.name) and rows()[1].entry~=one.items[1])
+    press(navRow(three))
+    assert(heading(one.name) and rows()[1].entry==one.items[1])
+    press(navRow(three))
+
+    -- Type and slot filters work on the merged list; a boss with nothing left has no row.
+    local cloth,ring=one.items[2],two.items[3]
+    C_Item.GetItemInfoInstant=function(id)
+        if id==cloth then return id,nil,nil,"INVTYPE_ROBE",nil,4,1 end
+        if id==ring then return id,nil,nil,"INVTYPE_FINGER",nil,4,0 end
+        return id,nil,nil,"INVTYPE_LEGS",nil,4,4
+    end
+    press(named("All slots")) press(named("Chest")) press(named("Rings"))
+    same({cloth,two.name,ring})
+    press(named("All types")) press(named("Cloth"))
+    same({cloth})
+    press(navRow(one))
+    assert(#rows()==0 and said("No items match these filters.") and heading(two.name))
+    press(named("Reset filters"))
+    same(two.items)
+    press(navRow(one))
+
+    -- Demand for several bosses lists what they drop together; one boss works as before.
+    press(named("View bosses demand"))
+    assert(F.lootVisible() and said("Selected bosses") and said("[Gear "..one.items[1].."]"))
+    click("Raid Browser") advance(1)
+    assert(on(one) and on(two),"the choice outlives another tab")
+    alt=true press(navRow(three)) alt=false
+    assert(F.lootVisible() and said(three.name) and not said("Selected bosses"))
+    click("Raid Browser") advance(1)
+    assert(on(three) and not on(one) and not on(two),"Alt goes to that boss alone")
+
+    -- All ticks everything, Trash included; each raid keeps its own choice.
+    press(named("All"))
+    for _,boss in ipairs(barrow.bosses) do assert(on(boss)) end
+    assert(named("All").variant=="on" and barrow.bosses[#barrow.bosses].group)
+    press(navRow(two))
+    assert(not on(two) and named("All").variant~="on")
+    openRaid(onyxia)
+    assert(on(onyxia.bosses[1]),"a raid opens on its first boss")
+    openRaid(hyjal)
+    local shared,holders=266436,{}
+    for _,boss in ipairs(hyjal.bosses) do
+        for _,id in ipairs(boss.items) do if id==shared then holders[#holders+1]=boss end end
+    end
+    assert(#holders==3)
+    press(named("Clear"))
+    for _,boss in ipairs(holders) do press(navRow(boss)) end
+    -- A shared item is listed once, under the first boss, and names the others.
+    local times,ids=0,listed()
+    for _,id in ipairs(ids) do if id==shared then times=times+1 end end
+    assert(times==1)
+    for _=1,40 do
+        local row
+        for _,w in ipairs(rows()) do if w.id==shared then row=w end end
+        if row then
+            local text=row.source.value:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("%s+"," ")
+            assert(text:find("Also: "..holders[2].name..", "..holders[3].name,1,true),text)
+            times=0 break
+        end
+        area.scripts.OnMouseWheel(area,-1)
+    end
+    assert(times==0)
+    -- On a narrow page everything still stands inside its row.
+    F.resizeRaids(552,426) advance(1)
+    for _,w in ipairs(rows()) do
+        if w.id then assert(-w.source.relative+w.source.height<=w.height)
+        else assert(-w.boss.relative+18<=w.height) end
+    end
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+    openRaid(barrow)
+    assert(on(one) and not on(two) and on(three),"the choice of the first raid is kept")
+
+    -- A search hides the ticks; a boss clicked there is shown alone.
+    local search
+    for _,w in ipairs(frames) do
+        if w:visible() and w.scripts.OnTextChanged and w~=F.hub.input then search=w end
+    end
+    search:SetText(tostring(shared)) advance(1)
+    assert(not on(one) and not said("Also:") and named("View results demand"))
+    press(navRow(two))
+    assert(search:GetText()=="" and on(two) and not on(one) and not on(three))
+    same(two.items)
+    F.hub.close()
+    F.me.wishlist,IsAltKeyDown,C_Item.GetItemInfo,C_Item.GetItemInfoInstant=saved[1],saved[2],saved[3],saved[4]
+    print("Raid Browser boss switches: several, All, Clear, filters, shared items and demand OK")
+end
+testBossSwitches()
 
 local function testTierPiece()
     local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece}

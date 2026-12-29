@@ -15,6 +15,7 @@ local function shot(name) wait(1) draw() saveScene(name) end
 local total = rows()
 
 -- WL-14: each row names the type beside its slot.
+click("Clear") -- bosses are switches: leave only the next one
 click("Well of Sorrow")
 shot("types-on-rows")
 expect(find("Legs · "), "armour rows name their type")
@@ -24,6 +25,7 @@ F.refresh()
 shot("types-on-rows-narrow")
 F.resizeRaids(F.hub.body.w, F.hub.body.h)
 F.refresh()
+click("Clear")
 click("Chillhowl")
 
 click("All types")

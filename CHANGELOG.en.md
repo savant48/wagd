@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.40
+- Raid Browser: bosses now have ticks. A click adds or removes a boss, so you can see the loot of several bosses together. All and Clear are above the boss list.
+- The type and slot filters work on the shared list. Loot is grouped by boss; an item that several ticked bosses drop is listed once, with "Also: …".
+- View bosses demand shows the demand for the loot of every ticked boss. Alt-click on a boss still opens the demand for that boss alone.
+- The choice is remembered for each raid until you log out or `/reload`.
+
 ## 1.4.38
 - The wide roster window no longer says that tanks or healers are missing: how many to take is up to the raid leader. "needs TANK", "Missing" at the top and the list of players who fit are gone. Free places are still shown.
 

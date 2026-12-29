@@ -9,6 +9,7 @@ local function show(width, name)
     F.refresh()
     shot(name)
 end
+click("Clear") -- bosses are switches: leave only the next one
 click("Well of Sorrow")
 show(nil, "sorrow")
 expect(find("+29 Healing"), "Moonmist Mask writes its fifth stat")
@@ -17,7 +18,6 @@ show(552, "sorrow-narrow")
 -- The longest lines: Onyxia drops items with seven stats.
 click("Barrow Deeps (10)")
 click("Onyxia's Lair (40)")
-click("Onyxia")
 show(nil, "onyxia")
 expect(find("Spell Penetration"), "the seventh stat is written")
 show(700, "onyxia-700")

@@ -5,8 +5,10 @@ local ensure, warming
 -- "broken": a part of the window failed; its frames are half made until /reload.
 local broken, queued, driving
 local test, savedView
-local tab, viewed, selected = 1, nil, F.raids[1].bosses[1]
+local tab, viewed = 1, nil
 local raid = F.raids[1]
+-- The bosses ticked in the Raid Browser: a set per raid, kept until /reload.
+local ticked = {}
 local lootTitle, drops, focus, all
 -- The item Demand was opened for: "only my wishes" never hides it.
 local asked
@@ -371,7 +373,10 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
                 if row.hovered and row.id and row:IsVisible() and row:IsMouseOver() then tooltip(row) end
             end
         end
-        footer:SetText(#data == 0 and "" or color(("%d - %d  /  %d"):format(offset+1,math.min(offset+visible,#data),#data),muted))
+        if area.painted then area.painted(data[offset+1]) end
+        local first,last,total=offset+1,math.min(offset+visible,#data),#data
+        if area.span and total>0 then first,last,total=area.span(first,last,total) end
+        footer:SetText(total == 0 and "" or color(("%d - %d  /  %d"):format(first,last,total),muted))
         if pages then pages() end
     end
     local function move(delta)
@@ -733,8 +738,38 @@ local function filterItems(ids,armor,slots)
     return results,pending
 end
 
+-- One loot list out of several bosses, in their order. An item two of them drop is
+-- listed once, under the first: "owner" names that boss, "also" the others.
+local function mergeLoot(bosses)
+    local ids,owner,also={},{},{}
+    for _,boss in ipairs(bosses) do
+        for _,id in ipairs(boss.items) do
+            if not owner[id] then
+                owner[id]=boss
+                ids[#ids+1]=id
+            elseif owner[id]~=boss then
+                also[id]=also[id] or {}
+                table.insert(also[id],boss.name)
+            end
+        end
+    end
+    return ids,owner,also
+end
+
 local function buildBrowser(page)
     local previous, query, results = nil, "", {}
+    -- What the ticked bosses drop; "several" is set only while their lists are merged.
+    local loot, owner, also, several = {}, {}, {}, false
+    -- A raid opens on its first boss.
+    local function picks()
+        if not ticked[raid] then ticked[raid]={[raid.bosses[1]]=true} end
+        return ticked[raid]
+    end
+    local function chosen()
+        local set,bosses=picks(),{}
+        for _,boss in ipairs(raid.bosses) do if set[boss] then bosses[#bosses+1]=boss end end
+        return bosses
+    end
     local armor, slotFilter, previousArmor, previousSlot
     -- A new set per click, so that a changed filter is a changed value.
     local function flip(set,value)
@@ -751,6 +786,7 @@ local function buildBrowser(page)
     local bossY=panelY
     local bossPanel=panel(page,0,bossY,258,raidPageHeight-bossY)
     style(bossPanel,"panel")
+    local allBosses,noBosses
     function page.resize(_,height)
         frame:SetHeight(height-panelY)
         bossPanel:SetHeight(height-bossY)
@@ -789,7 +825,12 @@ local function buildBrowser(page)
     reset:Hide()
     local function demand(id)
         search:ClearFocus()
-        if query == "" then F.showLoot(selected.name,selected.items,id,raid,selected)
+        if query == "" then
+            local bosses=chosen()
+            if #bosses==1 then F.showLoot(bosses[1].name,bosses[1].items,id,raid,bosses[1])
+            elseif #bosses>1 then
+                F.showLoot(#bosses==#raid.bosses and raid.name or "Selected bosses",mergeLoot(bosses),id,raid)
+            end
         elseif #results > 0 then F.showLoot("Search results",results,id) end
     end
     local view = button(page,788,0,184,M.btnH,"View boss demand",function() demand() end)
@@ -868,20 +909,40 @@ local function buildBrowser(page)
         render()
     end)
     resetFilters:Hide()
-    local nav = list(page,8,34,242,448,12,function(row,w,h)
-        row.title=text(row,10,0,w-20,h)
+    -- Every change is a new set, so that a changed choice is a changed value.
+    local function tick(set)
+        ticked[raid]=set
+        clear()
+        closeMenus()
+        render()
+    end
+    allBosses=button(page,8,34,118,M.btnH,"All",function()
+        local set={}
+        for _,boss in ipairs(raid.bosses) do set[boss]=true end
+        tick(set)
+    end)
+    noBosses=button(page,132,34,118,M.btnH,"Clear",function() tick({}) end)
+    local nav = list(page,8,64,242,418,12,function(row,w,h)
+        row.box=pin(place(CreateFrame("Frame",nil,row),8,math.floor((h-16)/2),16,16),0)
+        row.box:EnableMouse(false)
+        F.hub.symbol(row.box,15,1,1,14,"checkMark")
+        row.title=pin(text(row,32,0,w-40,h))
         row:SetScript("OnClick",function(self)
-            selected=self.entry
-            clear()
-            closeMenus()
-            if altDown() then F.showLoot(selected.name,selected.items,nil,raid,selected) return end
-            render()
+            local boss=self.entry
+            -- A search hides the ticks, and Alt asks for one boss: both go to that boss alone.
+            if altDown() then
+                tick({[boss]=true})
+                F.showLoot(boss.name,boss.items,nil,raid,boss)
+            elseif query~="" then tick({[boss]=true})
+            else tick(flip(picks(),boss) or {}) end
         end)
     end,function(row,boss)
-        local on=query=="" and boss==selected
+        local on=query=="" and picks()[boss] or false
         active(row,on)
         if not on then style(row,"rowAlt") end
-        row.title:SetText(color("•   "..boss.name,on and gold or muted))
+        style(row.box,on and "checked" or "check")
+        row.box.glyph:SetShown(on)
+        row.title:SetText(color(boss.name,on and gold or muted))
     end)
     F.hub.closers[#F.hub.closers+1]=function()
         if not page:IsVisible() then return end
@@ -898,7 +959,7 @@ local function buildBrowser(page)
     style(picker,"popup")
     local function choose(r)
         closeMenus()
-        raid,selected=r,r.bosses[1]
+        raid=r
         picker:Hide()
         nav:update(r.bosses,true)
         clear()
@@ -971,12 +1032,21 @@ local function buildBrowser(page)
         c.statWidth,c.titleWidth=fit(c.width),(plus and not c.stacked) and fit(48) or fit(c.width)
         -- A search names the sources instead of the stats, on one line as before.
         local stats=query=="" and not F.questHead[id] and info and info[3] or ""
+        local others=several and also[id] and T("Also:").." "..table.concat(also[id],",  ")
         -- Measured on a line of the same font that is written again below: the stats keep theirs.
-        if stats~="" and measure(row.slotBelow,stats)>c.statWidth then
-            c.lines=wrapStats(row.slotBelow,stats,c.statWidth)
+        if others or stats~="" and measure(row.slotBelow,stats)>c.statWidth then
+            -- The other bosses of a shared item go on lines of their own, below the stats.
+            local function wrap()
+                c.lines=stats~="" and wrapStats(row.slotBelow,stats,c.statWidth) or {}
+                c.statLines=#c.lines
+                for _,line in ipairs(others and wrapStats(row.slotBelow,others,c.statWidth) or {}) do
+                    c.lines[#c.lines+1]=line
+                end
+            end
+            wrap()
             if #c.lines>2 then
                 c.tall,c.statWidth,c.titleWidth=true,fit(0),fit(0)
-                c.lines=wrapStats(row.slotBelow,stats,c.statWidth)
+                wrap()
                 c.height=31+#c.lines*statLine()+3
             end
         end
@@ -1013,7 +1083,7 @@ local function buildBrowser(page)
         end
         if c.lines then
             local text={}
-            for i,value in ipairs(c.lines) do text[i]=color(value,"statText") end
+            for i,value in ipairs(c.lines) do text[i]=color(value,i>c.statLines and gold or "statText") end
             row.source:SetText(table.concat(text,"\n"))
             put(row.source,48,c.tall and 31 or 14,c.statWidth,#text*statLine())
         else
@@ -1045,6 +1115,9 @@ local function buildBrowser(page)
         -- placeCaption sizes these two, the title and the stats on every draw.
         row.slot = shift(text(row,458,11,104,18,"","GameFontHighlightSmall","RIGHT"))
         row.slotBelow = shift(text(row,458,20,104,18,"","GameFontHighlightSmall","RIGHT"))
+        -- With several bosses ticked a row may name the boss of the rows below it.
+        row.boss = stretch(pin(text(row,4,0,674,18,"","GameFontNormal")))
+        font(row.boss,13,true)
         local bar=shift(panel(row,570,(h-36)/2,112,36))
         row.levels={}
         for p=1,3 do
@@ -1063,6 +1136,19 @@ local function buildBrowser(page)
             if not modified(self.id) then edit(self.id) end
         end)
     end,function(row,id)
+        local head=type(id)=="table" and id
+        row.boss:SetShown(head and true or false)
+        for _,part in ipairs({row.pic,row.title,row.source,row.gain,row.slot,row.slotBelow,row.levels[1]:GetParent()}) do
+            part:SetShown(not head)
+        end
+        row:EnableMouse(not head)
+        if head then
+            row.id,row.wishes=nil,nil
+            row.boss:SetText(head.boss.name.."   "..color(head.count.." "..T(head.count==1 and "drop" or "drops"),muted))
+            row.boss:SetPoint("TOPLEFT",4,-((row.listHeight or 40)-22))
+            style(row,"chromeless")
+            return
+        end
         local link, texture = item(id)
         local wish, info = F.me.wishlist[id], F.englishItems[id]
         row.id=id
@@ -1087,21 +1173,75 @@ local function buildBrowser(page)
         style(row,wish and "wishP"..wish.p or "item")
     end,nil,42)
     -- One height for the whole list: that of its longest stats at this width.
+    -- Scrolling asks again on every notch, and a whole raid is long: the answer is kept
+    -- until the next render, width or text size.
+    local stepFor,stepRatio,stepFactor,stepHeight
     items.rowStep=function(row,entries)
+        local ratio,factor=items.raidRatio or 1,textFactor()
+        if stepFor==entries and stepRatio==ratio and stepFactor==factor then return stepHeight end
         local height=0
         if query=="" then
+            local badges=F.flb.badges()
             for _,id in ipairs(entries) do
-                local plus=F.flb.badges() and F.flb.upgrade(id)
-                height=math.max(height,rowCaption(row,id,plus and ("+%.1f"):format(plus)).height)
+                if type(id)=="number" then
+                    -- Rating an item is slow, so only a row that a badge could make taller is rated.
+                    local own=rowCaption(row,id,badges and "+99.9" or nil).height
+                    if own>height and badges then
+                        local plus=F.flb.upgrade(id)
+                        own=rowCaption(row,id,plus and ("+%.1f"):format(plus)).height
+                    end
+                    height=math.max(height,own)
+                end
             end
         end
-        return height+2
+        stepFor,stepRatio,stepFactor,stepHeight=entries,ratio,factor,height+2
+        return stepHeight
+    end
+    -- The heading names the boss of the top row, so the boss stays known while scrolling.
+    local headingText=""
+    items.painted=function(first)
+        local boss=several and first and (type(first)=="table" and first.boss or owner[first])
+        heading:SetText(boss and boss.name or headingText)
+    end
+    -- The page line counts drops, not the rows with a boss name between them.
+    local headings={}
+    items.span=function(first,last,total)
+        if not several then return first,last,total end
+        local before,within=0,0
+        for _,at in ipairs(headings) do
+            if at<first then before=before+1 elseif at<=last then within=within+1 end
+        end
+        return first-before,last-before-within,total-#headings
+    end
+    -- The drops with a row naming the boss before each of the next bosses; the first
+    -- one stands in the heading above the list.
+    local function grouped(ids)
+        local entries,last,group={},nil,nil
+        headings={}
+        for _,id in ipairs(ids) do
+            local boss=owner[id]
+            if boss~=last then
+                group={boss=boss,count=0}
+                if last then
+                    entries[#entries+1]=group
+                    headings[#headings+1]=#entries
+                end
+                last=boss
+            end
+            group.count=group.count+1
+            entries[#entries+1]=id
+        end
+        return entries
     end
     page.render = function()
         dropdown.label:SetText(raid.name.." ("..raid.size..")")
         local searching = query ~= ""
         local pending
-        results,pending=searchItems(searching and order or selected.items,query)
+        local bosses,set=chosen(),picks()
+        local none=not searching and #bosses==0
+        several=not searching and #bosses>1
+        loot,owner,also=mergeLoot(bosses)
+        results,pending=searchItems(searching and order or loot,query)
         local unfiltered=#results
         local waiting
         results,waiting=filterItems(results,armor,slotFilter)
@@ -1112,23 +1252,26 @@ local function buildBrowser(page)
         active(slotButton,slotFilter~=nil)
         paintMenu(armorMenu,armorChoices,armor)
         paintMenu(slotMenu,slotChoices,slotFilter)
-        heading:SetText(searching and T("All raids") or selected.name)
+        headingText=searching and T("All raids") or #bosses==1 and bosses[1].name or raid.name
+        active(allBosses,not searching and #bosses==#raid.bosses)
+        noBosses:SetEnabled(#bosses>0)
         local unit = searching and (#results == 1 and " "..T("match") or " "..T("matches")) or (#results == 1 and " "..T("drop") or " "..T("drops"))
-        count:SetText(color(#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))
-        view.label:SetText(searching and T("View results demand") or T("View boss demand"))
-        -- Boss demand covers the whole boss; search demand only the listed results.
-        view:SetEnabled(not searching or #results > 0)
-        local filtered=(armor~=nil or slotFilter~=nil) and #results==0 and (unfiltered>0 or not searching)
+        count:SetText(none and "" or color(#results..unit..(pending and "  /  "..T("Loading...") or ""),muted))
+        view.label:SetText(searching and T("View results demand") or T(several and "View bosses demand" or "View boss demand"))
+        -- Boss demand covers everything the ticked bosses drop; search demand only the listed results.
+        view:SetEnabled(not none and (not searching or #results > 0))
+        local filtered=not none and (armor~=nil or slotFilter~=nil) and #results==0 and (unfiltered>0 or not searching)
         local message=""
-        if #results==0 then
+        if none then message=T("Pick one or more bosses on the left to see their loot.")
+        elseif #results==0 then
             message=pending and T(filtered and "Loading item data..." or "Loading item names...")
                 or T(filtered and "No items match these filters." or "No matching loot in any raid.")
         end
         empty:SetText(message~="" and color(message,muted) or "")
         resetFilters:SetShown(filtered)
         nav:update(raid.bosses)
-        local key = searching and query or selected
-        items:update(results,previous ~= key or previousArmor ~= armor or previousSlot ~= slotFilter)
+        local key = searching and query or set
+        items:update(several and grouped(results) or results,previous ~= key or previousArmor ~= armor or previousSlot ~= slotFilter)
         previous,previousArmor,previousSlot = key,armor,slotFilter
     end
 end
