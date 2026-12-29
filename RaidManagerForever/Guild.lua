@@ -131,7 +131,7 @@ local function onFight(fn) windowFight={id=H.modalID,fn=fn} fn() end
 local function fight(on)
     G.setFighting(on)
     if on then H.cancelDrag() end
-    if not G.active() or not F.mainVisible() or H.section~=2 then return end
+    if not G.active() or not F.mainVisible() or H.section~=2 and H.section~=H.BOARD then return end
     if H.overlay.frame:IsShown() then
         H.stale=true
         if windowFight and windowFight.id==H.modalID then windowFight.fn() end
@@ -773,27 +773,38 @@ end
 local function spot(g,id)
     return has(g.core,id) and "core"..placeOf(g,S.people[id]) or has(g.bench,id) and "bench" or nil
 end
--- Lets a player's card be dragged. "from" is the list it is taken out of.
-local function draggable(s,box,g,p,from,at)
-    if not canEdit() or G.fighting() then return end
-    s:grab(box,{roster=g.id,name=p.name,from=from,at=at,h=29,paint=function(ghost,w,h)
+-- The copy of a player's card that follows the mouse.
+local function carried(p)
+    return function(ghost,w,h)
         F.ui.style(ghost:box(0,0,w,h,H.classTint(p)),H.classTint(p),"found")
         local room=w-(p.off and 90 or 50)
         local label=ghost:label(6,0,room,h,H.name(p),white,H.measure(p.name,11)>room and 9 or 11)
         local x=math.min(room,label:GetStringWidth())+14
         ghost:role(x,7,p.main)
         ghost:role(x+40,7,p.off,true)
-    end})
+    end
+end
+-- Lets a player's card be dragged. "from" is the list it is taken out of.
+local function draggable(s,box,g,p,from,at)
+    if not canEdit() or G.fighting() then return end
+    s:grab(box,{roster=g.id,name=p.name,from=from,at=at,h=29,paint=carried(p)})
 end
 -- The roster and the rights are looked up again: both may have changed under the hand.
+local function changeable(id)
+    local r=G.db.ROSTERS[id]
+    if not r or r.deleted then F.say("This roster was deleted.") return false end
+    if not G.manages(r) then F.say("You can no longer change this roster.") return false end
+    return true
+end
 local function drop(item,dest,role)
     if not live then return H.demo() end
-    local r=G.db.ROSTERS[item.roster]
-    if not r or r.deleted then return F.say("This roster was deleted.") end
-    if not G.manages(r) then return F.say("You can no longer change this roster.") end
+    if not changeable(item.roster) then return end
     if dest and not G.members[item.name] then return end
     G.move(item.roster,item.name,dest,role)
 end
+-- What the roster board (Board.lua) shares with this tab.
+G.desk={place=placeOf,schedule=scheduleText,carried=carried,changeable=changeable,peaceful=peaceful,edit=function(id) rosterModal(id) end,
+    view=function() view() return S,names,times,live end}
 local function memberCard(s,g,p,x,y,w,bench)
     draggable(s,s:glow(s:box(x,y,w,29,H.classTint(p))),g,p,bench and "bench" or "core",bench and "bench" or "core"..placeOf(g,p))
     local buttons=canEdit() and 49 or 0
@@ -1016,11 +1027,29 @@ H.builders[2]=function(s)
         s:badge(x+step-40,7,25,17,g.size,gold,"badgeGold")
         s:label(x+10,26,step-28,20,T("Members").."  "..(#g.core+#g.bench),muted,11)
     end
-    if not live or G.edit() then s:button(5*step,0,w-5*step,total<=5 and 52 or F.ui.M.btnH,"+   "..T("Create roster"),rosterModal,"soft") end
-    if total>5 then
-        local arrow=math.min(50,math.floor((w-5*step-4)/2))
-        s:button(5*step,32,arrow,21,"‹",function() firstCard=math.max(1,firstCard-1) H.redraw() end)
-        s:button(5*step+arrow+4,32,arrow,21,"›",function() firstCard=firstCard+1 H.redraw() end)
+    -- Every roster of one size side by side.
+    local sideW=w-5*step
+    local third=math.floor((sideW-8)/3)
+    for i,size in ipairs({10,20,40}) do
+        local any=false
+        for n=1,total do any=any or S.groups[n].size==size end
+        local b=s:button(5*step+(i-1)*(third+4),0,third,24,T("All %ds"):format(size),function() G.board.open(size) end,"plain",nil,false,10)
+        b:SetEnabled(any)
+        b:SetAlpha(any and 1 or .4)
+        b.enter=function()
+            GameTooltip:SetOwner(b,"ANCHOR_BOTTOM")
+            GameTooltip:SetText(T("Open all %d-player rosters"):format(size),1,1,1)
+            GameTooltip:Show()
+        end
+        b:SetScript("OnLeave",hideTip)
+    end
+    local arrows=total>5 and 44 or 0
+    if not live or G.edit() then
+        s:button(5*step,28,sideW-arrows,24,(arrows>0 and "+ " or "+   ")..T("Create roster"),rosterModal,"soft",nil,false,arrows>0 and 10 or nil)
+    end
+    if arrows>0 then
+        s:button(w-40,28,18,24,"‹",function() firstCard=math.max(1,firstCard-1) H.redraw() end)
+        s:button(w-18,28,18,24,"›",function() firstCard=firstCard+1 H.redraw() end)
     end
     local left=math.floor((w-15)*7/12)
     local x=left+15

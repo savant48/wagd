@@ -284,6 +284,16 @@ function G.move(id,name,dest,role)
     if next(best) then r.progress=best end
     G.put("ROSTERS",id,r,"ROSTER_UPD",3)
 end
+-- From one roster into another: two ordinary records. The new place comes first, so a
+-- change that is refused leaves the player where they were.
+function G.shift(from,to,name,dest,role)
+    local r=G.db.ROSTERS[to]
+    if from==to or not r or r.deleted or G.fighting() then return end
+    G.move(to,name,dest,role)
+    for _,n in ipairs(G.db.ROSTERS[to][dest]) do
+        if n==name then return G.move(from,name) end
+    end
+end
 -- Who may give a roster away: an officer, or the raid leader who owns it.
 function G.transferable(r) return G.admin(F.name) or r.owner==F.name and G.edit(r.owner) end
 -- Who may receive it: officers and raid leaders; a team's roster goes to nobody of another team.

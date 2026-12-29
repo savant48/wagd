@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.36
+- Rosters & Members: the All 10s, All 20s and All 40s buttons open a wide window with every roster of that size side by side.
+- Drag players there between rosters, to the Bench and back, and from the Unassigned list into a roster. Drop a player on Unassigned to take them off the roster. Changes apply at once; events already created stay as they are.
+- A red "needs TANK" shows who is missing. Click it for the players who fit: free ones, those already there in another role, and those in other rosters. A raid of 10 needs 2 tanks and 2 healers, 20 needs 2 and 5, 40 needs 4 and 10.
+- "2×" marks a player who is in two rosters of the same size.
+- Resize the window with the mouse; its size is saved separately. Escape or × goes back to Rosters & Members.
+
 ## 1.4.35
 - Rosters & Members: drag players with the mouse between TANK, HEAL, MDD and RDD, to the Bench and back, and from Guild members into the roster. Drag a player onto Guild members to take them off the roster.
 - A player can stand in any Core cell, not only the one of their role. A new event takes the role from the roster; the player's profile stays the same.
