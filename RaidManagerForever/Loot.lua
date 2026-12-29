@@ -191,8 +191,41 @@ local function sameKill(a,b)
     return a.name==b.name and (a.inferred or b.inferred or math.abs(a.at-b.at)<=120)
 end
 L.sameKill=sameKill
--- Takes from b what a lacks. Of two recipients the later one stays.
+-- How far apart two reports of one receipt can be.
+local SAME=60
+-- A trade or a correction: the later record took the place of the earlier recipient.
+local function replaced(later,winner)
+    for _,e in ipairs(later.log or {}) do
+        if e.winner and (e.by or e.from==winner) then return true end
+    end
+    return false
+end
+-- The recipient has this receipt on another copy already, or passed it on from there.
+local function placed(drops,lost)
+    for _,d in ipairs(drops) do
+        if d.id==lost.id then
+            for _,e in ipairs(d.log or {}) do if e.from==lost.winner then return true end end
+            if d.winner==lost.winner then
+                if math.abs((d.awarded or 0)-lost.awarded)<=SAME then return true end
+                for _,e in ipairs(d.log or {}) do if e.by and e.winner==lost.winner then return true end end
+            end
+        end
+    end
+    return false
+end
+-- How many copies a record holds for this receipt.
+local function receipts(drops,like)
+    local n=0
+    for _,d in ipairs(drops) do
+        if d.id==like.id and d.winner==like.winner and math.abs((d.awarded or 0)-(like.awarded or 0))<=SAME then n=n+1 end
+    end
+    return n
+end
+-- Takes from b what a lacks. Two who got the same copy on their own, not by a trade or a
+-- correction, got two copies: the earlier one moves to a free copy, when there is one.
 function L.mergeKill(a,b)
+    local displaced,had={},{}
+    for _,v in ipairs(a.drops) do had[#had+1]={id=v.id,winner=v.winner,awarded=v.awarded} end
     for name,class in pairs(b.players or {}) do a.players[name]=a.players[name] or class end
     for _,d in ipairs(b.drops) do
         local own
@@ -200,10 +233,36 @@ function L.mergeKill(a,b)
         if not own then
             a.drops[#a.drops+1]=d
             d.index=#a.drops
-        elseif d.winner and (not own.winner or (d.awarded or 0)>(own.awarded or 0)) then
-            local index=own.index
-            for k,v in pairs(d) do own[k]=v end
-            own.index=index
+        -- The two may number copies apart: a receipt a has on another copy is not a second one.
+        elseif d.winner and (own.winner==d.winner or receipts(had,d)<receipts(b.drops,d)) then
+            local newer=not own.winner or (d.awarded or 0)>(own.awarded or 0)
+            if own.winner and own.winner~=d.winner then
+                local first,later=own,d
+                if not newer then first,later=d,own end
+                if not replaced(later,first.winner) then
+                    displaced[#displaced+1]={id=first.id,winner=first.winner,awarded=first.awarded or 0,
+                        row=first.rows and first.rows[first.winner]}
+                end
+            end
+            if newer then
+                local index=own.index
+                for k,v in pairs(d) do own[k]=v end
+                own.index=index
+            end
+        end
+    end
+    -- After every recipient of b is in place: a copy that looked free may be taken by now.
+    for _,lost in ipairs(displaced) do
+        if not placed(a.drops,lost) then
+            for _,d in ipairs(a.drops) do
+                if d.id==lost.id and not d.winner then
+                    d.winner,d.awarded=lost.winner,lost.awarded
+                    d.log=d.log or {}
+                    d.log[#d.log+1]={at=lost.awarded,winner=lost.winner}
+                    d.rows[lost.winner]=d.rows[lost.winner] or lost.row
+                    break
+                end
+            end
         end
     end
     if a.inferred and not b.inferred then a.id,a.at,a.inferred=b.id,b.at,nil end
@@ -896,9 +955,9 @@ function L.candidate(b,d,name)
 end
 -- Which reports of an item were heard: chat, the encounter event, the Master Looter's client.
 local heard=setmetatable({},{__mode="k"})
-local function award(d,name,from)
-    d.winner,d.awarded=name,now()
-    d.log[#d.log+1]={at=now(),winner=name,from=from}
+local function award(d,name,from,when)
+    d.winner,d.awarded=name,when or now()
+    d.log[#d.log+1]={at=d.awarded,winner=name,from=from}
     L.bindings[d]=nil
     if L.pending and L.pending.drop==d then L.pending=nil end
     F.refresh()
@@ -944,18 +1003,49 @@ local function sendAward(b,d)
     for _,v in ipairs(b.drops) do if v.id==d.id then copies=copies+1 end end
     if copies>1 then L.say(table.concat({"W",b.wire or b.at,d.id,numberOf(b,d),d.winner},":")) end
 end
-function L.received(name,id,link,source)
-    source=source or "chat"
-    local run=L.run or F.raiding() and pausedRun()
-    local last=run and run.bosses[#run.bosses]
-    if not last then return end
-    -- Another report of an item that is already on record.
+-- The receipt the recipient tells about is on record already. One report matches one copy.
+local function claimed(run,name,id,when)
+    local match
     for _,boss in ipairs(run.bosses) do
         for _,v in ipairs(boss.drops) do
             local known=heard[v]
-            if v.id==id and v.winner==name and known and not known[source] and now()-v.awarded<=10 then
-                known[source]=true
-                return
+            if v.id==id then
+                for _,e in ipairs(v.log) do
+                    if e.winner==name and math.abs(e.at-when)<=SAME then
+                        if known and known.own==when then return true end
+                        if not (known and known.own) then match=match or v end
+                    end
+                end
+            end
+        end
+    end
+    if not match then return false end
+    heard[match]=heard[match] or {}
+    heard[match].own=when
+    return true
+end
+-- when: the time of the receipt, given by the recipient's own report (source "own").
+function L.received(name,id,link,source,when)
+    source=source or "chat"
+    local run=L.run or F.raiding() and pausedRun()
+    if not run then return end
+    -- A report that waited for the chat to open must not land on a later kill.
+    local last
+    for _,boss in ipairs(run.bosses) do
+        if not when or boss.at<=when+SAME then last=boss end
+    end
+    if not last then return end
+    -- Another report of an item that is already on record.
+    if when then
+        if claimed(run,name,id,when) then return end
+    else
+        for _,boss in ipairs(run.bosses) do
+            for _,v in ipairs(boss.drops) do
+                local known=heard[v]
+                if v.id==id and v.winner==name and known and not known[source] and now()-v.awarded<=10 then
+                    known[source]=true
+                    return
+                end
             end
         end
     end
@@ -966,7 +1056,7 @@ function L.received(name,id,link,source)
         local boss=run.bosses[i]
         if pending then
             if boss.drops[pending.index]==pending then b,d=boss,pending break end
-        elseif not boss.closed then
+        elseif not boss.closed and (not when or boss.at<=when+SAME) then
             d=findDrop(boss,id,1,true)
             if d then b=boss break end
         end
@@ -982,7 +1072,7 @@ function L.received(name,id,link,source)
             b.inferred=true
         end
         -- Known loot of this very boss can come late; anything else only right after the kill.
-        if b==last and b.closed or b.name~=sources[id] and now()-b.at>=900 then return end
+        if b==last and b.closed or b.name~=sources[id] and (when or now())-b.at>=900 then return end
         d=addDrop(b,F,id)
         if L.boss==b and not L.drop then L.select(run,b,d) end
     end
@@ -992,9 +1082,12 @@ function L.received(name,id,link,source)
         if not member then return end
         d.rows[name]=snapshot(F,name,member.class,id)
     end
-    award(d,name)
+    award(d,name,nil,when)
     if L.boss==b and L.drop==d and L.leader(b) then L.next(b,d) end
-    heard[d]={[source]=true}
+    heard[d]={[source]=when or true}
+    -- Loot lines reach only those nearby, so the recipient tells the raid. Without it others
+    -- count the next copy of this item as the first one.
+    if name==F.name and not when then L.say("G:"..d.awarded..":"..id) end
     sendAward(b,d)
     F.guild.finish(b,run)
 end
@@ -1331,7 +1424,7 @@ end
 function L.receive(sender,packet)
     local member=F.roster[sender]
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
-    local kind,stamp,body=packet:match("^([PVRNWTQBODMXA]):(%d+):(.+)$")
+    local kind,stamp,body=packet:match("^([PVRNWTQBODMXAG]):(%d+):(.+)$")
     stamp=tonumber(stamp)
     if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
@@ -1356,6 +1449,12 @@ function L.receive(sender,packet)
     if kind=="T" then
         local id,to=body:match("^(%d+):(.+)$")
         if id then traded(sender,to,tonumber(id)) end
+        return
+    end
+    -- A raider tells what they received. Only about themselves: the sender is the recipient.
+    if kind=="G" then
+        local id=tonumber(body:match("^%d+$"))
+        if id and wearable(id) then F.recordLoot(F,sender,id,nil,"own",stamp) end
         return
     end
     -- Any raider may tell what dropped.
