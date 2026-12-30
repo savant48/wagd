@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.46
+- Looking for Group: when you are already in a group, its card says "You are in this group" instead of Want to join. Those already in a group get no icon about it.
+- The leader no longer gets requests from people who are already in the group.
+- The Join request window closes by itself once the request is gone, for example when the player was invited the usual way. Its buttons used to do nothing.
+
 ## 1.4.45
 - Settings: the Request Feature button and its link are gone.
 

@@ -175,6 +175,8 @@ local function place(g)
     if gone[g.leader]==g.id then return end
     for _,e in ipairs(g.s) do if e.n==F.name then return e end end
 end
+-- The game's group decides whether I am in theirs: the member list of a listing may lag behind.
+local function together(leader) return F.roster[leader]~=nil end
 function LFG.defaults()
     local members=party()
     return free({TANK=1,HEAL=1,DPS=3},members),members
@@ -189,6 +191,8 @@ function LFG.count()
     return n
 end
 local function redraw()
+    -- The request may be gone by now: its window goes with it.
+    if popupData and popupData.kind=="join" then paintPopup() end
     if H.win and H.win:IsShown() then
         if drawnCount~=LFG.count() then H.refreshNav() end
         if H.section==SECTION and not H.overlay.frame:IsShown() then H.redraw() end
@@ -244,11 +248,13 @@ local function publish(force)
     local members=party()
     -- Held places do not close it: the group is full once the people are in it.
     if #members>5 or total(free(ad.want,members))==0 then LFG.close(true) return end
+    local came=false
     for _,m in ipairs(members) do
         local _,i=signed(ad,m.n)
         if i then table.remove(ad.s,i) end
-        ad.q[m.n]=nil
+        if ad.q[m.n] then ad.q[m.n],came=nil,true end
     end
+    if came then redraw() end
     local left=free(ad.want,everyone(members,ad.s))
     local state=fingerprint(members,ad.s,left)
     local changed=state~=sentState
@@ -387,7 +393,7 @@ function handlers.LFG_SET(p,n,ch)
     local key=n..":"..g.id
     if not known[key] then
         known[key]=true
-        if not visible() then unseen[n]=true end
+        if not visible() and not together(n) then unseen[n]=true end
     end
     schedule()
     redraw()
@@ -409,6 +415,11 @@ function handlers.LFG_JOIN(p,n,ch)
     if ch~="WHISPER" or type(p.id)~="number" or not roleVariant[p.role] then return end
     local ad=mine()
     if not ad or ad.id~=p.id then reply(n,p.id,"CLOSED") return end
+    -- Already in the group: earlier versions still offer the button. INVITED is the one answer
+    -- they all know that ends their request.
+    for _,m in ipairs(party()) do
+        if m.n==n then reply(n,p.id,"INVITED") return end
+    end
     local own=signed(ad,n)
     if own then
         -- Asked again: an earlier version shows no answer, a newer one may have missed it.
@@ -487,7 +498,7 @@ end
 function LFG.accept(name)
     local ad=mine()
     local request=ad and ad.q[name]
-    if not request then return end
+    if not request then settled(name) return end
     local left=vacant(ad)
     if total(left)==0 then
         ad.q[name]=nil
@@ -512,9 +523,9 @@ local function call(ad,e)
 end
 function LFG.invite(name)
     local ad=mine()
-    if not ad then return end
+    if not ad then settled(name) return end
     local own,request=signed(ad,name),ad.q[name]
-    if not own and not request then return end
+    if not own and not request then settled(name) return end
     if not (C_PartyInfo and C_PartyInfo.InviteUnit) then F.say("Inviting is unavailable.") return end
     if own then
         if #party()>=5 then F.say("The group has no free seat.") return end
@@ -565,7 +576,7 @@ function LFG.remove(name)
 end
 function LFG.decline(name)
     local ad=mine()
-    if not ad or not ad.q[name] then return end
+    if not ad or not ad.q[name] then settled(name) return end
     ad.q[name]=nil
     reply(name,ad.id,"DECLINED")
     settled(name)
@@ -573,6 +584,7 @@ end
 function LFG.join(leader,role)
     local g=groups[leader]
     if not g or not roleVariant[role] or not LFG.on() then return end
+    if together(leader) then redraw() return end
     replies[leader],gone[leader]=nil,nil
     joined[leader]={id=g.id,at=GetTime()}
     G.message({c="LFG_JOIN",id=g.id,role=role,v=1},leader)
@@ -610,6 +622,10 @@ local function prune()
         elseif silent and not g.away then
             -- My place is held: the leader may well be back before the start.
             g.away,changed=true,true
+        end
+        -- In their group: the request is over and the listing is no news.
+        if together(leader) and (joined[leader] or unseen[leader]) then
+            joined[leader],unseen[leader],changed=nil,nil,true
         end
     end
     local ad=mine()
@@ -665,6 +681,10 @@ local function drawn()
     local parts={}
     local ad=mine()
     if ad then for _,e in ipairs(ad.s) do parts[#parts+1]=e.n..(standing(e)) end end
+    local with={}
+    for leader in pairs(groups) do if together(leader) then with[#with+1]="="..leader end end
+    table.sort(with)
+    for _,leader in ipairs(with) do parts[#parts+1]=leader end
     return table.concat(parts,";")
 end
 local function beat()
@@ -1139,13 +1159,14 @@ local function card(list,g,top,w,own)
         local state=mineJoin and mineJoin.state
         -- A leader who takes sign-ups keeps the request; an earlier version may be asked again after a minute.
         local pending=mineJoin and not state and (g.ahead or GetTime()-mineJoin.at<60)
-        local note=state=="INVITED" and "Invited" or (held or state=="ACCEPTED") and "You are signed up"
+        local inside=together(g.leader)
+        local note=inside and "You are in this group" or state=="INVITED" and "Invited" or (held or state=="ACCEPTED") and "You are signed up"
             or pending and "Request sent" or total(g.need)==0 and "Group is full"
         local b=list:button(126,top+buttonsY,150,M.btnH,T(note or "Want to join"),not note and function() rolePicker(g.leader) end or nil,
             note and "plain" or "primary")
         b:SetEnabled(not note)
         local x=282
-        if g.ahead and (held or pending or state=="ACCEPTED") then
+        if g.ahead and not inside and (held or pending or state=="ACCEPTED") then
             list:button(x,top+buttonsY,110,M.btnH,T(pending and "Cancel request" or "Leave"),function() LFG.leave(g.leader) end)
             x=x+120
         end
