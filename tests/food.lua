@@ -10,7 +10,7 @@ local clients,order,active={}, {}, nil
 local function enter(c)
     active=c
     names.player=c.name
-    names.NPC=c.partner
+    names.NPC=not c.nameless and c.partner or nil
 end
 ERR_TRADE_COMPLETE="Trade complete."
 function UnitClass(unit) local class=classes[names[unit] or ""] return class,class end
@@ -33,7 +33,7 @@ C_Container={
     GetContainerNumSlots=function(bag) return bag==0 and 16 or 0 end,
     GetContainerItemInfo=function(_,slot)
         local s=active.bags[slot]
-        return s and {itemID=s[1],stackCount=s[2]} or nil
+        return s and {itemID=s[1],stackCount=s[2],isLocked=s.locked} or nil
     end,
     PickupContainerItem=function(_,slot) active.cursor=active.bags[slot] active.from=slot end,
 }
@@ -42,10 +42,11 @@ function ClearCursor() active.cursor=nil end
 function ClickTradeButton(i)
     if active.refuse then return end
     active.slots[i],active.cursor=active.cursor,nil
-    if active.slots[i] then active.bags[active.from]=nil end
+    -- As in the game, the stack stays in the bag, locked, until the trade completes.
+    if active.slots[i] then active.slots[i].locked=true end
 end
 function GetTradePlayerItemLink(i) local s=active.slots[i] return s and "item:"..s[1] or nil end
-function GetTradePlayerItemInfo(i) local s=active.slots[i] return s and "Conjured" or nil end
+function GetTradePlayerItemInfo(i) local s=active.slots[i] if s then return "Conjured",1,s[2] end end
 methods.SetAttribute=function(self,k,v) assert(not (active and active.combat),"a secure button touched in combat") self[k]=v end
 
 -- A timer runs as the client that started it.
@@ -325,4 +326,125 @@ assert(hasText(anna,"FoodOrder","Sourdough ×1"))
 levels[LYRA]=30 as(anna,anna.food.add,"water") wait()
 press(anna,button(anna,"FoodOrder","Order (stacks: 2)")) wait()
 assert(hasText(lyra,"FoodQueue","Spring Water ×1, Rye ×1 · near") and hasText(anna,"FoodOrder","Spring Water ×1, Rye ×1"))
-print("mage food: opt-in, six slots, range, claims, trade fill and fallback, partial delivery, chat words, combat, party, ranks by level, own word, battleground OK")
+
+-- How a trade can end ---------------------------------------------------------
+local function home(chan)
+    for _,c in ipairs({lyra,anna,zed}) do c.raid=false fire(c,"GROUP_LEFT") end wait(2)
+    for _,c in ipairs({lyra,anna,zed}) do c.chan=chan or "RAID" c.near={} join(c) end wait(2)
+end
+classes[ANNA]="PRIEST" levels[ZED]=60 levels[LYRA]=60
+home()
+press(lyra,button(lyra,"FoodAsk","Yes")) press(zed,button(zed,"FoodAsk","Yes")) wait()
+lyra.near[ANNA],zed.near[ANNA],anna.near[LYRA]=true,true,true
+-- One water from Anna.
+local function ordered()
+    as(anna,anna.food.cancel) wait()
+    if not shown(anna,"FoodOrder") then as(anna,anna.food.toggle) wait() end
+    for i=6,2,-1 do as(anna,anna.food.take,i) end
+    as(anna,anna.food.request) wait()
+    assert(lyra.food.waiting()==1 and zed.food.waiting()==1,"no order")
+end
+local function open()
+    ordered()
+    lyra.slots,lyra.bags,lyra.partner={},{{8077,20}},ANNA
+    as(lyra,lyra.food.give,ANNA) fire(lyra,"TRADE_SHOW") wait(2)
+    assert(lyra.slots[1],"nothing was put in")
+    fire(lyra,"TRADE_PLAYER_ITEM_CHANGED",1) fire(lyra,"TRADE_ACCEPT_UPDATE",1,0) fire(lyra,"TRADE_ACCEPT_UPDATE",1,1)
+end
+local function closed() fire(lyra,"TRADE_CLOSED") end
+local function told() fire(lyra,"UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE) end
+local function taken()
+    lyra.slots={}
+    for i,s in pairs(lyra.bags) do if s.locked then lyra.bags[i]=nil end end
+end
+local function back()
+    lyra.slots={}
+    for _,s in pairs(lyra.bags) do s.locked=nil end
+end
+local function bagged() fire(lyra,"BAG_UPDATE_DELAYED") end
+local function left(n,why)
+    wait(3) assert(lyra.food.waiting()==n and zed.food.waiting()==n,why)
+    wait(35) assert(lyra.food.waiting()==n and zed.food.waiting()==n,why.." (after the repeat)")
+end
+open() closed() wait(3) taken() told() left(0,"the message came late")
+open() taken() fire(lyra,"TRADE_PLAYER_ITEM_CHANGED",1) closed() told() left(0,"the slots were emptied before the window closed")
+open() taken() fire(lyra,"TRADE_ACCEPT_UPDATE",0,0) told() closed() left(0,"the slots were emptied with the acceptance")
+open() taken() fire(lyra,"TRADE_ACCEPT_UPDATE",1,1) told() closed() left(0,"the slots were empty at the last acceptance")
+open() closed() wait(2) taken() bagged() left(0,"no message, but the stacks are gone")
+open() closed() taken() left(0,"no message and no bag event")
+-- The bags and the message both tell of the same trade: it counts once.
+ordered() as(anna,anna.food.cancel) wait() as(anna,anna.food.add,"water") as(anna,anna.food.add,"water") as(anna,anna.food.request) wait()
+lyra.slots,lyra.bags={},{{8077,20}} fire(lyra,"TRADE_SHOW") wait(2) fire(lyra,"TRADE_ACCEPT_UPDATE",1,1)
+local before=0
+for _,w in ipairs(frames) do if inside(zed,"FoodQueue",w) and w:visible() and type(w.value)=="string" then before=tonumber(w.value:match("^Mineral Water ×(%d) ")) or before end end
+closed() taken() bagged() told() wait(2)
+assert(before>1 and hasText(zed,"FoodQueue","Mineral Water ×"..(before-1).." · near"),"one trade was counted twice or not at all")
+-- Cancelled: accepted by me, the stack is still mine; a sip from another stack is not a trade.
+open() lyra.bags[2]={8077,20} closed() back() lyra.bags[2]={8077,19} bagged() left(1,"a cancelled trade was counted")
+-- Accepted, then taken out by hand and accepted empty.
+open() back() fire(lyra,"TRADE_ACCEPT_UPDATE",0,0) fire(lyra,"TRADE_PLAYER_ITEM_CHANGED",1)
+fire(lyra,"TRADE_ACCEPT_UPDATE",1,1) closed() told() left(1,"an empty trade was counted")
+-- Cancelled, then the same stack goes to somebody else at once.
+open() closed() back() lyra.partner=BJORN fire(lyra,"TRADE_SHOW") lyra.slots={lyra.bags[1]} lyra.bags[1].locked=true
+fire(lyra,"TRADE_ACCEPT_UPDATE",1,1) taken() fire(lyra,"TRADE_CLOSED") bagged() left(1,"another player's trade was counted")
+-- The surname is still loading: the player I pressed Give for. Later it loads by itself.
+lyra.nameless=true open() closed() taken() told() left(0,"the partner had no surname yet")
+ordered() wait(12) lyra.slots,lyra.bags,lyra.partner={},{{8077,20}},ANNA fire(lyra,"TRADE_SHOW")
+wait() lyra.nameless=nil wait(3) assert(lyra.slots[1],"the name that loaded late was not noticed")
+fire(lyra,"TRADE_ACCEPT_UPDATE",1,1) closed() taken() told() left(0,"the name loaded late")
+-- The buyer's repeat crossed the delivery, and a buyer who never heard of it hears it again.
+local sentR
+local send=C_ChatInfo.SendAddonMessage
+C_ChatInfo.SendAddonMessage=function(tag,text,channel)
+    if active==anna and text:match("^R:") then sentR=text end
+    return send(tag,text,channel)
+end
+open() closed() taken() told() wait()
+for _,c in ipairs({lyra,zed}) do fire(c,"CHAT_MSG_ADDON","RMFEat",sentR,"RAID",ANNA.."-Forever") end
+left(0,"a crossed repeat brought the order back")
+open() anna.deaf=true
+C_ChatInfo.SendAddonMessage=function(tag,text,channel)
+    if anna.deaf and text:match("^D:") then return 0 end
+    return send(tag,text,channel)
+end
+closed() taken() told() wait() anna.deaf=nil
+assert(button(anna,"FoodOrder","Cancel request") or anna.food.blocked()==nil)
+wait(45) as(anna,anna.food.toggle) wait()
+assert(lyra.food.waiting()==0 and not button(anna,"FoodOrder","Cancel request"),"the buyer still waits")
+C_ChatInfo.SendAddonMessage=send
+-- Another mage holds the order: what I gave by hand counts all the same.
+ordered() fire(lyra,"CHAT_MSG_ADDON","RMFEat","C:"..ANNA,"RAID",ZED.."-Forever")
+lyra.slots,lyra.bags={{8077,20,locked=true}},{{8077,20,locked=true}} fire(lyra,"TRADE_SHOW") wait()
+fire(lyra,"TRADE_ACCEPT_UPDATE",1,1) closed() taken() told() left(0,"given by hand")
+
+-- When the mage is asked --------------------------------------------------------
+local settings=lyra.guild.settings
+local function asked(when,chan,guildie)
+    settings.waterWhen=when
+    for _,c in ipairs({lyra,zed,anna}) do c.guild.settings=settings end
+    lyra.guild.members=guildie and {[LYRA]={},[ANNA]={}} or {[LYRA]={}}
+    home(chan)
+    return shown(lyra,"FoodAsk")
+end
+for _,v in ipairs({{nil,true,true,true,true},{"group",true,true,true,true},{"raid",false,false,true,true},
+    {"guild",false,true,false,true},{"raidguild",false,false,false,true},{"never",false,false,false,false},
+    {"from a newer version",true,true,true,true}}) do
+    local when=v[1]
+    for i,place in ipairs({{"PARTY",false},{"PARTY",true},{"RAID",false},{"RAID",true}}) do
+        assert(asked(when,place[1],place[2])==v[i+1],tostring(when).." "..place[1].." "..tostring(place[2]))
+    end
+end
+-- Never: nobody sees a mage; by hand it is asked, and Yes works as ever.
+assert(not asked("never","RAID",true) and not shown(anna,"WaterAlert"))
+as(lyra,lyra.food.toggle) wait() assert(shown(lyra,"FoodAsk"))
+press(lyra,button(lyra,"FoodAsk","Yes")) wait() assert(shown(anna,"WaterAlert") and shown(lyra,"FoodQueue"))
+wait(5) assert(shown(lyra,"FoodQueue"),"accepting goes on")
+home() assert(not shown(lyra,"FoodAsk"),"a new group: not asked again")
+-- A guildmate who comes later: the question comes with them, and goes with them.
+assert(not asked("guild","RAID",false))
+lyra.guild.members[ANNA]={} wait(2) assert(shown(lyra,"FoodAsk"))
+lyra.guild.members[ANNA]=nil wait(2) assert(not shown(lyra,"FoodAsk"))
+lyra.guild.members[ANNA]={} wait(2) press(lyra,button(lyra,"FoodAsk","Yes")) wait()
+lyra.guild.members[ANNA]=nil wait(5) assert(shown(lyra,"FoodQueue") and shown(anna,"WaterAlert"),"accepting ended by itself")
+settings.waterWhen=nil
+print("mage food: opt-in, six slots, range, claims, trade fill and fallback, partial delivery, chat words, combat, party, ranks by level, own word, battleground, ends of a trade, when to ask OK")
