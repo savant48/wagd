@@ -447,8 +447,51 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     return area
 end
 
+-- A window built when first asked for. The game may cut a long script short anywhere, so a
+-- window counts as made only after its last part, and one cut short is built anew.
+-- make(pause) builds it hidden, calls pause between parts and returns it. The result is
+-- called with "again": it returns the window, at once out of a fight; in a fight a part is
+-- built per frame, nil is returned, and "again" runs when the window is ready.
+local function staged(make)
+    local done,job,queued,ticking
+    local function part()
+        local ok,err=true
+        if coroutine.status(job)~="dead" then ok,err=coroutine.resume(job) end
+        if coroutine.status(job)~="dead" then return end
+        job=nil
+        if done then return end
+        queued=nil
+        if not ok then geterrorhandler()(err) end
+        F.say("The window could not be built. Open it again or type /reload.")
+    end
+    local function tick()
+        if job then
+            -- Scheduled before the part: a part cut short must not stop the rest.
+            C_Timer.After(0,tick)
+            part()
+            return
+        end
+        ticking=nil
+        local run=queued
+        queued=nil
+        if done and run then run() end
+    end
+    return function(again)
+        queued=nil
+        if done then return done end
+        if not job then job=coroutine.create(function() done=make(coroutine.yield) end) end
+        if InCombatLockdown and InCombatLockdown() then
+            queued=again
+            if not ticking then ticking=true C_Timer.After(0,tick) end
+            return
+        end
+        while job do part() end
+        return done
+    end
+end
+
 -- over: the level of a popup that has to lie over the main window, both being DIALOG.
-F.ui={M=M,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,staged=staged,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()

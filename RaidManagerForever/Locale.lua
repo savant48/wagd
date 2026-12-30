@@ -294,6 +294,7 @@ local uk = {
     ["%s is used by the game: %s. The addon takes it over while it is assigned here."] = "%s зайнято в грі: %s. Поки клавіша призначена тут, вона відкриватиме аддон.",
     ["Use it anyway"] = "Все одно призначити",
     ["Shortcuts cannot be changed in combat."] = "У бою змінювати клавіші не можна.",
+    ["The window could not be built. Open it again or type /reload."] = "Не вдалося зібрати вікно. Відкрийте його ще раз або введіть /reload.",
     ["The window could not be built. Type /reload."] = "Не вдалося зібрати вікно. Введіть /reload.",
     ["View demand"] = "Попит",
     ["Selected item"] = "Вибраний предмет",
