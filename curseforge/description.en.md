@@ -37,11 +37,13 @@ The addon never gives out loot by itself: a person always decides.
 ## Wishlist and gear
 - **Raid Browser:** loot of one boss or several in one list, with search and filters. Mark items P1, P2 or P3.
 - **Demand:** who wants which item and how much.
-- **My Character** and **Gear Check:** your gear and your guildmates' gear, with wished items marked.
+- **My Character** and **Gear Check:** your gear and your guildmates' gear with **GearScore** and wished items marked.
 - Tier 1 progress and wishlist export to CSV.
 - Optional: import best-in-slot lists from **Forever Leveling BiS**.
 
 ![Raid Browser with priorities](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/browser-en.png)
+
+![Your gear, wishes and GearScore](https://raw.githubusercontent.com/savant48/wagd/e2da863bfa501e7a1ab175e262e665fa4460b08a/curseforge/img/mychar-en.png)
 
 ## In the raid
 - **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants.
