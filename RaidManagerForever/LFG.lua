@@ -796,6 +796,8 @@ end
 -- Small window: post in the guild too, close with the game listing, a join request ------
 local function buildPopup()
     local f=CreateFrame("Frame","RaidManagerForeverLFGPopup",UIParent)
+    -- First of all: a script cut short must not leave an empty window on the screen.
+    f:Hide()
     f:SetSize(300,92)
     f:SetPoint("TOP",UIParent,"TOP",0,-228)
     f:SetFrameStrata("DIALOG")
@@ -821,7 +823,6 @@ local function buildPopup()
     U.style(f.yes,"primary")
     f.also=U.button(top,105,60,90,M.btnH,"",function() if f.other then f.other() end end)
     f.no=U.button(top,154,60,136,M.btnH,"",function() if f.refuse then f.refuse() end end)
-    f:Hide()
     return f
 end
 local function dismiss() popupData=nil paintPopup() end

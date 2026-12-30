@@ -447,8 +447,51 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     return area
 end
 
+-- A window built when first asked for. The game may cut a long script short anywhere, so a
+-- window counts as made only after its last part, and one cut short is built anew.
+-- make(pause) builds it hidden, calls pause between parts and returns it. The result is
+-- called with "again": it returns the window, at once out of a fight; in a fight a part is
+-- built per frame, nil is returned, and "again" runs when the window is ready.
+local function staged(make)
+    local done,job,queued,ticking
+    local function part()
+        local ok,err=true
+        if coroutine.status(job)~="dead" then ok,err=coroutine.resume(job) end
+        if coroutine.status(job)~="dead" then return end
+        job=nil
+        if done then return end
+        queued=nil
+        if not ok then geterrorhandler()(err) end
+        F.say("The window could not be built. Open it again or type /reload.")
+    end
+    local function tick()
+        if job then
+            -- Scheduled before the part: a part cut short must not stop the rest.
+            C_Timer.After(0,tick)
+            part()
+            return
+        end
+        ticking=nil
+        local run=queued
+        queued=nil
+        if done and run then run() end
+    end
+    return function(again)
+        queued=nil
+        if done then return done end
+        if not job then job=coroutine.create(function() done=make(coroutine.yield) end) end
+        if InCombatLockdown and InCombatLockdown() then
+            queued=again
+            if not ticking then ticking=true C_Timer.After(0,tick) end
+            return
+        end
+        while job do part() end
+        return done
+    end
+end
+
 -- over: the level of a popup that has to lie over the main window, both being DIALOG.
-F.ui={M=M,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,staged=staged,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()
@@ -1301,12 +1344,20 @@ function F.wishlistCSV(name,wishlist)
     return table.concat(rows,"\n"),#ids
 end
 
+-- The player whose list Export Wish List gives: the one on screen.
+local function exported()
+    if tab==5 then
+        local name=F.gear.selected()
+        return name,name and F.db[name]
+    end
+    return viewed,(test or F).db[viewed]
+end
 local function exportWishlist()
-    local record=(test or F).db[viewed]
+    local name,record=exported()
     if not record then return end
-    local csv,count=F.wishlistCSV(viewed,record.wishlist)
+    local csv,count=F.wishlistCSV(name,record.wishlist)
     local H=F.hub
-    local s=H.modal(740,450,T("Export Wish List").."   •   "..viewed)
+    local s=H.modal(740,450,T("Export Wish List").."   •   "..name)
     s:label(18,43,700,24,"CSV    /    "..F.wishCount(count),muted)
     s:box(18,74,704,306,"input")
     local list=s:scroll("wishlistCSV",29,84,685,286)
@@ -1373,9 +1424,7 @@ local function buildCharacter(page,options)
     style(chip,"card")
     local score=text(chip,0,0,1,1,"","GameFontNormal","CENTER")
     local totals=text(center,0,0,1,1,"",nil,"CENTER")
-    local back=button(center,0,0,1,M.btnH,"My character",function()
-        if test then selectTab(3) else F.showCharacter(F.name) end
-    end)
+    local back=button(center,0,0,1,M.btnH,"Back to loot",function() selectTab(3) end)
     local function change(b,mouse)
         if not b.id then return end
         if mouse=="RightButton" and own then edit(b.id)
@@ -1537,8 +1586,7 @@ local function buildCharacter(page,options)
         title:SetText(shown)
         -- The date has a line of its own, so it never breaks in the middle.
         stats:SetText(F.wishCount(count).."\n"..stamp(record.updatedAt))
-        back:SetShown(not options and (test~=nil or viewed~=F.name))
-        back.label:SetText(test and T("Back to loot") or T("My character"))
+        back:SetShown(not options and test~=nil)
         local member=state.roster[shown]
         if options then
             options.draw(model,shown)
@@ -2036,7 +2084,7 @@ render = function()
     local muteShare=F.chatLockdown()
     win.share:SetEnabled(not muteShare)
     win.share:SetAlpha(muteShare and .45 or 1)
-    win.export:SetShown(tab==2 and (test or F).db[viewed]~=nil)
+    win.export:SetShown((tab==2 or tab==5) and select(2,exported())~=nil)
     win.closeTest:SetShown(test~=nil)
     win.placeCorner()
     tabs[2].label:SetText(T(test and "Test Character" or "My Character"))
@@ -2405,34 +2453,43 @@ function F.showCharacter(name)
     if F.deferred(function() F.showCharacter(name) end) then return end
     if test and not test.db[name] then F.closeTestView() end
     F.nav.step(function()
-        viewed = name
-        selectTab(2)
+        -- My Character is always one's own; anybody else is looked at in Gear Check.
+        if test or name==F.name then
+            viewed=name
+            selectTab(2)
+        else
+            F.gear.open(name)
+            selectTab(5)
+        end
     end)
 end
 -- The raid pages for the history of the window (Nav.lua). Every list of drops is a page
--- of its own, and so is every character.
+-- of its own, and so is every player in Gear Check.
 local pageTitles={"Raid Browser","My Character","Demand","Set Priority","Gear Check"}
 F.raidPlace={
     test=function() return test~=nil end,
     blocked=function() return test~=nil or dialog:IsShown() end,
     id=function()
-        if tab==2 then return "1:2:"..tostring(viewed or F.name) end
+        if tab==5 then return "1:5:"..tostring(F.gear.selected()) end
         if tab==3 then return "1:3:"..tostring(drops)..":"..tostring(asked) end
         return "1:"..tab
     end,
-    title=function() return tab==2 and viewed and viewed~=F.name and viewed or pageTitles[tab] end,
+    title=function()
+        local other=tab==5 and F.gear.selected()
+        return other and other~=F.name and other or pageTitles[tab]
+    end,
     save=function()
         local page=pages[tab]
-        return {tab=tab,viewed=viewed,page=page.save and page.save()}
+        return {tab=tab,page=page.save and page.save()}
     end,
     load=function(p)
         local page=pages[p.tab]
-        if p.tab==2 then viewed=p.viewed end
+        if p.tab==2 then viewed=F.name end
         if p.page then page.load(p.page) end
         selectTab(p.tab)
         if p.page then page.scrolled(p.page) end
     end,
-    gone=function(p) return p.tab==2 and p.viewed and p.viewed~=F.name and not F.db[p.viewed] end,
+    gone=function(p) return p.tab==5 and p.page and F.gear.gone(p.page.selected) or false end,
 }
 -- Opened from the loot table, Settings returns to it when the window closes.
 function F.openSettings(fromLoot)

@@ -20,7 +20,9 @@ function R.lower(text)
 end
 
 local folded={}
--- Addon users whose full name contains the query, in name order.
+-- Opened from chat or Demand and not in the list by themselves: they stay until /reload.
+local guests={}
+-- Addon users and guests whose full name contains the query, in name order.
 function R.search(query)
     local G=F.guild
     local q=R.lower((query or ""):match("^%s*(.-)%s*$"))
@@ -28,6 +30,10 @@ function R.search(query)
     for name in pairs(G.members) do
         folded[name]=folded[name] or R.lower(name)
         if G.usesAddon(name) and G.personShown(name) and folded[name]:find(q,1,true) then found[#found+1]=name end
+    end
+    for name in pairs(guests) do
+        folded[name]=folded[name] or R.lower(name)
+        if F.db[name] and not (G.usesAddon(name) and G.personShown(name)) and folded[name]:find(q,1,true) then found[#found+1]=name end
     end
     table.sort(found,function(a,b) return folded[a]<folded[b] end)
     return found
@@ -40,12 +46,16 @@ local function worn(equip)
     end
 end
 
--- Gear comes only from the player's own addon, through the wishlist snapshot.
+-- Gear comes only from the player's own addon: the wishlist snapshot of the guild
+-- exchange, or a newer one shared in chat.
 function R.record(name)
     local db=F.guild.db
     if name==F.name and worn(F.me.equip) then return {equip=F.me.equip,source="own"} end
-    if not db then return end
-    local own=db.WISHLIST[name]
+    local shared=F.db[name]
+    local own=db and db.WISHLIST[name]
+    if name~=F.name and shared and worn(shared.equip) and shared.updatedAt>(own and own.updatedAt or 0) then
+        return {equip=shared.equip,source="chat",at=shared.updatedAt}
+    end
     if own and worn(own.equip) then return {equip=own.equip,source="self",at=own.updatedAt} end
 end
 
@@ -57,11 +67,10 @@ function R.age(at)
     return T("%d d ago"):format(math.floor(seconds/86400))
 end
 
--- Race and sex as the guild roster's GUID gives them; the client numbers sex 2
+-- Race and sex as the guild roster's GUID gives them, or the group; the client numbers sex 2
 -- for male and 3 for female.
 local function identity(name)
-    if not (GetGuildRosterInfo and GetPlayerInfoByGUID) then return end
-    for i=1,GetNumGuildMembers() do
+    for i=1,GetGuildRosterInfo and GetPlayerInfoByGUID and GetNumGuildMembers() or 0 do
         local row={GetGuildRosterInfo(i)}
         if F.guild.name(row[1])==name then
             local guid=row[17]
@@ -69,6 +78,17 @@ local function identity(name)
             local _,_,_,race,sex=GetPlayerInfoByGUID(guid)
             if not (F.readable(race) and F.readable(sex) and race) then return end
             return race,sex
+        end
+    end
+    -- Not in the guild: the group knows its own members, near or not.
+    for i=1,40 do
+        for _,unit in ipairs({"raid"..i,i<5 and "party"..i or nil}) do
+            if F.unitName(unit)==name and UnitRace and UnitSex then
+                local _,race=UnitRace(unit)
+                local sex=UnitSex(unit)
+                if F.readable(race) and F.readable(sex) and race then return race,sex end
+                return
+            end
         end
     end
 end
@@ -267,7 +287,7 @@ function R.build(page)
     local ui=F.ui
     local M,color,place,panel,text,button=ui.M,ui.color,ui.place,ui.panel,ui.text,ui.button
     local muted="94a3b8"
-    local query,selected="",nil
+    local query,selected,reveal="",nil,nil
 
     local field=panel(page,0,0,240,M.inputH)
     ui.style(field,"input")
@@ -294,11 +314,15 @@ function R.build(page)
         row.age.raidShift=w
         row:SetScript("OnEnter",function(self) ui.fullTip(self,self.name) end)
         row:SetScript("OnLeave",function() GameTooltip:Hide() end)
-        row:SetScript("OnClick",function(self) selected=self.entry page.render() end)
+        row:SetScript("OnClick",function(self)
+            selected=self.entry
+            page.render()
+            F.nav.refresh()
+        end)
     end,function(row,name)
         local member=F.guild.members[name]
         row.name:SetText(name)
-        ui.tint(row.name,F.hub.classHex(name,member and member.class))
+        ui.tint(row.name,F.hub.classHex(name,member and member.class or F.db[name] and F.db[name].class))
         local record=R.record(name)
         row.age:SetText(color(record and record.at and R.age(record.at) or record and "" or "—",muted))
         ui.active(row,name==selected)
@@ -384,7 +408,11 @@ function R.build(page)
         end
         local changed=shownQuery~=query
         shownQuery=query
-        members:update(found,changed)
+        -- A player opened from elsewhere may stand on another page of the list.
+        local at
+        for i,name in ipairs(found) do if reveal and name==selected then at=i end end
+        reveal=nil
+        members:update(found,changed,at)
 
         local known=selected and (selected==F.name or F.db[selected]) and true or false
         doll:SetShown(known)
@@ -396,6 +424,15 @@ function R.build(page)
         else
             empty:SetText(T(next(G.members) and "Nobody with the addon found." or "You are not in a guild."))
         end
+    end
+    -- The player on screen, for Export Wish List and the history of the window.
+    function R.selected() return selected end
+    function R.gone(name)
+        return name and name~=F.name and not F.db[name] and not F.guild.usesAddon(name) or false
+    end
+    function R.open(name)
+        guests[name]=true
+        query,selected,reveal="",name,true
     end
     page.save=function() return {query=query,selected=selected,members=members:scrolled()} end
     page.load=function(p) query,selected=p.query,p.selected end
