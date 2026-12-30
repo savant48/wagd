@@ -8,7 +8,7 @@ Open it with `/rmf`, **Shift+J** or the minimap button. The interface is in Engl
 
 Guild features work between members who have the addon. They share data with each other in game, without any website or sign-up.
 
-![Three rosters side by side](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/board-en.png)
+![Three rosters side by side](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/board-en.png)
 
 ## Raids and events
 - **Rosters:** core team and bench by role, raid days, raid leader and boss progress. Drag players with the mouse, or see all rosters of one size side by side.
@@ -17,7 +17,7 @@ Guild features work between members who have the addon. They share data with eac
 - **Teams:** a guild rank can be its own team with its own rosters and events.
 - **Attendance:** who came, and who confirmed but did not show up.
 
-![Raid calendar with player answers](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/calendar-en.png)
+![Raid calendar with player answers](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/calendar-en.png)
 
 ## Loot
 Works with **Master Loot**.
@@ -30,9 +30,9 @@ Works with **Master Loot**.
 
 The addon never gives out loot by itself: a person always decides.
 
-![A loot card for a raider](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/card1-en.png)
+![A loot card for a raider](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/card1-en.png)
 
-![Players roll themselves and the table fills in](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/callroll-en.png)
+![Players roll themselves and the table fills in](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/callroll-en.png)
 
 ## Wishlist and gear
 - **Raid Browser:** loot of one boss or several in one list, with search and filters. Mark items P1, P2 or P3.
@@ -41,7 +41,7 @@ The addon never gives out loot by itself: a person always decides.
 - Tier 1 progress and wishlist export to CSV.
 - Optional: import best-in-slot lists from **Forever Leveling BiS**.
 
-![Raid Browser with priorities](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/browser-en.png)
+![Raid Browser with priorities](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/browser-en.png)
 
 ## In the raid
 - **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants.
@@ -58,7 +58,7 @@ People without the addon can ask in chat: `123` for a summon in a raid, `water` 
 - **Usury:** a record of gold lent between members.
 - **Guild members:** roles, alts, notes, whisper and invite from one list, and a guild chat panel.
 
-![Looking for Group](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/lfg-en.png)
+![Looking for Group](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/lfg-en.png)
 
 Alerts with sounds appear next to the minimap. There are 8 themes and a colour editor. Optional tabs and data sharing can be switched off in Settings.
 

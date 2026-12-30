@@ -8,7 +8,7 @@
 
 Гільдійні функції працюють між тими, у кого є аддон. Він обмінюється даними прямо в грі, без сайтів і реєстрації.
 
-![Три ростери поруч](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/board-uk.png)
+![Три ростери поруч](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/board-uk.png)
 
 ## Рейди та події
 - **Ростери:** основний склад і заміна за ролями, дні рейду, рейд-лідер, прогрес по босах. Гравців перетягують мишкою, а всі ростери одного розміру можна відкрити поруч.
@@ -17,7 +17,7 @@
 - **Склади:** ранг гільдії може бути окремим складом зі своїми ростерами й подіями.
 - **Відвідуваність:** хто прийшов, а хто підтвердив і не з’явився.
 
-![Календар рейдів і відповіді гравців](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/calendar-uk.png)
+![Календар рейдів і відповіді гравців](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/calendar-uk.png)
 
 ## Лут
 Працює з **Master Loot**.
@@ -30,9 +30,9 @@
 
 Сам аддон лут не роздає: вирішує завжди людина.
 
-![Картка речі в рейдера](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/card1-uk.png)
+![Картка речі в рейдера](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/card1-uk.png)
 
-![Гравці ролять самі, таблиця заповнюється](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/callroll-uk.png)
+![Гравці ролять самі, таблиця заповнюється](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/callroll-uk.png)
 
 ## Вішліст і спорядження
 - **Каталог рейдів:** лут одного чи кількох босів одним списком, з пошуком і фільтрами. Познач речі P1, P2 або P3.
@@ -41,7 +41,7 @@
 - Прогрес Tier 1 та експорт вішліста в CSV.
 - За бажанням: імпорт best-in-slot з **Forever Leveling BiS**.
 
-![Каталог рейдів із пріоритетами](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/browser-uk.png)
+![Каталог рейдів із пріоритетами](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/browser-uk.png)
 
 ## У рейді
 - **Швидкі дії:** лут, бонус, summon і вода під рукою, а для лідера й асистентів ще перевірка готовності та відлік пулу.
@@ -58,7 +58,7 @@
 - **Лихварство:** облік боргів у золоті між учасниками.
 - **Список гільдії:** ролі, альти, нотатки, шепіт та інвайт з одного місця, і чат гільдії поруч.
 
-![Пошук групи](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/lfg-uk.png)
+![Пошук групи](https://raw.githubusercontent.com/savant48/wagd/2cffd248d5e10e964fd94aa05bff3205ed46c1d8/curseforge/img/lfg-uk.png)
 
 Сповіщення зі звуком з’являються біля мінікарти. Є 8 тем і редактор кольорів. Зайві вкладки й обмін даними вимикаються в Налаштуваннях.
 
