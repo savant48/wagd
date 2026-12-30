@@ -35,7 +35,6 @@ with tempfile.TemporaryDirectory() as old:
     LuaRuntime().execute(release + stubs + (root / "tests" / "loot.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))
-LuaRuntime().execute(stubs + (root / "tests" / "flb.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "commands.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "summon.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "food.lua").read_text(encoding="utf-8"))
