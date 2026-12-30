@@ -1303,6 +1303,34 @@ function L.resume()
     end
 end
 
+-- False while the live table is still being built in a fight: again runs once it is ready.
+local function tableReady(again)
+    if not win then
+        win=readyTable(again)
+        if not win then return false end
+        menu=win.menu
+    end
+    return true
+end
+-- A click on a raid loot line in chat: the cards still to answer, otherwise the table there.
+function L.openLink(data)
+    if F.preview then F.exitPreview() end
+    if L.blocked() then F.say(L.blocked()) return end
+    local stamp,id,n=data:match("^(%d+):?(%d*):?(%d*)$")
+    if not stamp then L.open() return end
+    local run,b,d=L.linked(tonumber(stamp),tonumber(id),tonumber(n))
+    if not b then F.say("This loot is not from the current raid. Past raids are in the calendar.") return end
+    local open={}
+    for _,v in ipairs(b.drops) do
+        local r=v.rows[F.name]
+        if r and (not r.answer and L.canAnswer(b,v) or L.canRoll(b,v)) then open[#open+1]=v end
+    end
+    if #open>0 then return L.present(b,open) end
+    if not tableReady(function() L.openLink(data) end) then return end
+    L.open()
+    L.select(run,b,d)
+end
+
 function L.prompt(b,d)
     if not L.canAnswer(b,d) then return end
     if ballot~=b then L.closeVote() ballot=b end
@@ -1422,11 +1450,7 @@ function L.blocked()
 end
 function L.open()
     if L.blocked() then F.say(L.blocked()) return end
-    if not win then
-        win=readyTable(L.open)
-        if not win then return end
-        menu=win.menu
-    end
+    if not tableReady(L.open) then return end
     if not win:IsShown() then follow(true) end
     F.hideForLoot()
     if notice then notice:Hide() end

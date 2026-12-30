@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as old:
         release += f"{name}=[[{Path(old).as_posix()}/{commit}/RaidManagerForever]]\n"
     LuaRuntime().execute(release + stubs + (root / "tests" / "live.lua").read_text(encoding="utf-8"))
     LuaRuntime().execute(release + stubs + LIVE_STUBS + (root / "tests" / "offline.lua").read_text(encoding="utf-8"))
+    LuaRuntime().execute(release + stubs + LIVE_STUBS + (root / "tests" / "restore.lua").read_text(encoding="utf-8"))
     LuaRuntime().execute(release + stubs + (root / "tests" / "loot.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))

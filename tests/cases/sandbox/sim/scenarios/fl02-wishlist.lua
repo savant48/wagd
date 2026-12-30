@@ -10,7 +10,7 @@ local id, p = first()
 expect(count() == 1, "one click makes one wish")
 local clicked = p
 saveScene("wish-set")
-wait(12) -- the wishlist leaves with a delay
+wait(30) -- after a login the guild is first asked for a newer copy, and nobody answers here
 
 expect(#sentPackets("WISHLIST") > 0, "the wishlist went to the guild")
 reload()

@@ -5,10 +5,15 @@
 - The same goes for Roll bonus and for the raid's loot in the calendar. The quick panel and the small windows no longer leave empty frames behind.
 - The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
 - If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
+- The raid loot line in chat now says what came ("[Raid Loot: vote, 3 items]") and can be clicked: it opens the cards you have not answered yet, or the loot table at that boss.
+- Answers other players send by hand while the chat is closed to addons no longer fill the raid chat: the loot table has them.
+- Share rolls with the chat open sends the rolls without a line in raid chat.
 - Water and food: after a trade the order now always goes away, even when the game lags and reports the trade late or not at all. The addon also checks whether the stacks left the bags. A cancelled trade still takes nothing off. Only the mage needs the update.
 - Settings: a mage chooses when the addon asks about water orders by itself: in any group, only in a raid, only with a guildmate in the group, only in a raid with guildmates, or never. A warlock chooses the same for summons. By default nothing changes. You can always start yourself: Water or Summon on the quick panel, `/rmf water`, `/rmf summon`.
 - A click on somebody's wishlist in chat ("Updated Wishlist") or on a player in Demand now opens Gear Check with that player. My Character always shows your own character.
 - Gear Check can show a player from outside the guild this way: they stay in the list until /reload. It also has the Export Wish List button now. The back arrow returns you to where you came from.
+- Your own data can come back from the guild. After a login on another PC or a reinstall the addon finds the newest copy of your character among guild members and asks whether to import it: wishlist P1–P3, role, offspec, note, team choice, received items. You see whose copy it is and its date. Nothing changes without Import; after Not now the copy waits in Settings.
+- A login on an empty or outdated PC no longer overwrites your wishlist in the guild. Because of that your own changes reach the guild a little later after a login, usually within 20–30 seconds.
 - Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
 - Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 - Raid Loot: vote cards now open in combat too, so you can answer right away. If the game is blocking addon messages at that moment, the answer is kept and sent by itself as soon as the game allows it.

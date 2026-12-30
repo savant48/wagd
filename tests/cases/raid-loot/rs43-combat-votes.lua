@@ -14,19 +14,19 @@ local peace = InCombatLockdown
 InCombatLockdown = function() return true end
 kill("Chillhowl", { 279493 }) S.start(a) S.tick(1)
 S.vote(b, 1, 2) S.tick(2)
-S.check("RS41-1", answer(a) == 2 and answer(c) == 2, "in combat with chat open the answer arrives at once")
+S.check("RS43-1", answer(a) == 2 and answer(c) == 2, "in combat with chat open the answer arrives at once")
 kill("Khalith the Dreadspinner", { 279496 }) S.start(a) S.tick(1)
 lock(true) S.vote(b, 1, 2) S.tick(5)
-S.check("RS41-2", answer(a) == nil and answer(b) == 2, "chat shut: the answer is kept by its player")
+S.check("RS43-2", answer(a) == nil and answer(b) == 2, "chat shut: the answer is kept by its player")
 S.reload(b) S.tick(5) lock(false) S.tick(12)
-S.check("RS41-3", answer(a) == 2, "after /reload it arrives by itself, still in combat")
+S.check("RS43-3", answer(a) == 2, "after /reload it arrives by itself, still in combat")
 kill("Elder Tangleclaw", { 279497 }) S.start(a) S.tick(1)
 lock(true, { b }) S.vote(b, 1, 2) S.tick(1)
 local before = UnitAffectingCombat
 UnitAffectingCombat = function() return true end
 local fighting S.as(a, function() local _, n = a.F.Loot.unanswered(S.boss(a).drops[1]) fighting = n end)
 UnitAffectingCombat = before
-S.check("RS41-4", (fighting or 0) > 0, "the leader sees that silent players are in combat")
+S.check("RS43-4", (fighting or 0) > 0, "the leader sees that silent players are in combat")
 S.roll(a, 1) S.tick(1) lock(false, { b }) S.tick(30)
-S.check("RS41-5", answer(a) == nil and answer(b) == nil, "the leader rolled first: the late answer counts nowhere")
+S.check("RS43-5", answer(a) == nil and answer(b) == nil, "the leader rolled first: the late answer counts nowhere")
 InCombatLockdown = peace
