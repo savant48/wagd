@@ -53,6 +53,7 @@ function R.begin(reload)
     if reload and not saved("ownBase") and not empty() then return end
     save("ownBase",start)
     hold={key=G.key,high=0,offers={},revs={}}
+    F.log("RESTORE","own record waits for a check",empty() and "nothing here" or "data here",start)
 end
 -- Every record of ours that goes to the guild with something in it.
 function R.signed(v)
@@ -119,6 +120,7 @@ function R.offer(v,from)
     hold.high=math.max(hold.high,v.rev)
     hold.revs[v.rev]=true
     if hold.fetch and hold.fetch.from==from then hold.fetch=nil end
+    F.log("RESTORE","copy",from,v.rev,useful(v) and "newer" or "no news")
     if not useful(v) or hold.best and hold.best.v.rev>=v.rev then return end
     hold.best={v=G.copy(v),from=from}
     if hold.phase=="question" then R.close() end
@@ -150,6 +152,7 @@ function R.receive(p,n,ch)
             hold.answered=true
             hold.high=math.max(hold.high,p.r)
             if p.w then hold.offers[n]=p.r end
+            F.log("RESTORE","has a copy",n,p.r,not p.w and "empty" or nil)
         end
     elseif p.c=="OWN_GET" then
         local v=G.db.WISHLIST[n]
@@ -167,6 +170,7 @@ end
 local function finish()
     local key="WISHLIST:"..F.name
     local db,high,behind=G.db,hold.high,hold.omitted and hold.revs or nil
+    F.log("RESTORE","check over",hold.answered and "answered" or "no answer",hold.best and "copy seen" or "no copy")
     hold=nil
     save("ownBase",nil)
     local mine=db.WISHLIST[F.name]
@@ -214,7 +218,10 @@ function R.poll()
         return
     end
     local passed=now-hold.at
-    if hold.fetch and now-hold.fetch.at>FETCH then hold.fetch=nil end
+    if hold.fetch and now-hold.fetch.at>FETCH then
+        F.log("RESTORE","copy did not come",hold.fetch.from)
+        hold.fetch=nil
+    end
     if passed<ANSWERS then return end
     if not hold.fetch then
         local from
@@ -230,14 +237,19 @@ function R.poll()
     if hold.fetch then return end
     local synced=not hold.sync or G.synced or not G.asking() and passed>=SYNC
     if not synced then return end
-    if hold.best and useful(hold.best.v) then hold.phase="question"
-    elseif empty() and not hold.answered and not G.synced then hold.phase="idle"
+    if hold.best and useful(hold.best.v) then
+        hold.phase="question"
+        F.log("RESTORE","asking the player",hold.best.from,hold.best.v.rev)
+    elseif empty() and not hold.answered and not G.synced then
+        hold.phase="idle"
+        F.log("RESTORE","nobody answered, waiting")
     else finish() end
 end
 
 -- Answers ---------------------------------------------------------------------------
 function R.import(copy)
     local v,me=copy.v,F.me
+    F.log("RESTORE","imported",copy.from,v.rev)
     local list=wishes(v)
     for id in pairs(me.wishlist) do me.wishlist[id]=nil end
     for id,w in pairs(list) do me.wishlist[id]=w end
@@ -260,6 +272,7 @@ function R.import(copy)
     if F.mainVisible() then H.draw() end
 end
 function R.decline(copy)
+    F.log("RESTORE","not now",copy.from,copy.v.rev)
     save("ownCopy",{rev=copy.v.rev,from=copy.from,v=copy.v})
     if R.holding() then finish() end
     R.close()

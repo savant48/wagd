@@ -34,6 +34,7 @@ python tools/debuglog.py lyra.lua --grep "Anna Reed"
 | `LOOT` | `18814#2` — друга копія предмета 18814. Дроп, старт, відповіді, роли, видача з джерелом |
 | `RAID`, `OUT RAID` | Пакети луту: `in V` — відповіді, `P` — старт, `R`/`C` — роли, `W` — отримувач, `T` — передано, `G` — «я отримав» |
 | `INVITE`, `LFG` | Запрошення, вікно заявки, кожен клік і чи існувала заявка в цю мить |
+| `RESTORE` | Відновлення власних даних із гільдії: чи чекає свій запис, у кого є копія, чи новіша, що відповів гравець |
 | `SYNC`, `IN`, `OUT`, `SEND` | Початок і кінець звірки, хто відповів, версії, прийняте й поставлене в чергу за типом і розміром, відмови гри |
 
 `x42 9600B` — 42 однакові повідомлення за 5 секунд, разом 9600 байтів. `*` після коду (`LOOT*`) — симуляція Dev, не справжній рейд. `<secret>` — значення, яке гра приховала. `-` — значення не було.
@@ -44,7 +45,7 @@ python tools/debuglog.py lyra.lua --grep "Anna Reed"
 
 | Скарга | Що дивитись |
 | --- | --- |
-| Воду віддано, замовлення лишилось | Після `WATER in trade` (маг натиснув Trade): чи є `delivered` і звідки аддон це знає — `Trade complete` чи `left the bags`. Без нього `trade not completed` за 6 с після закриття називає причину. `trade ignored` — обмін не вважався видачею води, `fill refused` — замовлення тримає інший маг, `order already served` — старе повторення замовлення |
+| Воду віддано, замовлення лишилось | Після `WATER in trade` (маг натиснув Trade): чи є `delivered` і звідки аддон це знає — `Trade complete` чи `left the bags`. Рядок `trade complete ignored` одразу після `left the bags` — норма: видачу вже зараховано. Без нього `trade not completed` за 6 с після закриття називає причину. `trade ignored` — обмін не вважався видачею води, `fill refused` — замовлення тримає інший маг, `order already served` — старе повторення замовлення |
 | У вікні луту чужий отримувач | `LOOT given`: копія `#n` і джерело: `receipt: chat`, `event`, `own` (сказав сам гравець), `named by the loot master`, `traded`. Також `moved to another copy` і `receipt matches no drop` |
 | Відповідь на лут не дійшла | У рейдера `answer`, `my answer waits` і наступний `CHAT open`, далі `OUT RAID L:V`. У лідера `RAID in V` і `LOOT answer` або `answer refused` з причиною |
 | Кнопки віконця LFG не діють | `LFG click` з `request is gone` або `accept failed`, `invite failed` |

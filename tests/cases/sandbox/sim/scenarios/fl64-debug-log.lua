@@ -33,6 +33,8 @@ G.UnitName = function(unit)
     return unitName(unit)
 end
 G.GetTradePlayerItemLink = function(i) return i <= 2 and "item:8079" or nil end
+local itemInfo = G.GetTradePlayerItemInfo
+G.GetTradePlayerItemInfo = function(i) if i <= 2 then return "Conjured Crystal Water", 132794, 20, 1, nil, false, false, 8079 end return nil, nil, 0, nil, nil, nil, nil, 0 end
 sim.fireEvent("TRADE_SHOW")
 wait(1)
 sim.fireEvent("TRADE_CLOSED")
@@ -52,6 +54,7 @@ for _, part in ipairs({ "MARK  Water was given", "WATER  order  " .. lyra .. "  
     expect(text:find(part, 1, true) ~= nil, "the log has: " .. part)
 end
 G.GetTradePlayerItemLink = function() end
+G.GetTradePlayerItemInfo = itemInfo
 
 click("Stop accepting")
 wait(.5)
