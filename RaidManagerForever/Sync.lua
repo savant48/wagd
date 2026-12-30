@@ -15,6 +15,8 @@ local spaced=0
 -- When this addon, and when the player, last wrote to a name (HIDE and ASKED seconds).
 local whispered,byHand={}, {}
 local HIDE,ASKED=30,10
+-- Set from Log Out until the player leaves or cancels it: no exchange starts meanwhile.
+local leaving
 local ticker,paused,session
 local watchdog
 local serial,tokens,last,wait,backoff=0,9,0,0,0
@@ -265,6 +267,22 @@ local function seq()
     return G.db.clock
 end
 function G.id() return F.name..":"..seq() end
+-- Log Out was pressed: tell those we exchange data with, past the queue, for there may be no
+-- time left. What the player made still goes to the guild while the game counts down.
+local function bye()
+    if leaving or not G.key or not G.ready or not E then return end
+    leaving="quiet"
+    if not session and not next(serving) and not next(claims) then return end
+    leaving="told"
+    for i=#queue,1,-1 do if queue[i].target then table.remove(queue,i) end end
+    session,serving,claims,flow=nil,{},{},{}
+    if not next(queue) then stop() end
+    if F.locked() then return end
+    serial=(serial+1)%1000000
+    local data=encode({c="SYNC_BYE"})
+    if #data<=230 then C_ChatInfo.SendAddonMessage(G.prefix,("1~%d~1~1~"):format(serial)..data,"GUILD") end
+    status()
+end
 -- `relayed`: a copy passed on during a sync. Its author may have left or lost the role
 -- since, which does not undo what they did, so only the shape of it is checked.
 local function allowed(d,k,v,n,old,relayed)
@@ -610,7 +628,7 @@ watchdog=function(s)
     end
 end
 function G.sync(bank,attempt,exclude)
-    if not G.key or F.preview or session or not G.ready or not G.members[F.name] then return end
+    if not G.key or F.preview or session or leaving or not G.ready or not G.members[F.name] then return end
     if bank and not G.shares("BANK") then return end
     local key=bank and "bankDue" or "syncDue"
     if not attempt and GetTime()<(G[key] or 0) then return end
@@ -625,7 +643,7 @@ function G.sync(bank,attempt,exclude)
     return true
 end
 local function request(p,n)
-    if p.exclude==F.name or serving[n] or paused then return end
+    if p.exclude==F.name or serving[n] or paused or leaving then return end
     if p.c=="BANK_REQ" and not G.shares("BANK") then return end
     local ds,partial={},false
     for _,d in ipairs(domains) do
@@ -649,7 +667,7 @@ local function request(p,n)
         claims[p.id]=nil
         local count=0
         for _ in pairs(serving) do count=count+1 end
-        if count>=2 or paused then return end
+        if count>=2 or paused or leaving then return end
         serving[n]=p
         send({c="SYNC_CLAIM",id=p.id,target=n,ds=ds,a=1})
         C_Timer.After(45,function() if serving[n]==p then serving[n]=nil end end)
@@ -746,6 +764,12 @@ local function receive(p,n,ch)
         end
         if #need>0 then send({c="SYNC_NEED",id=p.id,keys=need},n) end
         send({c="SYNC_DONE",id=p.id},n,true,function() serving[n],flow[n]=nil,nil end)
+    elseif c=="SYNC_BYE" then
+        -- Logging out: whatever is under way with them stops. A minute, unless they write
+        -- again, is for a logout that takes its time.
+        if ch~="GUILD" then return end
+        missing[n]=GetTime()-540
+        lost(n,true)
     elseif c=="SYNC_ACK" then
         -- Everything up to the named part has arrived.
         local f=ch=="WHISPER" and flow[n]
@@ -1146,8 +1170,16 @@ function G.init()
     if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
 end
 function G.events.PLAYER_ENTERING_WORLD()
-    G.entered=true
+    G.entered,leaving=true,nil
     G.scan()
+end
+G.events.PLAYER_CAMPING=bye
+G.events.PLAYER_QUITING=bye
+G.events.PLAYER_LOGOUT=bye
+function G.events.LOGOUT_CANCEL()
+    local told=leaving=="told"
+    leaving=nil
+    if told then catchUp() end
 end
 G.events.GUILD_ROSTER_UPDATE=G.scan
 G.events.PLAYER_GUILD_UPDATE=G.scan

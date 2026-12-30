@@ -327,6 +327,41 @@ function testLeaver(server,asker,late,limit,measure)
             assert(run(90,function() return count(a)==20 and not b.guild.exchanging() end),"the rest arrives after the return")
         end
     end
+    -- Log Out pressed with the sync under way: the sender stops before the player is gone.
+    if not asker and not server then
+        for _,at in ipairs({.4,2,5}) do
+            a=fresh()
+            lines=0
+            active=a a.guild.sync() run(at)
+            active=a a.guild.events.PLAYER_CAMPING() a.guild.events.PLAYER_LOGOUT()
+            assert(not a.guild.exchanging())
+            run(1)
+            real[me],clients=false,{b}
+            assert(not b.guild.exchanging(),"the sender lets go at once")
+            run(47)
+            assert(lines==0,"no line at all: "..lines)
+        end
+        -- The logout is cancelled: the sync starts again by itself.
+        a=fresh()
+        active=a a.guild.sync() run(5)
+        active=a a.guild.events.PLAYER_CAMPING() run(5)
+        assert(count(a)<20 and not a.guild.exchanging() and not a.guild.sync())
+        active=a a.guild.events.LOGOUT_CANCEL()
+        assert(run(90,function() return count(a)==20 and not a.guild.exchanging() end),"the rest after a cancelled logout")
+        -- The sender logs out: the one who asked does not wait for them either.
+        a=fresh()
+        active=a a.guild.sync() run(5)
+        assert(a.guild.exchanging())
+        active=b b.guild.events.PLAYER_CAMPING() run(1)
+        assert(not a.guild.exchanging())
+    elseif not asker or not server then
+        -- An old version passes over the farewell without an error.
+        a=fresh()
+        active=a a.guild.sync() run(5)
+        local new=asker and b or a
+        active=new new.guild.events.PLAYER_CAMPING() run(20)
+        active=new new.guild.events.LOGOUT_CANCEL() run(1)
+    end
     assert(not limit or worst<=limit,"lines in chat: "..worst)
     GetNumGuildMembers,GetGuildRosterInfo,GetGuildRosterShowOffline,C_EncodingUtil.SerializeCBOR,C_GuildInfo,
         C_ChatInfo.SendAddonMessage,ERR_CHAT_PLAYER_NOT_FOUND_S=unpack(saved,1,7)
