@@ -8,6 +8,35 @@ local M=U.M
 local S={}
 F.summon=S
 
+-- When the addon itself asks a mage (water) or a warlock (summon) to take orders. The first
+-- choice is the default. Starting by hand is always possible.
+local CHOICES={
+    water={{"group","In any group"},{"raid","Only in a raid"},{"guild","Only with a guildmate in the group"},
+        {"raidguild","Only in a raid with guildmates"},{"never","Never"}},
+    summon={{"raid","In every raid"},{"raidguild","Only in a raid with guildmates"},{"never","Never"}},
+}
+local function guildmate()
+    for name in pairs(F.roster) do
+        if name~=F.name and F.guild.members[name] then return true end
+    end
+    return false
+end
+F.asks={}
+function F.asks.list(kind) return CHOICES[kind] end
+function F.asks.get(kind)
+    local chosen=(F.guild.settings or {})[kind.."When"]
+    for _,v in ipairs(CHOICES[kind]) do if v[1]==chosen then return chosen end end
+    return CHOICES[kind][1][1]
+end
+function F.asks.set(kind,value)
+    F.guild.settings[kind.."When"]=value~=CHOICES[kind][1][1] and value or nil
+end
+function F.asks.now(kind)
+    local when=F.asks.get(kind)
+    if when=="never" or when~="group" and when~="guild" and not IsInRaid() then return false end
+    return when=="group" or when=="raid" or guildmate()
+end
+
 local PREFIX="RMFSum"
 local SPELLS={[698]=true,[1229506]=true}
 local SHARD=6265
@@ -25,6 +54,8 @@ local active,wasRaid,joinedAt,beatAt=false,nil,nil,-100
 local declined,popupOpen,windowOpen,offeredByMe=false,false,false,false
 local askPopup,popup,window,ticker
 local scheduled,session=false,0
+-- The question was opened by hand, whatever the settings say.
+local wanted=false
 
 local function now() return GetTime() end
 local function inRaid() return IsInRaid() and true or false end
@@ -43,6 +74,8 @@ local function saved()
 end
 local function accepting() return active and isWarlock() and saved().answer==true end
 local function member(name) return F.roster[name] end
+-- Whether this warlock is still to be asked.
+local function asking() return active and isWarlock() and saved().answer==nil and (wanted or F.asks.now("summon")) end
 
 local function warlocks()
     local list={}
@@ -199,7 +232,7 @@ end
 -- The warlock's side --------------------------------------------------------
 function S.answer(yes)
     local v=saved()
-    v.answer,v.at=yes and true or false,GetServerTime()
+    v.answer,v.at,wanted=yes and true or false,GetServerTime(),false
     F.log("SUMMON","accepting",yes and "yes" or "no")
     if yes then
         send("W:1")
@@ -228,7 +261,7 @@ end
 function S.toggle()
     if not active then F.say("Summons work in a raid group, outside instances.") return end
     if isWarlock() and saved().answer==true then windowOpen=not windowOpen
-    elseif isWarlock() then saved().answer=nil
+    elseif isWarlock() then saved().answer,wanted=nil,true
     elseif #others()==0 then F.say("No warlock is accepting summons.")
     else declined,popupOpen=false,true end
     update()
@@ -516,7 +549,7 @@ local function paint()
     if not F.me then return end
     -- A warlock who takes requests is where the portal will be: they are not offered one.
     local list=active and not accepting() and others() or {}
-    paintAsk(active and isWarlock() and saved().answer==nil and not inCombat())
+    paintAsk(asking() and not inCombat())
     paintPopup(list)
     paintIcons(list)
     paintWindow()
@@ -530,7 +563,7 @@ end
 -- Life cycle ------------------------------------------------------------------
 local function reset()
     queue,claims,locks={}, {}, {}
-    popupOpen,offeredByMe,declined=false,false,false
+    popupOpen,offeredByMe,declined,wanted=false,false,false,false
 end
 
 local function tick()
@@ -634,7 +667,7 @@ local function receive(prefix,msg,channel,sender)
             locks[sender]=now()
             -- A warlock who was accepting before I arrived: ask me in the middle of the screen.
             if fresh and joinedAt and now()-joinedAt<=JOINED and not queue[F.name] and not declined
-                and not (isWarlock() and saved().answer==nil) then popupOpen=true end
+                and not asking() then popupOpen=true end
         else
             locks[sender]=nil
             for name,c in pairs(claims) do if c.by==sender then claims[name]=nil end end

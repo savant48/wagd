@@ -291,6 +291,8 @@ end
 -- Popup ----------------------------------------------------------------------
 local function buildPopup()
     local f=CreateFrame("Frame","RaidManagerForeverInvitePopup",UIParent)
+    -- First of all: a script cut short must not leave an empty window on the screen.
+    f:Hide()
     f:SetSize(284,86)
     f:SetPoint("TOP",UIParent,"TOP",0,-130)
     f:SetFrameStrata("DIALOG")
@@ -338,7 +340,6 @@ local function buildPopup()
     f.info=line(10,56,166,H.muted,M.fontSm,false)
     f.join=U.button(top,178,54,96,M.btnH,"",function() if f.event then I.join(f.event) end end)
     U.style(f.join,"primary")
-    f:Hide()
     return f
 end
 

@@ -15,7 +15,7 @@ saveScene("settings")
 slash("/rmf mark Water was given")
 expectChat("Marked in the debug log")
 
--- A mage gives water, but the game says "Trade complete." too late: the log tells why the order stays.
+-- A mage closes one trade without accepting it, the next one goes through and the game says so late.
 local me, lyra = F.name, "Lyra Dawnwhisper"
 for _, m in ipairs(rmfWorld.members) do
     if m.name == me then m.class = "MAGE" elseif m.name == lyra then m.class = "PRIEST" end
@@ -35,15 +35,20 @@ end
 G.GetTradePlayerItemLink = function(i) return i <= 2 and "item:8079" or nil end
 sim.fireEvent("TRADE_SHOW")
 wait(1)
-sim.fireEvent("TRADE_PLAYER_ITEM_CHANGED", 1)
+sim.fireEvent("TRADE_CLOSED")
+wait(7)
+sim.fireEvent("UI_INFO_MESSAGE", 1, G.ERR_TRADE_COMPLETE)
+sim.fireEvent("TRADE_SHOW")
 wait(1)
+sim.fireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
 sim.fireEvent("TRADE_CLOSED")
 wait(2)
 sim.fireEvent("UI_INFO_MESSAGE", 1, G.ERR_TRADE_COMPLETE)
 wait(1)
 local text = F.DebugLog.report(15)
 for _, part in ipairs({ "MARK  Water was given", "WATER  order  " .. lyra .. "  2w1f", "WATER  in trade  " .. lyra .. "  2w0f",
-    "WATER  trade not completed  " .. lyra, "WATER  trade complete ignored", "GROUP  raid" }) do
+    "WATER  trade not completed  " .. lyra .. "  never accepted", "WATER  trade complete ignored",
+    "WATER  delivered  " .. lyra .. "  2w0f  order found  Trade complete", "GROUP  raid" }) do
     expect(text:find(part, 1, true) ~= nil, "the log has: " .. part)
 end
 G.GetTradePlayerItemLink = function() end

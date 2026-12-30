@@ -44,7 +44,7 @@ python tools/debuglog.py lyra.lua --grep "Anna Reed"
 
 | Скарга | Що дивитись |
 | --- | --- |
-| Воду віддано, замовлення лишилось | Після `WATER in trade`: чи є `delivered`. `trade ignored` називає причину; `trade not completed`, а потім `trade complete ignored` — гра сказала «Trade complete» пізніше, ніж чекав аддон |
+| Воду віддано, замовлення лишилось | Після `WATER in trade` (маг натиснув Trade): чи є `delivered` і звідки аддон це знає — `Trade complete` чи `left the bags`. Без нього `trade not completed` за 6 с після закриття називає причину. `trade ignored` — обмін не вважався видачею води, `fill refused` — замовлення тримає інший маг, `order already served` — старе повторення замовлення |
 | У вікні луту чужий отримувач | `LOOT given`: копія `#n` і джерело: `receipt: chat`, `event`, `own` (сказав сам гравець), `named by the loot master`, `traded`. Також `moved to another copy` і `receipt matches no drop` |
 | Відповідь на лут не дійшла | У рейдера `answer`, `my answer waits` і наступний `CHAT open`, далі `OUT RAID L:V`. У лідера `RAID in V` і `LOOT answer` або `answer refused` з причиною |
 | Кнопки віконця LFG не діють | `LFG click` з `request is gone` або `accept failed`, `invite failed` |

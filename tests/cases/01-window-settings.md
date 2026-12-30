@@ -90,7 +90,7 @@
 | ERR-02 | P1 | SB:fl09-settings · Lua:smoke/testErrorLog · Гра | Штучна помилка аддона двічі, потім помилка чужого аддона | Один запис із лічильником 2; чужої немає; Export selected/all дає текст; очищення питає підтвердження |
 | LOG-01 | P1 | SB:fl64-debug-log · Lua:debuglog | Settings, низ сторінки: Keep a debug log і Debug Log; `/rmf log` | Вікно Debug Log із рядками за годину, текст виділено; 15 min і Evening міняють період |
 | LOG-02 | P1 | SB:fl64-debug-log · Lua:commands | `/rmf mark Water WAS given`; у вікні Add mark | У чаті підтвердження; у журналі рядок `MARK` з тим самим регістром літер |
-| LOG-03 | P1 | SB:fl64-debug-log · Lua:food | Маг: замовлення, обмін із водою, «Trade complete.» приходить через 2 с після закриття | У журналі `in trade`, `trade not completed`, `trade complete ignored` |
+| LOG-03 | P1 | SB:fl64-debug-log · Lua:food | Маг: замовлення; перший обмін закрито без Trade, через 7 с приходить чуже «Trade complete.»; другий обмін прийнято, «Trade complete.» приходить через 2 с після закриття | У журналі `trade not completed … never accepted`, `trade complete ignored`, `in trade`, `delivered … 2w0f … Trade complete` |
 | LOG-04 | P1 | SB:fl64-debug-log · Lua:debuglog | Зніми Keep a debug log, зроби щось, постав назад | Поки вимкнено, рядків не додається, у вікні сказано, що журнал вимкнено; вибір переживає `/reload` |
 | LOG-05 | P1 | SB:fl64-debug-log · Lua:debuglog · Гра | `/reload`, потім Clear → Confirm clear | Журнал пережив `/reload`; стирається лише з другого кліку |
 | LOG-06 | P0 | Lua:debuglog · Гра | 4100 подій і 2500 повідомлень синхронізації; пошкоджений файл; секретні значення | Лишаються останні 4000 і 2000; синхронізація не витісняє лут; помилок немає, секретне записано як `<secret>` |

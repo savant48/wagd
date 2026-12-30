@@ -33,6 +33,8 @@ local SLOTS,ROWS,BAGS,KINDS_SHOWN=6,10,4,5
 -- trade never opened, a claim without a repeat, a mage's answer from a group of long ago,
 -- and the pause between two stacks put into the trade.
 local BEAT,QUIET,CHAT_TTL,GRACE,CLAIM_QUIET,STALE,STEP=30,100,600,8,40,3600,.3
+-- How long the outcome of a closed trade is waited for, and a repeat of a served order ignored.
+local LATE,ECHO=6,10
 local WORDS={["water"]="water",["вода"]="water",["food"]="food",["bread"]="food",["булки"]="food"}
 
 local kindOf,rankOf={}, {}
@@ -53,7 +55,13 @@ local popupClosed,closedWith=false,{}
 local said
 -- away: in a battleground, while my own group waits outside.
 local away=false
-local trade,closing -- the open trade and the one that just closed: {partner=, sent=, busy=}
+-- The open trade and the one that just closed: {partner=, given=, accepted=, busy=, other=}
+local trade,closing
+-- showing: the trade window is open; called={name=, at=}: whom I opened a trade with.
+local showing,called
+local served={}
+-- The question was opened by hand, whatever the settings say.
+local wanted=false
 local askPopup,popup,window,helper,ticker
 local scheduled,session=false,0
 local update
@@ -86,6 +94,8 @@ local function saved()
 end
 local function accepting() return active and isMage() and saved().answer==true end
 local function member(name) return F.roster[name] end
+-- Whether this mage is still to be asked.
+local function asking() return active and isMage() and saved().answer==nil and (wanted or F.asks.now("water")) end
 
 -- The accepting mages other than me: whom my own order can go to.
 local function others()
@@ -347,6 +357,7 @@ local function openTrade(name)
     local m=member(name)
     if not m or not InitiateTrade or inCombat() then F.log("WATER","trade not asked",name,m and "combat" or "not in group") return false end
     F.log("WATER","trade asked",name)
+    called={name=name,at=now()}
     InitiateTrade(m.unit)
     return true
 end
@@ -358,7 +369,7 @@ end
 -- The mage's side ---------------------------------------------------------------
 function W.answer(yes)
     local v=saved()
-    v.answer,v.at=yes and true or false,GetServerTime()
+    v.answer,v.at,wanted=yes and true or false,GetServerTime(),false
     F.log("WATER","serving",yes and "yes" or "no")
     if yes then
         send("W:1")
@@ -406,7 +417,7 @@ function W.toggle()
     if not active then F.say(inactive()) return end
     if isMage() and saved().answer==true then
         if windowOpen then closeWindow() else windowOpen=true end
-    elseif isMage() then saved().answer=nil
+    elseif isMage() then saved().answer,wanted=nil,true
     elseif #others()==0 and not queue[F.name] then F.say("No mage is taking water orders.")
     elseif popupOpen then closePopup() else popupOpen=true end
     update()
@@ -433,7 +444,7 @@ end
 -- call, the panel's button stays for the mage to try with a click.
 local function fill()
     local e=trade and queue[trade.partner]
-    if not e or trade.busy or inCombat() or not ClickTradeButton then return end
+    if not e or trade.busy or trade.other or inCombat() or not ClickTradeButton then return end
     local have,list=offered(),{}
     for _,kind in ipairs(KINDS) do
         for _,s in ipairs(choose(kind,e[kind]-have[kind],rankFor(kind,trade.partner))) do list[#list+1]=s end
@@ -458,70 +469,178 @@ local function fill()
     step()
 end
 
--- The end of a closed trade: its player is free for every mage, unless the same one trades again.
-local function settle()
-    local last=closing
-    if not last then return end
-    closing=nil
+-- What lies in the trade when I accept it, and how much of it my bags hold: a completed trade
+-- takes it out of them, a cancelled one does not.
+local function held(id)
+    local n,api=0,C_Container
+    for bag=0,BAGS do
+        for slot=1,api.GetContainerNumSlots(bag) or 0 do
+            local info=api.GetContainerItemInfo(bag,slot)
+            if info and info.itemID==id then n=n+(info.stackCount or 1) end
+        end
+    end
+    return n
+end
+local function pledge()
+    local given=offered()
+    given.items={}
+    for i=1,SLOTS do
+        local link=GetTradePlayerItemLink and GetTradePlayerItemLink(i)
+        local id=link and F.readable(link) and tonumber(link:match("item:(%d+)"))
+        if id and kindOf[id] then
+            local _,_,n=GetTradePlayerItemInfo(i)
+            local v=given.items[id] or {n=0,had=held(id)}
+            given.items[id]=v
+            -- An unknown amount cannot be told from a few sips.
+            v.n=v.n+(F.readable(n) and tonumber(n) or math.huge)
+        end
+    end
+    return given
+end
+local function gone(given)
+    if not given or not next(given.items) then return false end
+    for id,v in pairs(given.items) do if v.had-held(id)<v.n then return false end end
+    return true
+end
+
+-- An order that was served, as it was before: the buyer's repeat of it may still be on its way,
+-- or the buyer never heard of the delivery.
+local function serve(name,water,food,mine)
+    local e=queue[name]
+    if not e then return end
+    water,food=math.min(water,e.water),math.min(food,e.food)
+    served[name]={t=e.t,water=e.water,food=e.food,gave={water,food},at=now(),mine=mine,
+        all=water==e.water and food==e.food}
+    put(name,e.t,e.water-water,e.food-food,e.chat)
+    return water,food
+end
+local function stale(name,t,water,food)
+    local s=served[name]
+    if not s or s.t~=t or s.water~=water or s.food~=food then return false end
+    local fresh=now()-s.at<=ECHO
+    if fresh or s.all then F.log("WATER","order already served",name) end
+    if not s.all then return fresh end
+    if s.mine and not fresh then send("D:"..s.gave[1]..":"..s.gave[2]..":"..name) end
+    return true
+end
+local function deliver(done,how)
+    local given=done.given
+    done.logged=true
+    if not given or given.water+given.food==0 then F.log("WATER","nothing given",done.partner,how) return end
+    F.log("WATER","delivered",done.partner,given.water.."w"..given.food.."f",queue[done.partner] and "order found" or "no order",how)
+    local water,food=serve(done.partner,given.water,given.food,true)
+    if water then send("D:"..water..":"..food..":"..done.partner) end
+end
+
+-- The player of a closed trade is free for every mage, unless the same one trades again.
+local function free(last)
     if not (trade and trade.partner==last.partner) then release(last.partner) end
 end
+-- The items left the bags: the trade went through, whatever the game says about it.
+local function settle()
+    local last=closing
+    if not last or last.counted or not gone(last.given) then return end
+    closing=nil
+    deliver(last,"left the bags")
+    free(last)
+    update()
+end
 local function tradeClosed()
+    showing=nil
     if not trade then return end
-    settle()
     local last=trade
     trade,closing=nil,last
-    -- The game's "Trade complete." may come just after the window closed.
+    settle()
     C_Timer.After(1,function()
-        if closing~=last then return end
-        F.log("WATER","trade not completed",last.partner,"no Trade complete within 1s")
         settle()
-        update()
+        if closing==last then free(last) update() end
+    end)
+    -- "Trade complete." and the bags may come late.
+    C_Timer.After(LATE,function()
+        settle()
+        if closing==last then closing=nil end
+        if not last.logged then
+            F.log("WATER","trade not completed",last.partner,last.given and "no Trade complete, items still here" or "never accepted")
+        end
     end)
     update()
 end
-local function tradeShow()
-    tradeClosed()
-    if not accepting() then return end
-    local partner=F.unitName("NPC")
+-- The surname of the partner may still be loading when the trade opens.
+local function partnerName()
+    local name=F.unitName("NPC")
+    if name then return name end
+    if UnitIsUnit then
+        for other,m in pairs(F.roster) do
+            local ok,same=pcall(UnitIsUnit,"NPC",m.unit)
+            if ok and F.readable(same) and same and other~=F.name then return other end
+        end
+    end
+    return called and now()-called.at<=GRACE and called.name or nil
+end
+local function begin()
+    if trade or not showing or not accepting() then return end
+    local partner=partnerName()
     if not partner or not member(partner) or not queue[partner] then
-        F.log("WATER","trade ignored",partner,not partner and "no name" or not member(partner) and "not in group" or "no order")
+        local why=not partner and "no name" or not member(partner) and "not in group" or "no order"
+        if showing.why~=why then
+            showing.why=why
+            F.log("WATER","trade ignored",partner,why)
+        end
         return
     end
-    if not claim(partner,true) then
-        F.say(string.format(T("%s is already serving %s."),claims[partner].by,partner))
-        return
-    end
-    trade={partner=partner,sent={water=0,food=0}}
+    local mine=claim(partner,true)
+    trade={partner=partner,other=not mine}
+    -- Another mage has the order: nothing is put in, but what I give by hand still counts.
+    if not mine then F.log("WATER","fill refused",partner,"served by",claims[partner].by) F.say(string.format(T("%s is already serving %s."),claims[partner].by,partner)) end
     local opened=trade
     C_Timer.After(.4,function() if trade==opened then fill() end end)
     update()
 end
-local function snapshot()
+local function tradeShow()
+    tradeClosed()
+    -- From here on the bags may shrink for the new trade.
+    if closing then
+        settle()
+        if closing then closing.counted=true end
+    end
+    local mine={}
+    showing=mine
+    begin()
+    for _,delay in ipairs({.5,1.5}) do
+        C_Timer.After(delay,function() if showing==mine then begin() end end)
+    end
+end
+local function accept(mine)
+    begin()
     if trade then
-        local was=trade.sent
-        trade.sent=offered()
-        if was.water~=trade.sent.water or was.food~=trade.sent.food then
-            F.log("WATER","in trade",trade.partner,trade.sent.water.."w"..trade.sent.food.."f")
-        end
+        local yes=not F.readable(mine) or mine==1
+        -- Both accepted: the game may empty the slots before it closes the trade. Taking a stack
+        -- out by hand withdraws my acceptance first.
+        if yes then
+            local given=pledge()
+            if not trade.accepted or given.water+given.food>0 then
+                local was=trade.given
+                if not was or was.water~=given.water or was.food~=given.food then
+                    F.log("WATER","in trade",trade.partner,given.water.."w"..given.food.."f","I accepted")
+                end
+                trade.given=given
+            end
+        elseif trade.accepted then F.log("WATER","accept withdrawn",trade.partner) end
+        trade.accepted=yes
     end
     update()
 end
 local function info(_,message)
-    local done=closing or trade
     if not F.readable(message) or message~=ERR_TRADE_COMPLETE then return end
+    -- A trade completes only after I accepted it; else the message is about the one before.
+    local done=trade and trade.given and trade or closing
     if not done then
         if accepting() then F.log("WATER","trade complete ignored","-","no water trade open") end
         return
     end
-    F.log("WATER","delivered",done.partner,done.sent.water.."w"..done.sent.food.."f",queue[done.partner] and "order found" or "no order")
-    local name,sent=done.partner,done.sent
-    local e=queue[name]
-    if e and sent.water+sent.food>0 then
-        local water,food=math.min(sent.water,e.water),math.min(sent.food,e.food)
-        put(name,e.t,e.water-water,e.food-food,e.chat)
-        send("D:"..water..":"..food..":"..name)
-    end
-    if done==closing then settle() else trade=nil release(name) end
+    deliver(done,"Trade complete")
+    if done==closing then closing=nil else trade=nil end
+    free(done)
     update()
 end
 
@@ -835,7 +954,7 @@ end
 
 -- Under the game's trade window: what was asked and what is already in.
 local function paintHelper()
-    local e=trade and queue[trade.partner]
+    local e=trade and not trade.other and queue[trade.partner]
     if not e or inCombat() then
         if helper then helper:Hide() end
         return
@@ -899,7 +1018,7 @@ end
 local function paint()
     scheduled=false
     if not F.me then return end
-    paintAsk(active and isMage() and saved().answer==nil and not inCombat())
+    paintAsk(asking() and not inCombat())
     paintPopup()
     paintIcons()
     paintWindow()
@@ -916,6 +1035,7 @@ local function reset()
     queue,claims,mages={}, {}, {}
     popupOpen,wasNear,nearSeen,got,trade,closing=false,false,{},nil,nil,nil
     popupClosed,closedWith,said=false,{},nil
+    showing,called,served,wanted=nil,nil,{},false
     draft=usual()
 end
 
@@ -1033,7 +1153,8 @@ local function receive(prefix,msg,kindOfChat,sender)
     elseif kind=="R" then
         local t,water,food=value:match("^(%d+):(%d+):(%d+)")
         t=tonumber(t)
-        if t and t<=GetServerTime()+300 and t>GetServerTime()-86400 then put(sender,t,water,food) end
+        if t and t<=GetServerTime()+300 and t>GetServerTime()-86400
+            and not stale(sender,t,count(water),count(food)) then put(sender,t,water,food) end
     elseif kind=="X" then
         remove(sender)
     elseif kind=="C" and mage and member(value) then
@@ -1043,10 +1164,8 @@ local function receive(prefix,msg,kindOfChat,sender)
         if claims[value] and claims[value].by==sender then claims[value]=nil end
     elseif kind=="D" and mage then
         local water,food,name=value:match("^(%d+):(%d+):(.+)$")
-        local e=name and queue[name]
-        if e then
-            water,food=math.min(count(water),e.water),math.min(count(food),e.food)
-            put(name,e.t,e.water-water,e.food-food,e.chat)
+        if name and queue[name] then
+            water,food=serve(name,count(water),count(food))
             if name==F.name then
                 got=words(water,food)
                 if not queue[F.name] then
@@ -1115,11 +1234,14 @@ local events={
     end,
     PLAYER_ENTERING_WORLD=function() C_Timer.After(1,check) end,
     TRADE_SHOW=tradeShow,
-    TRADE_PLAYER_ITEM_CHANGED=snapshot,
-    TRADE_ACCEPT_UPDATE=snapshot,
+    TRADE_PLAYER_ITEM_CHANGED=function() update() end,
+    TRADE_ACCEPT_UPDATE=accept,
     TRADE_CLOSED=tradeClosed,
     UI_INFO_MESSAGE=info,
-    BAG_UPDATE_DELAYED=function() if window and window:IsShown() then update() end end,
+    BAG_UPDATE_DELAYED=function()
+        settle()
+        if window and window:IsShown() then update() end
+    end,
     PLAYER_REGEN_DISABLED=function()
         -- The last moment the protected window may still be hidden.
         if window then window:Hide() end
