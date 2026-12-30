@@ -6,7 +6,7 @@ local G=F.guild
 -- `account` of its own WISHLIST record. Others believe a pair only when both
 -- records name each other, so nobody can claim someone else's character.
 local LIMIT=50
-local account
+local account,claim
 
 -- account.chars[name] is the guild key that character was last seen in, false once
 -- it is in none, true while unknown.
@@ -72,6 +72,17 @@ function G.accountPublished(published)
         and table.concat(mine.chars,"\n")==table.concat(published.chars,"\n")
 end
 
+-- The account's characters from an imported copy of our own record (Restore.lua): this PC
+-- may never have seen them. Only names in this guild; the main unless one was chosen here.
+function G.restoreAlts(published)
+    local a=claim({account=published})
+    if not a or not a.set[F.name] then return end
+    for name in pairs(a.set) do
+        if G.members[name] and not account.chars[name] then account.chars[name]=G.key end
+    end
+    if a.main and G.members[a.main] and (a.at>account.at or account.at==0) then account.main,account.at=a.main,a.at end
+end
+
 function G.mainName() return account.main end
 
 function G.makeMain()
@@ -81,7 +92,7 @@ function G.makeMain()
 end
 
 -- A field written by another player: anything malformed is ignored.
-local function claim(record)
+function claim(record)
     local a=type(record)=="table" and record.account
     if type(a)~="table" or type(a.chars)~="table" then return end
     local set={}
