@@ -1,5 +1,4 @@
--- FL-58: the scheme of the GearScore: Settings, My Character and Gear Check in TacoTip, GearScoreLite and Forever
--- Leveling BiS. The last one is absent without the addon, then a stand-in for its API; with RMF_FLB the real addon. CHAR-07.
+-- FL-58: the scheme of the GearScore: Settings, My Character and Gear Check in TacoTip and GearScoreLite. CHAR-07.
 wait(3)
 local F = addon()
 local H, S, now = F.hub, F.score, G.GetServerTime()
@@ -45,7 +44,7 @@ local function gear(ids) worn = ids for slot = 1, 18 do fire("PLAYER_EQUIPMENT_C
 local function whole(name)
     for line in pairs(F.ThemeManager.fonts) do
         local text = line:IsVisible() and line:GetText()
-        if text and (text:find("GearScore ", 1, true) or text:find("GS ", 1, true) or text:find("Score ", 1, true) or text:find("~%d")) then
+        if text and (text:find("GearScore ", 1, true) or text:find("GS ", 1, true)) then
             expect(line:GetUnboundedStringWidth() <= line:GetWidth(), "GearScore is cut: " .. name)
         end
     end
@@ -58,7 +57,6 @@ local function guildmate(name, class, main, equip)
         equip = equip, wishlist = {} }, "WISH_UPD")
     wait(1)
 end
-local real = G.ForeverLevelingBiS_API
 openAddon("Raids & Wishlist")
 gear(mage.ids)
 guildmate("Drunk Wolf", "WARRIOR", "MDD", raid.ids)
@@ -70,46 +68,27 @@ local function pages(name)
     click("Gear Check") wait(.5) click("Drunk Wolf") wait(.5) shot(name .. "-gear-check")
 end
 
-if not real then
-    settings("settings-without-flb")
-    expectText("TacoTip") expectText("GearScoreLite")
-    expect(#S.schemes() == 2, "no Forever Leveling BiS, no option")
-    click("GearScoreLite")
-    expect(G.RaidManagerForeverDB.gearScore == "lite", "the choice is saved")
-    pages("lite")
-    expect(S.of(F.db["Drunk Wolf"], "WARRIOR") < 990, "the original gives epics less")
-    G.ForeverLevelingBiS_API = { version = 9, ScoreItem = function() end, GetGain = function() end,
-        GetSpec = function() return "frost", "twohand" end, OnChanged = function() end, OnWishListChanged = function() end,
-        GetTotals = function() return { worn = 412.4, best = 429.6 } end,
-        GetWeights = function() return { str = 2, sta = 1, int = 1, dps = 6 }, {} end }
-    G.C_Item.GetItemStats = function() return { ITEM_MOD_STRENGTH_SHORT = 12, ITEM_MOD_STAMINA_SHORT = 10 } end
-end
 settings("settings")
-click("Forever Leveling BiS")
-expect(S.scheme().key == "flb", "Forever Leveling BiS is picked")
-settings("settings-flb")
-pages("flb")
-local own, _, share = S.of(F.me)
-local other, _, spec = S.of(F.db["Drunk Wolf"], "WARRIOR", 60)
-print("own", own, share, "Drunk Wolf", other, spec)
-expect(own and own > 0, "the own number is the Total of Forever Leveling BiS")
-if not real then expect(other == 16 * 34 and spec == "arms", "16 items by the weights") expectText("~544") end
-F.showCharacter(F.name)
+expectText("TacoTip") expectText("GearScoreLite")
+pages("taco")
+expectText("990")
+settings("settings-again")
+click("GearScoreLite")
+expect(G.RaidManagerForeverDB.gearScore == "lite", "the choice is saved")
+settings("settings-lite")
+pages("lite")
+local own, other = S.of(F.me), S.of(F.db["Drunk Wolf"], "WARRIOR")
+expect(own < 771 and other < 990, "the original gives epics less")
+expectText(tostring(other))
 F.ThemeManager.setTextSize("big") H.setLanguage("uk") wait(.5)
 G.RaidManagerForeverDB.layout = { width = 980, height = 500, chat = 190 }
 H.w, H.h, H.chatW, H.chat = 980, 500, 190, true
 H.close() H.draw() F.fitMain() wait(.5)
-F.showCharacter(F.name) shot("small-uk-big-own")
-F.showCharacter("Drunk Wolf") shot("small-uk-big-other")
-click("Огляд гіру") wait(.5) shot("small-uk-big-gear-check")
 settings("small-uk-big-settings")
 F.ThemeManager.setTextSize("normal") H.setLanguage("en") wait(.5)
 settings("small-settings")
-if not real then
-    G.ForeverLevelingBiS_API = nil
-    gear(mage.ids)
-    F.showCharacter(F.name) shot("flb-gone")
-    expect(S.scheme().key == "taco", "TacoTip counts when the addon is gone")
-    expectText("771")
-end
+click("TacoTip")
+expect(G.RaidManagerForeverDB.gearScore == nil, "TacoTip is the default and is not stored")
+F.showCharacter(F.name) shot("taco-back")
+expectText("771")
 noErrors()

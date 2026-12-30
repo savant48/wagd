@@ -15,7 +15,6 @@ Loot.lua
 Core.lua
 Owned.lua
 GearScore.lua
-GearScoreFLB.lua
 Comms.lua
 Theme.lua
 FLBImport.lua

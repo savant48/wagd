@@ -1,9 +1,8 @@
 # Changelog
 
 ## 1.4.49
-- Settings → GearScore: pick which addon's way of counting to use. TacoTip is the one used so far, GearScoreLite is the old original, Forever Leveling BiS tells what the stats of the items are worth to your spec. The tooltip of each button explains the difference.
-- Forever Leveling BiS is listed only when that addon is installed. Your own number is its Total and the share of your Best in slot list.
-- My Character and Gear Check show every player by the picked scheme. With Forever Leveling BiS the number of other players is an estimate, marked "~": the spec comes from the class, the role and the weapons, without enchants, set bonuses and item effects.
+- Settings → GearScore: pick which addon's way of counting to use. TacoTip is the one used so far; GearScoreLite is the old original, which gives less for level 60 epics and takes a little off items without an enchant. The tooltip of each button explains the difference.
+- My Character and Gear Check show every player by the picked scheme. Other players' enchants are unknown, so GearScoreLite takes nothing off for them.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

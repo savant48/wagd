@@ -17,7 +17,7 @@
 | `record.class`, `record.tier`, `record.updatedAt` | Ідентифікатор класу, шість цифр стану сету, версія запису |
 | `RaidManagerForeverDB.tierBank[fullName][slot]` | Ручні позначки банку конкретного персонажа. `F.bank` вказує на його таблицю |
 | `RaidManagerForeverDB.flbSync[повне ім’я]` | Автосинхронізація FLB для персонажа: `auto`, `options` (налаштування останнього Apply Import), `imported` (побажання, записані імпортом, `[id]={slot,p}`), `skip` (зняті галочки й видалені вручну), `gear` (спорядження, на яке вже відповіли), `declined` (відхилений набір змін) |
-| `RaidManagerForeverDB.gearScore` | Схема GearScore: `nil` — TacoTip, `"lite"` — GearScoreLite, `"flb"` — Forever Leveling BiS. Лише локально; без FLB значення лишається, а рахує TacoTip |
+| `RaidManagerForeverDB.gearScore` | Схема GearScore: `nil` — TacoTip, `"lite"` — GearScoreLite. Лише локально; невідоме значення означає TacoTip |
 | `RaidManagerForeverDB.flbBadges` | Бейджі апгрейду FLB у Raid Browser. `nil` або `true` — увімкнено |
 | `RaidManagerForeverDB.hotkey` | Клавіша відкриття вікна, на акаунт, не синхронізується. `nil`: типова `SHIFT-J`, поки гра її не використовує; `false`: не призначено; рядок: вибір гравця |
 | `RaidManagerForeverDB.account` | Персонажі цього ігрового акаунта (на цьому ПК): `main`, `at` (коли обрано, 0 — типовий вибір), `chars[повне ім’я]` = ключ гільдії, де персонажа востаннє бачили, `false` (не в гільдії) або `true` (ще невідомо). Правила — «Альти» |
@@ -296,9 +296,6 @@ Accept тримає місце без інвайту: гравець потра�
 - Поки гра не знає хоч однієї речі, числа немає; `GET_ITEM_INFO_RECEIVED` запускає перерахунок.
 - **Схема** (Settings → GearScore, `S.scheme`) діє на всіх гравців і рахується на кожному клієнті окремо: у мережу не йде ні число, ні вибір.
 - **GearScoreLite**: та сама формула, але для епіків до ilvl 120 крива `{26, 1.2}`, а за відсутній enchant мінус 2% × вага слота. Enchant видно лише з посилань власних речей.
-- **Forever Leveling BiS** ([GearScoreFLB.lua](../RaidManagerForever/GearScoreFLB.lua)) — лише через публічний API (версія 6+), чужий код і ваги не копіюються: їхня ліцензія це забороняє, а виклики API дозволяє.
-  - Своє: `GetTotals().worn` і частка від `best`. FLB перебирає для цього весь список, тож виклик буває лише після зміни гіру чи `OnChanged`, коли сторінка відкрита, і ніколи в бою.
-  - Чуже: API інших не оцінює, але `GetWeights(class, spec, level, setup)` дає ваги будь-якого спеку. Множимо їх на `C_Item.GetItemStats`; швидкість зброї та блок щита — з тултипа; hit та expertise — за лімітами з `info`. Спек — за класом, роллю `main` і зброєю (`B.spec`). Не враховано: enchant, бонуси сетів, ефекти речей, випадкові суфікси, расові бонуси й hit із талантів. Тому число з «~».
 
 ## Нотатка гравця
 

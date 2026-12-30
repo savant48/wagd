@@ -60,7 +60,6 @@ local function safeCall(name,...)
     if type(fn)~="function" then return end
     return report(name,pcall(fn,...))
 end
-flb.call=safeCall
 
 local function number(v)
     if F.readable(v) and type(v)=="number" then return v end
@@ -902,7 +901,6 @@ local function subscribe()
     safeCall("OnChanged",function()
         flb.invalidate()
         refreshPreview()
-        F.score.changed()
         F.refresh()
     end)
     if version()>=6 then

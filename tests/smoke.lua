@@ -5562,75 +5562,16 @@ local function testGearScore()
     assert(S.lite(4,65,"INVTYPE_CHEST")==60 and S.lite(3,63,"INVTYPE_ROBE")==64 and S.lite(4,130,"INVTYPE_HEAD")==110)
     assert(S.lite(4,65,"INVTYPE_CHEST",true)==58 and S.lite(4,65,"INVTYPE_TRINKET",true)==S.lite(4,65,"INVTYPE_TRINKET"))
     assert(S.lite(4,60,"INVTYPE_BODY")==0 and S.lite(6,60,"INVTYPE_CHEST")==0)
-    local api,db=ForeverLevelingBiS_API,RaidManagerForeverDB
-    ForeverLevelingBiS_API=nil
-    assert(#S.schemes()==2 and S.scheme().key=="taco")
-    S.choose("lite")
+    local db=RaidManagerForeverDB
+    assert(#S.schemes==2 and S.scheme().key=="taco")
+    S.choose("lite") advance(1)
     assert(db.gearScore=="lite" and S.scheme().name=="GearScoreLite")
     local ownLite,otherLite=S.of(F.me),S.of({equip=mage},"MAGE")
-    assert(otherLite==771-(141-111) and ownLite==otherLite,"the epic staff is worth less: "..ownLite.." "..otherLite)
-    db.gearScore="flb"
-    assert(S.scheme().key=="taco","without the addon TacoTip counts and the choice is kept")
-
-    -- Forever Leveling BiS: the own number is its Total, others are counted from its weights.
-    local totals,changed,asks,fight=0,nil,{},false
-    local combat,stats,tips=InCombatLockdown,C_Item.GetItemStats,C_TooltipInfo
-    ForeverLevelingBiS_API={version=9,ScoreItem=function() end,GetGain=function() end,GetSpec=function() return "frost","twohand" end,
-        OnChanged=function(fn) changed=fn end,OnWishListChanged=function() end,
-        GetTotals=function() totals=totals+1 return {worn=412.4,best=429.6} end,
-        GetWeights=function(class,spec,level,hands)
-            asks[#asks+1]=class.." "..spec.." "..level.." "..tostring(hands)
-            return {str=2,agi=1,dps=10,ohDps=6,speed=1,speedRef=2.4,hitPct=20,hitPctOver=5,expPct=3,armor=.01,critPct=10},
-                {hitCaps={{kind="melee",cap=8},{kind="white",cap=10}}}
-        end}
-    InCombatLockdown=function() return fight end
-    F.flb.subscribe()
-    assert(#S.schemes()==3 and S.scheme().key=="flb")
-    S.choose("flb") totals=0 S.choose("flb") advance(1)
-    local worth,_,part=S.of(F.me)
-    assert(worth==412.4 and math.abs(part-.96)<.001 and visible("412 · 95%"))
-    S.of(F.me) F.refresh()
-    assert(totals==1,"drawing does not rank again: "..totals)
-    changed() advance(1)
-    assert(S.of(F.me)==412.4 and totals==2,"other weights: once more")
-    fight=true event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
-    assert(S.of(F.me)==412.4 and totals==2,"nothing is ranked in a fight")
-    fight=false worn=plate event("PLAYER_REGEN_ENABLED") advance(1)
-    assert(S.of(F.me)==412.4 and totals==3)
-
-    local table_={}
-    C_Item.GetItemInfo=function(id)
-        id=tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
-        local d=data[id]
-        if d then return "Gear","item:"..id,d[1],d[2],0,"","",1,"INVTYPE_"..d[3],1 end
-    end
-    C_Item.GetItemStats=function(link) return table_[tonumber(link:match("item:(%d+)"))] or {} end
-    C_TooltipInfo={GetHyperlink=function() return {lines={{leftText="Gear"},{leftText="50 - 90 Damage",rightText="Speed 2.60"}}} end}
-    local rogue=set({[1]={4,60},[5]={4,60},[16]={4,60},[17]={4,60}})
-    table_[rogue[1]]={ITEM_MOD_STRENGTH_SHORT=10,ITEM_MOD_HIT_RATING_SHORT=90,RESISTANCE0_NAME=100}
-    table_[rogue[5]]={ITEM_MOD_AGILITY_SHORT=7,ITEM_MOD_CRIT_RATING_SHORT=14,ITEM_MOD_HIT_RATING_SHORT=30,SOMETHING_NEW=5}
-    table_[rogue[16]]={ITEM_MOD_DAMAGE_PER_SECOND_SHORT=40}
-    table_[rogue[17]]={ITEM_MOD_DAMAGE_PER_SECOND_SHORT=30}
-    asks={}
-    -- 20+1 | 7+10 | main 40*10+.2*10*1 | off 30*6 | hit 12%: 8*20 and 2*5, nothing past 10%.
-    local friend={equip=rogue,main="MDD"}
-    local estimate,_,spec=S.of(friend,"ROGUE",60)
-    assert(math.abs(estimate-(21+17+402+180+170))<.001 and spec=="combat",estimate)
-    S.of(friend,"ROGUE",60)
-    assert(#asks==1 and asks[1]=="ROGUE combat 60 dualwield",asks[1])
-    local line=S.line(friend,"ROGUE",60)
-    assert(line.text=="~790" and line.spec=="combat")
-    assert(S.flb.spec(plate,"WARRIOR","MDD")=="arms" and S.flb.spec(rogue,"WARRIOR","MDD")=="fury" and S.flb.spec(rogue,"WARRIOR","TANK")=="protection")
-    assert(S.flb.spec(rogue,"PRIEST","RDD")=="shadow" and S.flb.spec(rogue,"DRUID","TANK")=="bear" and S.flb.spec(rogue,"PALADIN",nil)=="retribution")
-    ForeverLevelingBiS_API.GetWeights=function() end
-    changed() advance(1)
-    assert(S.line(friend,"ROGUE",60)==nil,"no weights, no number")
-    InCombatLockdown,C_Item.GetItemStats,C_TooltipInfo=combat,stats,tips
-    ForeverLevelingBiS_API=api
-    S.choose("taco")
-    assert(db.gearScore==nil and S.of(F.me)==990)
-    worn=mage event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
-    assert(S.of(F.me)==771)
+    assert(otherLite==771-(141-111) and ownLite==otherLite and visible("741"),"the epic staff is worth less: "..ownLite.." "..otherLite)
+    db.gearScore="gone"
+    assert(S.scheme().key=="taco","an unknown choice counts as TacoTip")
+    S.choose("taco") advance(1)
+    assert(db.gearScore==nil and S.of(F.me)==771 and visible("771"))
 
     -- Nothing about it is sent.
     assert(F.me.gearScore==nil and F.me.score==nil)
