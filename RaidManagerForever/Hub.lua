@@ -1505,24 +1505,6 @@ local function settingsPage(s,view)
         animationSettings(s,0,x,y,170,soundLists)
         y=y+M.inputH+4
     end
-    if F.flb.available() then
-        rule()
-        heading(s,0,y,left,"Forever Leveling BiS")
-        y=y+19
-        local badges=RaidManagerForeverDB.flbBadges~=false
-        option(s,0,y,left-30,"flb_show_badges",badges,function()
-            RaidManagerForeverDB.flbBadges=not badges
-            H.redraw()
-            F.refresh()
-        end,T("tip_flb_badges"))
-        y=y+22
-        local follow=F.flbsync.enabled()
-        option(s,0,y,left-30,"flb_auto",follow,function()
-            F.flbsync.setEnabled(not follow)
-            H.redraw()
-        end,T("tip_flb_auto"))
-        y=y+24
-    end
     rule()
     y=tabSettings(s,y,w,left)
     H.responsesAt=nil

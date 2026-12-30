@@ -1020,25 +1020,24 @@ chatBox:OnPreSendText()
 assert(chatBox.chatType=="RAID" and chatBox.value:sub(1,5)=="!FWL:" and #chatBox.value<=255)
 local packed=a.pack(a.me,true)
 assert(b.importCompact("!FWL~v4~"..packed:sub(1,9)..packed:sub(86),a.name))
--- An FLB import is one wishlist commit, however many items it writes.
+-- Several wishes changed at once are one wishlist commit.
 do
     a.me.wishlist={}
     a.changed()
     tick(11)
-    local rows={}
-    for i,slot in ipairs({"HEAD","HANDS","FEET"}) do
-        rows[i]={id=a.hints[slot][1],slot=slot,p=1}
-    end
+    local ids={}
+    for i,slot in ipairs({"HEAD","HANDS","FEET"}) do ids[i]=a.hints[slot][1] end
     local puts,original=0,g.put
     g.put=function(d,...)
         if d=="WISHLIST" then puts=puts+1 end
         return original(d,...)
     end
-    assert(a.flb.apply(rows,"replace")==3)
+    for i,slot in ipairs({"HEAD","HANDS","FEET"}) do a.me.wishlist[ids[i]]={slot=slot,p=1} end
+    a.changed()
     tick(12)
     g.put=original
     assert(puts==1)
-    for _,row in ipairs(rows) do assert(b.db[a.name].wishlist[row.id].p==1) end
+    for _,id in ipairs(ids) do assert(b.db[a.name].wishlist[id].p==1) end
 end
 knownProfession=nil
 g.events.SKILL_LINES_CHANGED()

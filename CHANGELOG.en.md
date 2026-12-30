@@ -3,6 +3,8 @@
 ## 1.4.49
 - Raid Loot: no more empty panel lying over the window. It came up when the game cut the first opening short, most likely in combat, and the window stayed broken until /reload. In combat the window is now built in parts and opens by itself a moment later; if it is cut short all the same, the next click builds it again.
 - The same goes for Roll bonus and for the raid's loot in the calendar. The quick panel and the small windows no longer leave empty frames behind.
+- The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
+- If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

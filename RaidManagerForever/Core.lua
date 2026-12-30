@@ -110,6 +110,16 @@ function F.readable(value)
     return not issecretvalue or not issecretvalue(value)
 end
 
+function F.itemName(id)
+    local data=F.englishItems[id]
+    if data then return data[1] end
+    if not GetLocale or GetLocale():match("^en") then
+        local name=C_Item.GetItemInfo(id)
+        if F.readable(name) and type(name)=="string" and name~="" then return name end
+    end
+    return "Item #"..id
+end
+
 -- The head this character's faction can loot; nil while the faction is unknown.
 function F.head()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
@@ -315,9 +325,9 @@ for _,class in pairs(F.tierClasses) do
 end
 
 -- The set piece a wished token turns into for this character. A class with several
--- sets is decided by the piece already held for that slot, then by FLB (own
--- character only), then by the set held most. nil when nothing tells them apart.
-function F.tierPiece(token,className,record,own)
+-- sets is decided by the piece already held for that slot, then by the set held
+-- most. nil when nothing tells them apart.
+function F.tierPiece(token,className,record)
     local class=F.tierClasses[className]
     local info=class and class.lookup[token]
     if not info or info.code~=1 then return end
@@ -333,8 +343,6 @@ function F.tierPiece(token,className,record,own)
         if piece and piece.code>1 then held[piece.slot]=piece.code-1 end
     end
     if held[slot] then return class[held[slot]][slot] end
-    local rated=own and F.flb.piece(token)
-    if rated then return rated end
     local count,best,most,tied={},nil,0,false
     for _,variant in pairs(held) do count[variant]=(count[variant] or 0)+1 end
     for variant,n in pairs(count) do

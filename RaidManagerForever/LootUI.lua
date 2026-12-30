@@ -1157,7 +1157,7 @@ local function paintCard(card)
     card.wish:SetText(moved and T("Choose an answer to save your bonus choice.") or
         changed and T("Choose an answer to save your note.") or
         free and T("Everyone can Need this item") or
-        (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.flb.name(reward) or "")
+        (wish and T("Wishlist").."   /   P"..wish.p..(reward and "   /   "..F.itemName(reward) or "")
             ..(wish.p~=1 and "   /   "..T("Need is for P1") or "")
             or T("Need requires P1 on your wishlist")))
     local n=0
