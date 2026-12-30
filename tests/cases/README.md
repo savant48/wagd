@@ -5,7 +5,7 @@
 | Файл | Про що |
 | --- | --- |
 | [01-window-settings.md](01-window-settings.md) | Вікно, Home, Settings, команди, журнал помилок |
-| [02-raids-wishlist.md](02-raids-wishlist.md) | Raid Browser, вішліст, Demand, Gear Check, FLB, Share in Chat |
+| [02-raids-wishlist.md](02-raids-wishlist.md) | Raid Browser, вішліст, Demand, Gear Check, Share in Chat |
 | [03-guild.md](03-guild.md) | Ростери, календар, Start invites, професії, банк, Usury, чат |
 | [04-loot.md](04-loot.md) | Raid Loot, голосування, рол, видача |
 | [05-sync-compat.md](05-sync-compat.md) | Обмін, права, локдаун, сумісність версій |
@@ -56,12 +56,6 @@ bash "$S" daemon stop            # зупинити симулятор
 ```
 
 **Очікуваний результат:** усі сценарії проходять. Сценарії `rl…` (лут рейду) фіксують наявну поведінку: хибна позначена в них `FINDING`, список — у [звіті](../../reports/raid-loot/README.md). На випущеній 1.3.1 падає `fl15-usury-empty` (баг 1 нижче).
-
-Щоб `fl13-flb` узяв справжній Forever Leveling BiS, зупини симулятор і передай шлях до аддона:
-
-```bash
-RMF_FLB="D:/blizz/World of Warcraft/_forever_/Interface/AddOns/ForeverLevelingBiS" bash "$S" test fl13-flb
-```
 
 ### Що підставлено
 

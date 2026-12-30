@@ -156,6 +156,8 @@ end
 
 local function build()
     frame=CreateFrame("Frame","RaidManagerForeverQuickPanel",UIParent)
+    -- Hidden until "built": a script cut short must leave nothing on the screen.
+    frame:Hide()
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -205,7 +207,7 @@ local function build()
         self.since=0
         Q.update()
     end)
-    frame:Hide()
+    frame.built=true
 end
 
 local function show(b,x,y,w,h)
@@ -333,7 +335,7 @@ function Q.update()
         if frame then frame:Hide() end
         return
     end
-    if not frame then build() end
+    if not frame or not frame.built then build() end
     if not frame:IsShown() then stand() end
     -- The main window is a DIALOG too, hence the level.
     local strata=raised and "DIALOG" or "MEDIUM"

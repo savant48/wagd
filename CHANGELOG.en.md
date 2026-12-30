@@ -1,6 +1,10 @@
 # Changelog
 
 ## 1.4.49
+- Raid Loot: no more empty panel lying over the window. It came up when the game cut the first opening short, most likely in combat, and the window stayed broken until /reload. In combat the window is now built in parts and opens by itself a moment later; if it is cut short all the same, the next click builds it again.
+- The same goes for Roll bonus and for the raid's loot in the calendar. The quick panel and the small windows no longer leave empty frames behind.
+- The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
+- If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
 - Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
 - Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 
