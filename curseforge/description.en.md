@@ -13,7 +13,7 @@ Guild features work between members who have the addon. They share data with eac
 **Home** shows the guild at a glance: classes, roles, professions at 300 and boss progress of each roster.
 
 ## ⚠️ In combat and in instances: do things between fights
-- **Almost nothing works in combat.** The game does not allow it. Loot votes and item cards wait until the fight ends, the quick panel, summons and water are hidden, and rosters cannot be changed.
+- **Almost nothing works in combat.** The game does not allow it. Loot cards do open, but your answer may reach the leader only after the fight. The quick panel, summons and water are hidden, and rosters cannot be changed.
 - **Some things do not update inside an instance.** The game may block addon messages there. New calendar answers, rosters, wishlists, professions and bank data then arrive after you leave. Summons do not work inside an instance.
 - **Saved changes are not lost.** They wait in a queue and are sent by themselves. **Paused** at the top of the window means the game is blocking messages right now.
 
@@ -58,7 +58,7 @@ The addon never gives out loot by itself: a person always decides.
 - **My Character** and **Gear Check:** your gear and your guildmates' gear with **GearScore** and wished items marked.
 - **Set Priority:** Tier 1 progress of the raiders.
 - Wishlist export to CSV.
-- Optional: import best-in-slot lists from **Forever Leveling BiS**.
+- **Get your data back:** after a reinstall or on another PC the addon finds a copy of your wishlist with your guildmates and asks whether to import it.
 
 ![Raid Browser with priorities](https://raw.githubusercontent.com/savant48/wagd/85195ee67b71b864dc4ce01046338c741e9aa7f6/curseforge/img/browser-en.png)
 
@@ -69,7 +69,7 @@ The addon never gives out loot by itself: a person always decides.
 ## In the raid
 - **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants.
 - **Summon queue:** ask with a button, the warlock sees who is next.
-- **Water and food:** order from a mage; the addon puts the stacks in the trade window.
+- **Water and food:** order from a mage; the addon puts the stacks in the trade window. Mages and warlocks choose in Settings when they are asked.
 
 People without the addon can ask in chat: `123` for a summon in a raid, `water` or `food` for the mage.
 
@@ -120,6 +120,7 @@ A record of gold lent between guild members. The borrower confirms the debt, the
 | `/rmf lootsettings` | Answer buttons of the loot vote |
 | `/rmf guide` | A short tour of the window |
 | `/rmf errors` | Error log to send to the author |
+| `/rmf log` | Event log: copy and send it when something went wrong |
 
 ## Getting started
 1. Ask your guild to install the addon.
