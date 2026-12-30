@@ -22,4 +22,14 @@ expect(F.guild.db.EVENTS["l:" .. b] and not F.guild.db.EVENTS["l:" .. a], "the b
 later(600)
 bossDies(3489, "Khalith the Dreadspinner") wait(2)
 expect(#F.guild.db.EVENTS["l:" .. b].run.bosses == 2 and not F.guild.lootChoice, "the next boss follows by the Raid ID")
+-- Not chosen in time: outside the raid the table opens for the choice alone.
+local choice = { n = me, run = L.run, list = { a, b } }
+exitRaid() leaveGroup() wait(1)
+expect(L.blocked() and not L.visible(), "outside a raid the table is closed")
+F.guild.lootChoice = choice
+slash("/rmf loot") wait(.5)
+expectText("Choose the event for this raid. Its loot will be in the calendar.") expectText("0-4711")
+expect(not L.view and not L.boss, "no loot of the raid") saveScene("02-after-the-raid")
+click("Choose event") wait(.3) click("Reserve raid") wait(1)
+expect(not F.guild.lootChoice and not L.visible(), "the choice closes the table")
 noErrors()

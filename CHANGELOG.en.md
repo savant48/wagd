@@ -8,8 +8,12 @@
 - The raid loot line in chat now says what came ("[Raid Loot: vote, 3 items]") and can be clicked: it opens the cards you have not answered yet, or the loot table at that boss.
 - Answers other players send by hand while the chat is closed to addons no longer fill the raid chat: the loot table has them.
 - Share rolls with the chat open sends the rolls without a line in raid chat.
+- Water and food: after a trade the order now always goes away, even when the game lags and reports the trade late or not at all. The addon also checks whether the stacks left the bags. A cancelled trade still takes nothing off. Only the mage needs the update.
+- Settings: a mage chooses when the addon asks about water orders by itself: in any group, only in a raid, only with a guildmate in the group, only in a raid with guildmates, or never. A warlock chooses the same for summons. By default nothing changes. You can always start yourself: Water or Summon on the quick panel, `/rmf water`, `/rmf summon`.
 - A click on somebody's wishlist in chat ("Updated Wishlist") or on a player in Demand now opens Gear Check with that player. My Character always shows your own character.
 - Gear Check can show a player from outside the guild this way: they stay in the list until /reload. It also has the Export Wish List button now. The back arrow returns you to where you came from.
+- Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
+- Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

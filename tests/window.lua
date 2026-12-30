@@ -64,7 +64,7 @@ if MODE:find("^cut") then
     assert((v.shown or shown(v.name))() and #failed==1,"the next click opens a whole window")
     if which=="table" then
         assert(w.menu and not w.menu:IsShown() and w.give,"the drop-down menu is there and hidden")
-        w.run.scripts.OnClick(w.run)
+        w.boss.scripts.OnClick(w.boss)
         w:Hide()
         assert(not L.visible())
     end

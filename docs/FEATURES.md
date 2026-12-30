@@ -142,7 +142,8 @@
 | Маг поруч із замовленням | У замовника «Get your order», у мага «Give water». Клік відкриває трейд | `near`, `W.collect`, `W.give` |
 | Вікно Water queue | Рядок на кожну воду чи їжу, яку замовили: найвищий ранг за рівнем замовника, «є з потрібного» і своя кнопка Conjure саме для цього рангу. Нижче люди з назвою та рівнем, Give та ×, Stop accepting | `demand`, `rankFor`, `paintWindow` |
 | Трейд відкрився в мага | Аддон сам кладе стаки: найвищий ранг за рівнем отримувача, повні спершу. Немає в сумках потрібного рангу — пише, якого саме. Якщо гра не дала — кнопка «Put in» під вікном трейду | `fill`, `paintHelper` |
-| Трейд завершено | Видане списується, решта лишається в замовленні. Trade в грі обидва тиснуть самі | `info` |
+| Трейд завершено | Видане списується, решта лишається в замовленні. Ознака — повідомлення гри або стаки, що зникли із сумок. Trade в грі обидва тиснуть самі | `accept`, `info`, `settle` |
+| Settings → Water and food orders (лише маг) | Коли аддон сам питає про замовлення: у будь-якій групі (типово), у рейді, коли в групі є гільдієць, у рейді з гільдійцями, ніколи. Вручну — завжди. Хто вже приймає, приймає далі | `F.asks`, `asking` |
 
 У бою віконця ховаються. Вікно замовника чи черга з'являються самі, коли хтось підходить на дистанцію трейду.
 
@@ -159,6 +160,7 @@
 | Вікно Summon queue | Summon next, рядки з Summon та ×, Stop accepting, кількість Soul Shard. Чужого гравця видно з іменем варлока, без кнопки | `paintWindow` |
 | Summon next / Summon | Захищена кнопка: `/target raidN` і `/cast Ritual of Summoning`. Клік одразу займає гравця для інших варлоків | `secure`, `aim`, `claim` |
 | Каст ритуалу (і не з вікна) | Займає поточну ціль; з галочкою пише один рядок у рейд-чат | `castStarted` |
+| Settings → Summon requests (лише варлок) | Коли аддон сам питає: у кожному рейді (типово), лише в рейді з гільдійцями, ніколи | `F.asks`, `asking` |
 | `/rmf summon` | Варлок: сховати чи показати чергу, а після «No» — спитати знову. Інші: віконце запиту | `S.toggle` |
 
 У бою вікно черги ховається й повертається після бою: гра не дає чіпати захищені кнопки. В інстансі все вимкнено, а старі запити стираються й потім не досилаються.
@@ -209,7 +211,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 | Дія | UI | Логіка |
 | --- | --- | --- |
-| `/rmf loot` (лише в рейді; поза ним — рядок у чаті, минулі рейди в календарі), КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, Roll + Bonus (колонка Total) та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
+| `/rmf loot` (лише в рейді; поза ним — рядок у чаті, минулі рейди в календарі), бос, копія дропа. Лише поточний рейд і боси цього вечора; RAID — напис | `L.open`, `choose`, `follow`, `L.current`, `L.tonight`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, Roll + Bonus (колонка Total) та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
 | `/rmf roll`: бонус і штраф до ролу (РЛ та офіцери дають, решта бачать свої) | `L.openBonus`, `buildBonus`, `paintBonus`; `F.bonus` у [Bonus.lua](../RaidManagerForever/Bonus.lua) | Окреме вікно без галочок: ростер (вибір із тих, на які є права), гравці, баланс, поле числа, `+` / `−`, історія в тултіпі. `F.bonus.add`, `F.bonus.current`, `F.bonus.apply` у `L.roll`. Вмикання й вимикання — у таблиці луту: `bonusCell`, `toggleSkip`, `win.all`; `F.bonus.skip`, `F.bonus.setOff`, `L.competes`. [Опис](ROLL-BONUS.md) |
 | Галочка «Use my bonus roll» на картці голосування та вимикачі РЛа | `tickBox`, `tick`, `toggleBonus`, `paintCard` у [LootUI.lua](../RaidManagerForever/LootUI.lua); `F.bonus.ready`, `setOff`, `enabled` | Плюс — з галочкою на одній речі; мінус — сам; списує лише той, хто може виграти (`L.competes`); вимикачі РЛа — тільки для мінуса, у таблиці луту |
 | Attendance з історії луту — вікно поверх неї (`H.popup`); Escape, X чи клік поза ним повертають до історії | `participants(e,true)`, `H.popup`, `H.closePopup`, `H.dismiss` | [Guild.lua](../RaidManagerForever/Guild.lua), [Hub.lua](../RaidManagerForever/Hub.lua) |
@@ -230,7 +232,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Кнопка Roll 1-100 у гравця: на картці речі та в шапці таблиці замість My answer | `paintRoll`, `card.roll`, `win.reply`, `asks` | `L.rollState`, `L.canRoll`, `L.rollMine` → `RandomRoll(1,100)`; набраний у чаті `/roll` діє так само. Якщо таблиця ведучого прийшла без ролу, кнопка вмикається знову |
 | Roll, Give Loot, Confirm give | `win.roll`, `win.give`, `win.rows` | `L.live`, `L.leader`, `L.roll`, `L.candidate`, `L.give`, `L.received` |
 | Start item, Start all, Send answers, Share rolls | `win.start`, `win.startAll`, `sync.send`, `win.shareRoll` | `L.canStart`, `L.start`, `publish`, `L.present`, `L.sendVotes`, `L.sendRoll`, `L.receive`. У Comms.lua шукай `F.lootDraft`, `prepareShare` |
-| Клік по рядку «[Raid Loot: …]» у рейдовому чаті | `click` у Comms.lua → `L.openLink` | `L.chatLine`, `L.linked`. Є речі без відповіді або ролу — картки через `L.present` (у бою вони чекають його кінця, у чаті пояснення); інакше таблиця на цьому босі й речі. Поза рейдом і для невідомого голосування — пояснення в чаті |
+| Клік по рядку «[Raid Loot: …]» у рейдовому чаті | `click` у Comms.lua → `L.openLink` | `L.chatLine`, `L.linked`. Є речі без відповіді або ролу — картки через `L.present` (у бою вони чекають його кінця, у чаті пояснення); інакше таблиця на цьому босі й речі. Поза рейдом і для луту не з поточного вечора (`L.current`, `L.tonight`) — пояснення в чаті |
 | Share rolls при відкритому чаті | `win.shareRoll` → `L.sendRoll` | Роли йдуть прихованим каналом, у чаті РЛа «Rolls sent to the raid.»; чернетка з Enter — лише коли чат закритий |
 
 **Спільні елементи UI.** Розміщення задають `place`, `panel`, `text`, `button`. За іконки й підказки відповідають `icon`, `setIcon`, `tipTarget`. Підвкладки рейдів використовують `list`, екрани хаба використовують `Surface:scroll`. Рядки перевикористовуються, тому в `draw` оновлюй також порожні поля, видимість, ID і підсвічування. `F.refresh` об’єднує виклики в один `render` на наступному кадрі.
@@ -261,6 +263,6 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 ## Якщо результат неочікуваний
 
-- **Список босів порожній.** Перевір `L.view`, `L.run`, `L.history` і `L.events`. Вікно показує зафіксовані вбивства. Список усіх можливих босів є в Raid Browser.
+- **Список босів порожній.** Перевір `L.view`, `L.run`, `L.history` і `L.events`. Вікно показує вбивства цього вечора в поточному рейді (`L.current`, `L.tonight`). Список усіх можливих босів є в Raid Browser.
 - **Кандидат є в БД, але його не видно.** У `F.candidates` звір точний ID, повне ім’я, `F.roster` і перемикач `all`. У симуляції також перевір `F.preview.empty`.
 - **Тест і реальний лут відрізняються.** Kill boss створює `F.newPreview` і викликає `L.simulate`. Реальний шлях проходить через `LOOT_OPENED` і читає слоти клієнта. Обидва шляхи використовують `F.recordLoot` для позначення отриманих речей.
