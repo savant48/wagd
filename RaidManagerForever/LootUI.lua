@@ -1277,6 +1277,15 @@ function L.resume()
     end
 end
 
+-- False while the live table is still being built in a fight: again runs once it is ready.
+local function tableReady(again)
+    if not win then
+        win=readyTable(again)
+        if not win then return false end
+        menu=win.menu
+    end
+    return true
+end
 -- A click on a raid loot line in chat: the cards still to answer, otherwise the table there.
 function L.openLink(data)
     if F.preview then F.exitPreview() end
@@ -1295,6 +1304,7 @@ function L.openLink(data)
         L.present(b,open)
         return
     end
+    if not tableReady(function() L.openLink(data) end) then return end
     L.open()
     L.select(run,b,d)
 end
@@ -1398,11 +1408,7 @@ function L.blocked()
 end
 function L.open()
     if L.blocked() then F.say(L.blocked()) return end
-    if not win then
-        win=readyTable(L.open)
-        if not win then return end
-        menu=win.menu
-    end
+    if not tableReady(L.open) then return end
     local run=F.preview and F.preview.run or L.run
     if not run and not F.preview then
         for _,r in pairs(L.history) do if not run or r.started>run.started then run=r end end

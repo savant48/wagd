@@ -110,6 +110,14 @@ InCombatLockdown = real
 S.check("RS41-13", toldB[#toldB] == "The loot cards open when the fight ends.", "in a fight the click says when the cards open")
 press(b, read(b, old, N[1]))
 S.check("RS41-14", b.F.Loot.boss and b.F.Loot.boss.name == "Chillhowl", "an old line opens its own boss")
+-- The first opening in a fight is built in parts: the boss of the line must not be lost meanwhile.
+local first = d.F.Loot.run.bosses[1]
+S.as(d, d.F.Loot.vote, first, first.drops[2], 4) S.as(d, d.F.Loot.vote, first, first.drops[3], 4)
+local early = S.as(d, d.F.Loot.visible)
+InCombatLockdown = function() return true end
+press(d, read(d, old, N[1])) S.tick(10)
+InCombatLockdown = real
+S.check("RS41-18", not early and S.as(d, d.F.Loot.visible) and d.F.Loot.boss == first, "the first opening in a fight ends at the boss of the line")
 press(c, (line:gsub("loot:%d+", "loot:1700000000")))
 S.check("RS41-15", toldC[#toldC] == "This loot is not on record here.", "a vote this client does not have")
 S.leave(g, N[3]) S.tick(1)
