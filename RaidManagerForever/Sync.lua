@@ -85,7 +85,9 @@ end
 function G.waiting()
     local has={}
     for _,row in pairs(G.db and G.db.dirty or {}) do
-        if row.by==F.name and not row.held and G.shares(row.d) then has[row.d]=true end
+        -- Our own record that holds nothing yet is no change the player waits for.
+        local blank=row.d=="WISHLIST" and row.k==F.name and F.restore.blank()
+        if row.by==F.name and not row.held and not blank and G.shares(row.d) then has[row.d]=true end
     end
     for _,q in ipairs(queue) do
         if q.c=="LOOT_FINAL" then has.LOOT=true
@@ -460,7 +462,7 @@ end
 local function transmit(d,k,target,base,cmd,dirty)
     local key=d..":"..k
     local v=G.db[d][k]
-    if not v or not G.shares(d) then return end
+    if not v or not G.shares(d) or d=="WISHLIST" and k==F.name and F.restore.holding() then return end
     local packet={c=cmd or "SYNC_DATA",d=d,k=k,v=v}
     local cacheKey=packet.c..key
     local function packed(tag,body)
@@ -495,9 +497,16 @@ local function publish(row)
     if row.by~=F.name or G.db.dirty[row.d..":"..row.k]~=row then return end
     -- Stays dirty until the player turns this exchange back on.
     if not G.shares(row.d) then row.held=true return end
+    -- Until the guild was asked for a newer copy of our own record (Restore.lua).
+    if row.d=="WISHLIST" and row.k==F.name and F.restore.holding() then row.due=nil return end
     if not G.online then return end
     row.queued=true
     transmit(row.d,row.k,nil,row.base,row.cmd,row)
+end
+-- What waited leaves now; a row that is not due yet has its own timer.
+function G.release(d,k)
+    local row=G.db.dirty[d..":"..k]
+    if row and (row.due or 0)<=GetServerTime() then publish(row) end
 end
 function G.put(d,k,value,cmd,delay)
     if not G.key or (F.preview and d~="WISHLIST" and d~="BANK") then return end
@@ -535,6 +544,7 @@ function G.put(d,k,value,cmd,delay)
     end
     db.dirty[key]=row
     commit(d,k,v,true)
+    if d=="WISHLIST" and k==F.name then F.restore.signed(v) end
     if delay then
         row.due=GetServerTime()+delay
         C_Timer.After(delay,function() if db==G.db then publish(row) end end)
@@ -591,6 +601,8 @@ end
 local function manifest(d)
     local m={}
     for k,v in pairs(G.db[d]) do m[k]=v.rev end
+    -- Left out, our own record looks unknown here, and any version sends its copy of it.
+    if d=="WISHLIST" and F.restore.holding() then m[F.name]=nil F.restore.omitted() end
     return m
 end
 local function bankVersion(v)
@@ -610,6 +622,8 @@ local function digest(d)
     return h
 end
 -- Whether data is moving now, and whether this login has seen what others have.
+-- A sync this client asked for is under way.
+function G.asking() return session~=nil end
 function G.exchanging() return session~=nil or next(serving)~=nil end
 local function peerOnline()
     for n in pairs(G.peers) do if G.members[n] and G.members[n].online then return true end end
@@ -838,6 +852,8 @@ local function receive(p,n,ch)
         if G.delegate then G.delegate(n,p.run) end
     elseif c:sub(1,4)=="LFG_" then
         if G.lfg then G.lfg.receive(p,n,ch) end
+    elseif c:sub(1,4)=="OWN_" and c~="OWN_COPY" then
+        F.restore.receive(p,n,ch)
     else
         if type(k)~="string" or #k>250 or not (d=="WISHLIST" or d=="EVENTS" or d=="ROSTERS" or d=="BANK" or d=="PROFS" or d=="DEBTS" or d=="BONUS") then return end
         if not G.shares(d) then return end
@@ -855,6 +871,7 @@ local function receive(p,n,ch)
         end
         if not v or type(v.rev)~="number" or v.rev>(GetServerTime()+300)*1000 then return end
         local relay=c=="SYNC_DATA" and ch=="WHISPER" and s and s.peer==n
+            or c=="OWN_COPY" and ch=="WHISPER" and d=="WISHLIST" and k==F.name and F.restore.expects(n)
         if not relay and v.by~=n then return end
         -- Counts even when the leader resends a beacon we already have.
         if G.invites and d=="EVENTS" and v.by==n and k:sub(1,2)=="i:" then G.invites.heard(n) end
@@ -897,7 +914,8 @@ local function receive(p,n,ch)
         if d=="BANK" then
             for _,tab in pairs(v.tabs) do if tab.touched then return end end
         end
-        if d=="WISHLIST" and k==F.name then return end
+        -- Never taken by itself: Restore.lua asks the player.
+        if d=="WISHLIST" and k==F.name then F.restore.offer(v,n) return end
         if old and (v.rev<old.rev or v.rev==old.rev and v.by<=old.by) then
             if d~="BANK" then return end
             local merged=copy(old)
@@ -1012,6 +1030,7 @@ local function switch(key)
     if G.lfg then G.lfg.reset() end
     H.draft,H.clubDraft=nil,nil
     if G.reset then G.reset() end
+    F.restore.enter()
 end
 local function removeMember(n)
     local db=G.db
@@ -1139,6 +1158,7 @@ function G.scan()
     for n in pairs(serving) do waiting[n]=true end
     if session and session.peer then waiting[session.peer]=true end
     for n in pairs(waiting) do if not members[n] or away(n) then lost(n) end end
+    if next(arrived) then F.restore.arrived() end
     if online and not was then
         for _,row in pairs(db.dirty) do
             if (row.due or 0)<=GetServerTime() then publish(row)
@@ -1172,6 +1192,7 @@ local beat=0
 local function watch()
     beat=beat+1
     if beat%20==0 then G.settleRaids() end
+    F.restore.poll()
     if paused and not F.locked() then G.wake() end
     local state=G.status()
     -- A held state is redrawn every time: its tooltip follows combat and the queue.
@@ -1195,7 +1216,8 @@ function G.init()
     C_Timer.NewTicker(1,watch)
     if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
 end
-function G.events.PLAYER_ENTERING_WORLD()
+function G.events.PLAYER_ENTERING_WORLD(_,reload)
+    if not G.entered then F.restore.begin(reload) end
     G.entered,leaving=true,nil
     G.scan()
 end

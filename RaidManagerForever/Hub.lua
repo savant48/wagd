@@ -1466,6 +1466,14 @@ local function settingsPage(s,view)
 
     if G.active() and G.key then y=y+H.teamSettings(s,y,w) end
 
+    local copy=F.restore.kept()
+    if copy then
+        heading(s,0,y,w,"Restore my data")
+        s:button(0,y+18,260,M.btnH,T("Import saved copy"),function() F.restore.show(copy) end)
+        s:label(272,y+18,w-272,M.btnH,T("restore_from"):format(G.plain(copy.from),F.restore.stamp(copy.v.rev)),muted,12)
+        y=y+56
+    end
+
     -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.
     local errorWidth,errorHeight=290,80
     local beside=w>=720

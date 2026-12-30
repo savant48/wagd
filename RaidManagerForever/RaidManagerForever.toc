@@ -29,6 +29,7 @@ Sync.lua
 Alts.lua
 Live.lua
 Teams.lua
+Restore.lua
 Bonus.lua
 Chat.lua
 Collection.lua
