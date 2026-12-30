@@ -432,6 +432,17 @@ function F.startComms()
         EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost",cancelShare,F)
     end
     local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+    add("CHAT_MSG_SYSTEM",function(_,_,msg) return F.guild.hidesLine(msg) end)
+    if hooksecurefunc then
+        local function wrote(_,kind,_,target)
+            if F.readable(kind) and kind=="WHISPER" then F.guild.wroteByHand(target) end
+        end
+        if C_ChatInfo.SendChatMessage then hooksecurefunc(C_ChatInfo,"SendChatMessage",wrote) end
+        if SendChatMessage then hooksecurefunc("SendChatMessage",wrote) end
+        if C_PartyInfo and C_PartyInfo.InviteUnit then
+            hooksecurefunc(C_PartyInfo,"InviteUnit",function(name) F.guild.wroteByHand(name) end)
+        end
+    end
     for _, event in ipairs({"CHAT_MSG_INSTANCE_CHAT","CHAT_MSG_INSTANCE_CHAT_LEADER",
         "CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER"}) do
         add(event,filter)
