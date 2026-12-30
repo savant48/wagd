@@ -3,9 +3,11 @@
 ## Notes: Guild rosters, events, wishlist, raid loot, professions and bank. Use /rmf.
 ## Version: 1.4.49
 ## SavedVariables: RaidManagerForeverDB
+## SavedVariablesPerCharacter: RaidManagerForeverLog
 ## IconTexture: Interface\AddOns\RaidManagerForever\Media\Icon
 
 ErrorLog.lua
+DebugLog.lua
 Locale.lua
 LootData.lua
 Catalog.lua
@@ -46,3 +48,4 @@ LootUI.lua
 QuickBar.lua
 Guide.lua
 ErrorUI.lua
+DebugUI.lua

@@ -18,6 +18,9 @@
 - Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 - Raid Loot: vote cards now open in combat too, so you can answer right away. If the game is blocking addon messages at that moment, the answer is kept and sent by itself as soon as the game allows it.
 - Raid Loot: before rolling, the raid leader sees not only how many players have not answered, but also how many of them are in combat.
+- Debug Log: the addon keeps a short record of what happened with loot, trades, water, summons, invites and sync. If something goes wrong, open `/rmf log` (or Settings → Debug Log), press Ctrl+C and send the text. `/rmf mark text` marks the moment.
+- The log stays on your computer and is never sent anywhere. It has character names, but no chat and no notes. Turn it off in Settings: Keep a debug log.
+- Restart the game completely after updating: there are new files.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

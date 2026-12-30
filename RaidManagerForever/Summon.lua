@@ -99,7 +99,9 @@ local function flush()
         local text=table.remove(outbox,1)
         local code=C_ChatInfo.SendAddonMessage(PREFIX,text,"RAID")
         -- Refused (throttled or locked): it goes on the next tick.
-        if code and code~=0 and code~=true then
+        if not code or code==0 or code==true then F.logNet("SUMMON","out "..text:sub(1,1),"raid",#text)
+        else
+            F.logNet("SUMMON","send refused",code)
             table.insert(outbox,1,text)
             return
         end
@@ -155,12 +157,17 @@ end
 
 local function add(name,t,chat)
     local e=queue[name]
-    if not e then e={t=t,chat=chat} queue[name]=e end
+    if not e then
+        F.log("SUMMON","request",name,chat and "by chat" or nil)
+        e={t=t,chat=chat}
+        queue[name]=e
+    end
     e.t=math.min(e.t,t)
     if not chat then e.chat,e.seen=false,now() end
     return e
 end
 local function remove(name)
+    if queue[name] then F.log("SUMMON","request removed",name) end
     queue[name],claims[name]=nil,nil
 end
 
@@ -178,9 +185,10 @@ end
 -- Two warlocks on one player at the same moment: the name that sorts first keeps it.
 local function claim(name,casting)
     local c=claims[name]
-    if c and c.by~=F.name and c.by<F.name then return false end
+    if c and c.by~=F.name and c.by<F.name then F.log("SUMMON","taken by another warlock",name,c.by) return false end
     releaseMine(name)
     if not c or c.by~=F.name then
+        F.log("SUMMON","taken",name)
         c={by=F.name,seen=now()}
         claims[name]=c
         send("C:"..name)
@@ -225,6 +233,7 @@ end
 function S.answer(yes)
     local v=saved()
     v.answer,v.at,wanted=yes and true or false,GetServerTime(),false
+    F.log("SUMMON","accepting",yes and "yes" or "no")
     if yes then
         send("W:1")
         send("?")
@@ -265,7 +274,8 @@ end
 local function castStarted(channel)
     if not accepting() then return end
     local target=F.unitName("target")
-    if not target or target==F.name or not member(target) then return end
+    if not target or target==F.name or not member(target) then F.log("SUMMON","cast ignored",target,"target is not a raid member") return end
+    F.log("SUMMON","cast",target,channel and "ritual" or "start",queue[target] and "requested" or "no request")
     if not claim(target,true) then
         F.say(string.format(T("%s is already summoning %s."),claims[target].by,target))
         return
@@ -296,6 +306,7 @@ local function incoming(unit)
     if not e then return end
     local status=api.IncomingSummonStatus(unit)
     if not F.readable(status) then return end
+    F.log("SUMMON","game status",name,status==1 and "offered" or status==2 and "accepted" or status==3 and "declined" or status)
     if status==1 then
         e.offered=e.offered or now()
         claims[name]=nil
@@ -641,6 +652,7 @@ local function receive(prefix,msg,channel,sender)
     if not sender or sender==F.name or not member(sender) then return end
     local warlock=member(sender).class=="WARLOCK"
     local kind,value=msg:match("^([%u?]):?(.*)$")
+    F.logNet("SUMMON","in "..tostring(kind),sender,#msg)
     if kind=="?" then
         if accepting() then
             send("W:1")

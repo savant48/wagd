@@ -1,5 +1,5 @@
 local _,F=...
-local G={members={},peers={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
+local G={members={},peers={},versions={},events={},prefix="FGH1",live=type(GetGuildInfo)=="function"}
 F.guild=G
 local H=F.hub
 local domains={"ROSTERS","BONUS","EVENTS","WISHLIST","PROFS","BANK","DEBTS"}
@@ -140,9 +140,13 @@ end
 -- The player left: nothing more goes to them and nothing here waits for them. Records for
 -- the guild stay queued; the player gets all of it with the sync after the next login.
 local function lost(n,all)
+    local before=#queue
     for i=#queue,1,-1 do
         local q=queue[i]
         if q.target==n and (all or not G.members[n] or away(n,q.direct)) then table.remove(queue,i) end
+    end
+    if #queue<before or serving[n] then
+        F.logNet("SYNC","stopped sending",n,nil,(missing[n] and "left the game" or all and "no confirmation" or "offline").." "..(before-#queue).." parts dropped")
     end
     if not next(queue) then stop() end
     serving[n],parts[n],flow[n]=nil,nil,nil
@@ -191,6 +195,7 @@ local function pump()
     if tokens<1 then return end
     if q.target then whispered[q.target]=t end
     local result=C_ChatInfo.SendAddonMessage(q.prefix,q.text,q.channel,q.target)
+    if result~=0 then F.logNet("SEND","refused by the game",q.target or q.channel,nil,q.c or q.prefix,"code "..tostring(result)) end
     if result==11 then
         G.pausedUntil=t+2
         C_Timer.After(2.1,function() G.wake() F.refresh() end)
@@ -230,6 +235,7 @@ function G.wake()
 end
 function G.raid(text)
     if #text>255 then return end
+    F.logNet("OUT","RAID "..text:sub(1,3),"raid",#text,F.locked() and "waits: chat locked" or nil)
     queue[#queue+1]={prefix="FWL1",channel="RAID",text=text,batch={}}
     G.wake()
 end
@@ -250,6 +256,7 @@ local function send(packet,target,bulk,done,key,cacheKey,version,direct)
     end
     if key then cancel(key) end
     local domain=packet.d
+    F.logNet("OUT",packet.c..(domain and " "..domain or ""),target or "guild",#data)
     serial=(serial+1)%1000000
     local n=math.ceil(#data/230)
     local batch={}
@@ -629,6 +636,7 @@ watchdog=function(s)
         return
     end
     if s.bank and not s.peer then F.say("No players online with current data") end
+    F.log("SYNC",s.peer and "broke off" or "no answer: nobody online has other data",s.peer)
     if s.peer then parts[s.peer]=nil end
     -- Nobody had anything different to send.
     if not s.peer and not s.bank and peerOnline() then G.synced=true end
@@ -649,10 +657,13 @@ function G.sync(bank,attempt,exclude)
     G[key]=GetTime()+15
     local s={id=G.id(),bank=bank,db=G.db,last=GetTime(),attempt=attempt or 0}
     session=s
+    F.log("SYNC","start",bank and "bank" or "all",s.attempt>0 and "try "..(s.attempt+1) or nil)
     local hashes={}
     for _,d in ipairs(domains) do if (not bank or d=="BANK") and G.shares(d) then hashes[d]=digest(d) end end
     send({c=bank and "BANK_REQ" or "SYNC_CHECK",id=s.id,h=hashes,b=G.shares("BANK") and version("BANK","snapshot") or 0,
-        w=version("WISHLIST",F.name),p=G.shares("PROFS") and version("PROFS",F.name) or 0,exclude=exclude})
+        w=version("WISHLIST",F.name),p=G.shares("PROFS") and version("PROFS",F.name) or 0,exclude=exclude,
+        -- For the debug log only: earlier versions do not read it, and nothing depends on it.
+        av=F.DebugLog.version()})
     C_Timer.After(bank and 4 or 9,function() watchdog(s) end)
     return true
 end
@@ -722,12 +733,17 @@ local function receive(p,n,ch)
         local id=n..c
         if ch~="GUILD" or (cool[id] or 0)>GetTime() then return end
         cool[id]=GetTime()+15
+        if type(p.av)=="string" and #p.av<=16 and G.versions[n]~=p.av then
+            G.versions[n]=p.av
+            F.log("SYNC","version of "..n,p.av)
+        end
         request(p,n)
     elseif c=="SYNC_CLAIM" then
         if ch~="GUILD" then return end
         if claims[p.id]==p.target then claims[p.id]=nil end
         if not s or s.id~=p.id or p.target~=F.name or s.peer then return end
         s.peer,s.last,s.acks=n,GetTime(),p.a
+        F.log("SYNC","answered by",n,p.a and "1.4.48 or later" or "before 1.4.48")
         local m={}
         for _,domain in ipairs(domains) do
             for _,diffDomain in ipairs(p.ds) do
@@ -812,7 +828,7 @@ local function receive(p,n,ch)
                 end
             end
             local function done()
-                if session==s then session=nil status() G.refresh() end
+                if session==s then F.log("SYNC","done",n) session=nil status() G.refresh() end
             end
             if s.grants and next(s.grants) then
                 if not s.finished then
@@ -888,6 +904,7 @@ local function receive(p,n,ch)
             end
         end
         if not allowed(d,k,v,v.by,old,relay) then
+            F.logNet("SYNC","record refused: no rights or bad form",v.by,nil,d.." "..k,relay and "relayed by "..n or nil)
             if relay and s.grants and (d=="ROSTERS" or d=="EVENTS") then
                 s.deferred=s.deferred or {}
                 if #s.deferred<200 then s.deferred[#s.deferred+1]=p end
@@ -972,9 +989,12 @@ function G.receive(msg,ch,sender)
     b[i],b.count=data,b.count+1
     if b.count==total then
         buffers[id]=nil
+        local size=0
+        for j=1,total do size=size+#b[j] end
         local p
         local ok=xpcall(function() p=decode(table.concat(b)) end,F.captureError)
         if ok and type(p)=="table" and type(p.c)=="string" then
+            F.logNet("IN",p.c..(type(p.d)=="string" and " "..p.d or ""),n,size,ch=="GUILD" and "guild" or nil)
             local handled=xpcall(function() receive(p,n,ch) end,F.captureError)
             if handled and not G.peers[n] then
                 local known=G.usesAddon(n)
@@ -1049,6 +1069,12 @@ end
 function G.events.CHAT_MSG_SYSTEM(msg)
     if not F.readable(msg) then return end
     if not G.key or type(msg)~="string" then return end
+    local absent=guildMessageName(msg,ERR_CHAT_PLAYER_NOT_FOUND_S)
+    if absent then
+        local own=whispered[absent]
+        F.log("SYNC","no player named",absent,own and "the addon wrote "..math.floor(GetTime()-own).."s ago" or "not from the addon",
+            G.hidesLine(msg) and "line hidden" or "line shown")
+    end
     gone(guildMessageName(msg,ERR_CHAT_PLAYER_NOT_FOUND_S) or guildMessageName(msg,ERR_FRIEND_OFFLINE_S))
     local n=guildMessageName(msg,ERR_GUILD_LEAVE_S) or guildMessageName(msg,ERR_GUILD_REMOVE_SS)
     if n and n~=F.name and (G.members[n] or G.db.WISHLIST[n] or G.db.PROFS[n] or G.db.ROSTERS["@"..n]) then

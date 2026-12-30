@@ -34,6 +34,8 @@ local function textBox(s,key,x,y,w,h,value)
     return box,list
 end
 
+H.textBox=textBox
+
 local function export(records)
     local s=H.modal(760,460,T("Export Error Log"))
     local box,list=textBox(s,"errExport",18,46,724,354,E.report(records))
@@ -104,10 +106,12 @@ function H.errorRow(s,x,y,w)
     E.purge()
     local records=E.entries()
     local n=#records
-    local button=s:button(x,y,w,M.btnH,string.format(T("Error Logs (%d)"),n),n>0 and open or nil,n>0 and "bad" or "plain")
+    local half=math.floor((w-6)/2)
+    s:button(x,y,half,M.btnH,T("Debug Log"),F.openDebugLog,"plain")
+    local button=s:button(x+w-half,y,half,M.btnH,string.format(T("Error Logs (%d)"),n),n>0 and open or nil,n>0 and "bad" or "plain")
     button:SetEnabled(n>0)
     button:SetAlpha(n>0 and 1 or .45)
-    local note=T("Stored locally for 30 days. Never shared over the network.")
+    local note=T("Kept on this computer only, errors for 30 days.")
     if n>0 then note=T("Last seen")..": "..when(records[1].lastSeen).."  •  "..note end
     local line=s:label(x,y+M.btnH+3,w,28,note,muted,M.fontSm,false,"RIGHT")
     line:SetWordWrap(true)

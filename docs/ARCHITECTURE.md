@@ -40,6 +40,8 @@
 | [Guide.lua](../RaidManagerForever/Guide.lua) | Після `LootUI.lua`. `F.guide`: гайд першого відкриття — власний шар `H.surface` над сторінками й під діалогами: картка кроку (варіант `guide` у `Theme.lua`, широка золота кромка з пульсуючим сяйвом) та золота рамка; вікно не блокує й не затемнює. Місця рамок бере з `H.anchors` (їх записує `H.draw`); `H.draw` наприкінці викликає `F.guide.draw` |
 | [ErrorLog.lua](../RaidManagerForever/ErrorLog.lua) | Стоїть першим у TOC і не залежить від інших модулів. `F.ErrorLog`, `F.captureError`, `F.showErrors`: ланцюжок `geterrorhandler`, журнал, звіт, аварійне вікно |
 | [ErrorUI.lua](../RaidManagerForever/ErrorUI.lua) | Рядок журналу в налаштуваннях, список помилок та експорт у стилі Хабу |
+| [DebugLog.lua](../RaidManagerForever/DebugLog.lua) | Одразу після `ErrorLog.lua`. `F.log`, `F.logNet`, `F.DebugLog`: [журнал подій](DEBUG-LOG.md) у двох кільцях, звіт текстом, власний фрейм подій (зона, група, бій, чат, обмін). Вимкнений — порожня функція |
+| [DebugUI.lua](../RaidManagerForever/DebugUI.lua) | Останній у TOC. Вікно журналу подій, `F.openDebugLog`, `F.markLog` |
 | [Theme.lua](../RaidManagerForever/Theme.lua) | Стоїть перед `UI.lua`. `F.ThemeManager`: палітра ролей кольору, вбудовані теми й пресети, свої теми гравця, семантичні варіанти віджетів, скінери, переклад кольорів тексту. Єдине місце з кольорами |
 | [ThemeEditor.lua](../RaidManagerForever/ThemeEditor.lua) | Після `Hub.lua`. `F.themeEditor`: сторінка «Редактор тем» у Settings — ролі кольору з живими прикладами, вибір кольору, керування своїми темами |
 | [Collection.lua](../RaidManagerForever/Collection.lua) | Збір рецептів, списки майстрів, знімки вкладок банку й перегляд гільдбанку |

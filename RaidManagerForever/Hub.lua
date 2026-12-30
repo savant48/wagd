@@ -1192,7 +1192,7 @@ local function chatCommands()
     for _,c in ipairs(F.commands) do
         if not c.dev or F.hasDevModule() then list[#list+1]=c end
     end
-    return list,24+math.ceil(#list/2)*16
+    return list,24+math.ceil(#list/2)*15
 end
 local function commandList(s,list,top,w)
     local rows=math.ceil(#list/2)
@@ -1201,9 +1201,9 @@ local function commandList(s,list,top,w)
     s:label(0,top+5,w,18,T("Chat commands"),white,M.fontMd,true)
     for i,c in ipairs(list) do
         local x=(i>rows and half or 0)
-        local row=top+24+((i-1)%rows)*16
-        s:label(x,row,108,16,c[1]=="" and F.slash or F.slash.." "..c[1],gold,M.fontSm,true)
-        s:label(x+112,row,half-116,16,T(c[2]),muted,M.fontSm)
+        local row=top+24+((i-1)%rows)*15
+        s:label(x,row,108,15,c[1]=="" and F.slash or F.slash.." "..c[1],gold,M.fontSm,true)
+        s:label(x+112,row,half-116,15,T(c[2]),muted,M.fontSm)
     end
 end
 local function setScale(scale)
@@ -1475,7 +1475,7 @@ local function settingsPage(s,view)
     end
 
     -- A wide page keeps Error Logs beside the lower sections, a narrow one below them.
-    local errorWidth,errorHeight=250,56
+    local errorWidth,errorHeight=290,80
     local beside=w>=720
     local left=beside and w-errorWidth-16 or w
     local rules={}
@@ -1556,7 +1556,12 @@ local function settingsPage(s,view)
         -- Stop short of the Error Logs block where the two share a height.
         s:box(0,at,at>=errorTop-4 and left or w,1,"divider")
     end
-    if H.errorRow then H.errorRow(s,w-errorWidth,errorTop,errorWidth) end
+    local log=F.DebugLog
+    option(s,w-errorWidth,errorTop,errorWidth,"Keep a debug log",log.enabled(),function()
+        log.setEnabled(not log.enabled())
+        H.redraw()
+    end,T("tip_debuglog"))
+    if H.errorRow then H.errorRow(s,w-errorWidth,errorTop+24,errorWidth) end
     commandList(s,commands,top,w)
     -- Drawn after the page, so an open list covers what follows it.
     -- The lowest first, so that an upper list lies over the buttons under it.

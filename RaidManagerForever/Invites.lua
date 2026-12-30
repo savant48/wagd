@@ -58,6 +58,7 @@ end
 
 local function invite(name)
     pending[name]=GetTime()
+    F.log("INVITE","sent",name)
     C_PartyInfo.InviteUnit(name)
 end
 
@@ -68,6 +69,7 @@ local function take()
 end
 
 local function refuse(name,id,reason)
+    F.log("INVITE","refused",name,reason)
     G.message({c="INV_ERR",e=id,r=reason},name)
 end
 
@@ -112,7 +114,8 @@ function I.request(name,id)
     if not b or b.rl~=F.name then refuse(name,id,"STOPPED") return end
     -- Join is offered only to a confirmed player, so the request confirms by itself: our copy
     -- of the answer may still be on the way, or older than the one it was offered for.
-    if not G.members[name] or F.roster[name] then return end
+    if not G.members[name] or F.roster[name] then F.log("INVITE","request ignored",name,F.roster[name] and "already here" or "not in the guild") return end
+    F.log("INVITE","request",name)
     if IsInGroup() and not UnitIsGroupLeader("player") then refuse(name,id,"NOT_LEADER") return end
     if GetNumGroupMembers()>=LIMIT then refuse(name,id,"FULL") return end
     -- Asking again after a missed invite sends a fresh one.
@@ -207,7 +210,8 @@ end
 -- Confirmed player -------------------------------------------------------------
 function I.join(id)
     local b=beacon(id)
-    if not b or not joinable(b) then return end
+    if not b or not joinable(b) then F.log("INVITE","join failed",b and b.rl,b and "not joinable" or "invites stopped") return end
+    F.log("INVITE","join",b.rl,IsInGroup() and "in a group" or F.locked() and "chat locked" or nil)
     if IsInGroup() then
         failure={event=id,text="Leave your current group first."}
         F.say(failure.text)
@@ -221,6 +225,7 @@ function I.join(id)
         C_Timer.After(15,function()
             if expected==request then
                 expected=nil
+                F.log("INVITE","no response",b.rl)
                 failure={event=id,text="No response from Raid Leader."}
                 I.update()
             end
@@ -233,6 +238,7 @@ local refusals={FULL="Raid group is full.",STOPPED="Invites have stopped.",NOT_L
 function I.refused(name,id,reason)
     if not expected or name~=expected.rl or id~=expected.event or not refusals[reason] then return end
     expected=nil
+    F.log("INVITE","leader refused",name,reason)
     failure={event=id,text=refusals[reason]}
     F.say(failure.text)
     I.update()
@@ -246,7 +252,11 @@ end
 function G.events.PARTY_INVITE_REQUEST(inviter)
     if not F.readable(inviter) then return end
     -- Only the leader we just asked, and only for a short while.
-    if not expected or G.name(inviter)~=expected.rl or GetTime()>=expected.till then return end
+    if not expected or G.name(inviter)~=expected.rl or GetTime()>=expected.till then
+        F.log("INVITE","game invite",G.name(inviter),"left to the player")
+        return
+    end
+    F.log("INVITE","game invite",G.name(inviter),"accepted")
     AcceptGroup()
     expected,accepted=nil,true
     if StaticPopup_FindVisible then

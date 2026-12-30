@@ -100,6 +100,7 @@ local function save(kind,message,stack)
     local where=location(message) or location(stack) or "?"
     local why=message:gsub('^.-%.lua["%]]*:%d+:%s*',"")
     why=cut(why,240)
+    if F.log then F.log("ERROR",kind,where,why) end
     local key=why:gsub("0x%x+","0xADDR"):gsub("table: %x+","table: 0xADDR"):gsub("function: %x+","function: 0xADDR")
     local t=now()
     add({fp=kind.."|"..where.."|"..key,kind=kind,where=where,why=why,message=cut(message,1500),stack=stack,

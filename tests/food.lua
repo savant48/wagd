@@ -209,6 +209,12 @@ lyra.slots={} fire(lyra,"TRADE_PLAYER_ITEM_CHANGED",1)
 fire(lyra,"UI_INFO_MESSAGE",1,ERR_TRADE_COMPLETE) wait(3)
 assert(hasText(zed,"FoodQueue","Mineral Water ×1, Sourdough ×1 · near"),"the other mage did not hear of the delivery")
 assert(hasText(anna,"FoodOrder","Received: water ×1 · still waiting: water ×1, food ×1"))
+-- The debug log tells the whole story, the refused fill and the delivery included.
+local story=lyra.DebugLog.report()
+for _,part in ipairs({"WATER  order  "..ANNA.."  2w1f","WATER  taken  "..ANNA,"WATER  in trade  "..ANNA.."  1w0f",
+    "WATER  trade not completed  "..ANNA.."  never accepted","WATER  delivered  "..ANNA.."  1w0f  order found","WATER  order  "..ANNA.."  1w1f"}) do
+    assert(story:find(part,1,true),part.."\n"..story)
+end
 
 -- Combat hides the windows.
 lyra.combat=true fire(lyra,"PLAYER_REGEN_DISABLED") wait(2)

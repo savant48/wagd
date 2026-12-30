@@ -269,6 +269,8 @@ F.commands = {
     {"water", "Mage water and food"},
     {"guide", "Quick tour"},
     {"errors", "Error log"},
+    {"log", "Debug log to copy"},
+    {"mark", "Mark this moment in the debug log"},
     {"dev", "Dev simulator", dev=true},
 }
 
@@ -732,12 +734,19 @@ function events.PLAYER_LOGIN()
     SLASH_RAIDMANAGERFOREVER1 = F.slash
     SlashCmdList.RAIDMANAGERFOREVER = function(msg)
         local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
+        -- What follows "mark" is the player's own text, kept as typed.
+        if cmd=="mark" or cmd:match("^mark%s") then
+            F.markLog(msg:match("^%s*%S+%s*(.-)%s*$"))
+            return
+        end
+        F.log("UI","command",cmd=="" and "window" or cmd)
         if cmd=="loot" then F.Loot.open()
         elseif cmd=="settings" then F.openSettings()
         elseif cmd=="lootsettings" then F.hub.lootSettings()
         elseif cmd=="roll" then F.Loot.openBonus()
         elseif cmd=="dev" then F.toggleDeveloper()
         elseif cmd=="errors" then F.showErrors()
+        elseif cmd=="log" then F.openDebugLog()
         elseif cmd=="summon" then F.summon.toggle()
         elseif cmd=="water" then F.food.toggle()
         elseif cmd=="guide" then F.guide.open()

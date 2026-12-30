@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as old:
 LuaRuntime().execute(stubs + (root / "tests" / "teams.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "nodev.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "commands.lua").read_text(encoding="utf-8"))
+LuaRuntime().execute(stubs + (root / "tests" / "debuglog.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "summon.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "food.lua").read_text(encoding="utf-8"))
 LuaRuntime().execute(stubs + (root / "tests" / "quick.lua").read_text(encoding="utf-8"))
@@ -46,3 +47,4 @@ for mode in ([f"cut table {n}" for n in (3, 12, 30, 55, 70, 78, 84, 88, 92, 95)]
              + ["fight", "fight, closed", "fight ends", "small"]):
     LuaRuntime().execute(f"MODE=[[{mode}]]\n" + stubs + (root / "tests" / "window.lua").read_text(encoding="utf-8"))
 print("windows cut short at 16 places: nothing left on the screen, whole at the next click OK")
+subprocess.run([sys.executable, str(root / "tests" / "debuglog_tool.py")], check=True)
