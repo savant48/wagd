@@ -1,6 +1,6 @@
 local _, F = ...
--- GearScore of worn gear by the scheme picked in Settings: an item counts by its item level,
--- quality and slot, the character is the sum of the items.
+-- GearScore of worn gear, with the numbers the GearScoreLite family shows: an item counts
+-- by its item level, quality and slot, the character is the sum of the items.
 local S = {}
 F.score = S
 
@@ -21,40 +21,6 @@ local curves = { [2]={8,2}, [3]={.75,1.8}, [4]={26,1.2} }
 local early = {.25,1.6275}
 -- Items above level 60: from this item level on, another curve.
 local late = { [2]={138,73,1}, [3]={148,81.375,.8125}, [4]={168,91.45,.65} }
-
--- The addons whose way of counting can be picked; the first one is the default.
-local schemes = {
-    {key="taco", name="TacoTip", note="gs_taco"},
-    {key="lite", name="GearScoreLite", note="gs_lite"},
-}
-S.schemes = schemes
-function S.scheme()
-    for _,v in ipairs(schemes) do
-        if v.key==RaidManagerForeverDB.gearScore then return v end
-    end
-    return schemes[1]
-end
-
--- The original GearScoreLite: one curve for all epics up to item level 120, and up to 2% off
--- for a missing enchant.
-local enchantable = {HEAD=true,SHOULDER=true,CHEST=true,ROBE=true,LEGS=true,FEET=true,WRIST=true,HAND=true,CLOAK=true,
-    ["2HWEAPON"]=true,WEAPON=true,WEAPONMAINHAND=true,WEAPONOFFHAND=true,SHIELD=true,RANGED=true}
-function S.lite(quality,level,loc,bare)
-    loc = (loc or ""):gsub("^INVTYPE_","")
-    local weight = weights[loc]
-    if not weight then return 0 end
-    local factor = 1
-    if quality==5 then quality,factor = 4,1.3
-    elseif quality==7 then quality,level = 3,187.05
-    elseif quality<=1 then quality,factor = 2,.005 end
-    local curve,high = curves[quality],late[quality]
-    if not curve then return 0 end
-    local base,per = curve[1],curve[2]
-    if level>120 then base,per = high[2],high[3] end
-    local value = math.max(0,math.floor((level-base)/per*weight*SCALE*factor))
-    if bare and enchantable[loc] then value = math.floor(value*(1+math.floor(-2*weight*100)/100/100)) end
-    return value
-end
 
 function S.item(quality,level,loc)
     local weight = weights[(loc or ""):gsub("^INVTYPE_","")]
@@ -84,15 +50,9 @@ local function info(what)
     return quality,level,loc
 end
 
--- Only a link tells the enchant; of other players the item IDs alone are known.
-local function unenchanted(link)
-    local enchant = link and link:match("item:%d+:(%d*)")
-    return enchant=="" or enchant=="0"
-end
-
 local awaited = {}
 -- The sum over the slots; nil while an item is not loaded.
-local function count(equip,class,links,scheme)
+local function count(equip,class,links)
     local points,two = {},false
     local waiting
     for slot=1,18 do
@@ -100,8 +60,7 @@ local function count(equip,class,links,scheme)
         if slot~=4 and id and id~=0 then
             local quality,level,loc = info(links and links[slot] or id)
             if quality then
-                points[slot] = scheme=="lite" and S.lite(quality,level,loc,unenchanted(links and links[slot]))
-                    or S.item(quality,level,loc)
+                points[slot] = S.item(quality,level,loc)
                 if slot>=16 and slot<=17 and loc=="INVTYPE_2HWEAPON" then two = true end
             else
                 awaited[id],waiting = true,true
@@ -128,7 +87,6 @@ local function recount()
     local equip = F.equipment("player")
     -- The client may hide the gear in a fight: the last number stays until its end.
     if not equip then hidden = true return end
-    local scheme = S.scheme().key
     local links,key = {},{}
     for slot=1,18 do
         local link = GetInventoryItemLink and GetInventoryItemLink("player",slot)
@@ -136,9 +94,9 @@ local function recount()
         key[slot] = links[slot] or equip[slot]
     end
     hidden = false
-    key = scheme.."|"..table.concat(key,"|")
+    key = table.concat(key,"|")
     if key==ownKey and own then return end
-    ownKey,own = key,count(equip,F.me.class,links,scheme)
+    ownKey,own = key,count(equip,F.me.class,links)
     F.refresh()
 end
 local function plan()
@@ -157,16 +115,8 @@ function S.of(record,class)
     local worn = false
     for slot=1,19 do worn = worn or (equip and equip[slot] or 0)~=0 end
     if not worn then return nil,false end
-    if not others[equip] then others[equip] = count(equip,class,nil,S.scheme().key) end
+    if not others[equip] then others[equip] = count(equip,class) end
     return others[equip],others[equip]==nil
-end
-
--- Another scheme: everything is counted anew.
-function S.choose(key)
-    RaidManagerForeverDB.gearScore = key~=schemes[1].key and key or nil
-    others,own = setmetatable({},{__mode="k"}),nil
-    recount()
-    F.refresh()
 end
 
 local tiers = {"quality0","textPrimary","bankUncommon","bankRare","bankEpic","quality5"}

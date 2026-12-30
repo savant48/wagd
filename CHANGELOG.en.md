@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.4.49
-- Settings → GearScore: pick which addon's way of counting to use. TacoTip is the one used so far; GearScoreLite is the old original, which gives less for level 60 epics and takes a little off items without an enchant. The tooltip of each button explains the difference.
-- My Character and Gear Check show every player by the picked scheme. Other players' enchants are unknown, so GearScoreLite takes nothing off for them.
-
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.
 - Press Logout in the middle of a sync, and the addon tells the others that no more data is needed. Cancel the logout, and the sync starts again.

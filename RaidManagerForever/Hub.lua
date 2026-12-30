@@ -1415,20 +1415,10 @@ local function settingsPage(s,view)
     s:button(11*step+38,y+18,reset,M.btnH,T("Reset to 85%"),function() setScale(85) end,"plain",nil,false,M.fontSm)
     y=y+50
 
-    -- GearScore stands beside the text size when there is room, below it otherwise.
-    local at=w>=642 and 386 or 0
-    heading(s,0,y,at>0 and at-8 or w,"Text size")
+    heading(s,0,y,w,"Text size")
     for i,size in ipairs({{"small","Small"},{"normal","Normal"},{"big","Big"}}) do
         s:button((i-1)*118,y+18,110,M.btnH,T(size[2]),function() F.ThemeManager.setTextSize(size[1]) end,
             (G.settings.textSize or "normal")==size[1] and "on" or "plain")
-    end
-    if at==0 then y=y+50 end
-    heading(s,at,y,w-at,"GearScore")
-    local scheme=F.score.scheme()
-    for _,v in ipairs(F.score.schemes) do
-        hint(s:button(at,y+18,124,M.btnH,v.name,function() F.score.choose(v.key) H.redraw() end,
-            v==scheme and "on" or "plain"),v.name,T(v.note))
-        at=at+132
     end
     y=y+50
 

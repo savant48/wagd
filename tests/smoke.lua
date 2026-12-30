@@ -5558,22 +5558,7 @@ local function testGearScore()
     event("PLAYER_REGEN_ENABLED") advance(1)
     assert(S.of(F.me)==771)
 
-    -- Schemes. The original GearScoreLite: epics by the old curve, 2% off without an enchant.
-    assert(S.lite(4,65,"INVTYPE_CHEST")==60 and S.lite(3,63,"INVTYPE_ROBE")==64 and S.lite(4,130,"INVTYPE_HEAD")==110)
-    assert(S.lite(4,65,"INVTYPE_CHEST",true)==58 and S.lite(4,65,"INVTYPE_TRINKET",true)==S.lite(4,65,"INVTYPE_TRINKET"))
-    assert(S.lite(4,60,"INVTYPE_BODY")==0 and S.lite(6,60,"INVTYPE_CHEST")==0)
-    local db=RaidManagerForeverDB
-    assert(#S.schemes==2 and S.scheme().key=="taco")
-    S.choose("lite") advance(1)
-    assert(db.gearScore=="lite" and S.scheme().name=="GearScoreLite")
-    local ownLite,otherLite=S.of(F.me),S.of({equip=mage},"MAGE")
-    assert(otherLite==771-(141-111) and ownLite==otherLite and visible("741"),"the epic staff is worth less: "..ownLite.." "..otherLite)
-    db.gearScore="gone"
-    assert(S.scheme().key=="taco","an unknown choice counts as TacoTip")
-    S.choose("taco") advance(1)
-    assert(db.gearScore==nil and S.of(F.me)==771 and visible("771"))
-
-    -- Nothing about it is sent.
+    -- Nothing about it is saved or sent.
     assert(F.me.gearScore==nil and F.me.score==nil)
     C_Item.GetItemInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetDetailedItemLevelInfo,F.me.class,F.equipment,Item=unpack(saved,1,7)
     event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
