@@ -4501,7 +4501,7 @@ local function testNavigation()
     at("Demand")
     assert(on(-1) and not on(1))
     N.go(-1)
-    at("My Character")
+    at("Gear Check")
     assert(F.raidPlace.title()=="Nav Friend" and on(1))
     N.go(1) at("Demand")
     local asked=F.raidPlace.id()
@@ -4583,6 +4583,98 @@ local function testNavigation()
     print("history: back, forward, what returns, what is skipped, dialogs, guide, mouse buttons OK")
 end
 testNavigation()
+-- A list shared in chat opens in Gear Check, whoever the player is; My Character is one's own.
+local function testSharedList()
+    local H,N,G=F.hub,F.nav,F.guild
+    local saved={F.me.wishlist,F.db,G.members,G.personShown,G.db}
+    G.db={WISHLIST={["Hidden Mate"]={equip={},updatedAt=1}},PROFS={},ROSTERS={},EVENTS={}}
+    local pug,hidden="Pug Stranger","Hidden Mate"
+    local wish=F.hints.LEGS[1]
+    local clock=GetServerTime()
+    F.me.wishlist={[F.hints.HEAD[1]]={slot="HEAD",p=1}}
+    F.db=setmetatable({},{__index=saved[2]})
+    G.members=setmetatable({[hidden]={rank=2,class="PRIEST"}},{__index=saved[3]})
+    G.personShown=function(name) return name~=hidden end
+    if not F.mainVisible() then F.toggle(true) end
+    local function at() return F.raidPlace.id() end
+    local function shares(name,head,seconds)
+        local gear={} for i=1,19 do gear[i]=0 end
+        gear[1]=head
+        local record={class="WARRIOR",updatedAt=clock+seconds,tier="000000",equip=gear,wishlist={[wish]={slot="LEGS",p=1}}}
+        local _,link=filter(nil,"CHAT_MSG_RAID","!FWL:"..F.pack(record,true),name)
+        return function() linkHandler(nil,link:match("|H(.-)|h")) advance(1) end
+    end
+    local function export()
+        click("Export Wish List") advance(1)
+        local csv
+        for _,w in ipairs(frames) do if w.csv and w:visible() then csv=w.csv end end
+        H.close()
+        return csv
+    end
+    local function listed(name)
+        for _,found in ipairs(F.gear.search("")) do if found==name then return true end end
+        return false
+    end
+
+    -- Not in the guild: hearing the list opens nothing, the click does.
+    H.go(9) H.go(1) click("My Character") advance(1)
+    local own=F.pack(F.me,true)
+    local openPug=shares(pug,101,10)
+    assert(at()=="1:2" and not listed(pug))
+    openPug()
+    assert(at()=="1:5:"..pug and F.raidPlace.title()==pug and listed(pug))
+    local gear=F.gear.record(pug)
+    assert(gear.source=="chat" and gear.equip[1]==101 and gear.at==clock+10)
+    local csv=export()
+    assert(csv:find(pug,1,true) and csv:find(","..wish..",",1,true),"the export is of the player on screen")
+    -- The search of the list never hides the player who was asked for.
+    F.raidPlace.load({tab=5,page={query="zzz",selected=nil,members=0}})
+    openPug()
+    assert(at()=="1:5:"..pug and F.raidPlace.save().page.query=="")
+    -- A member of a team that is not shown joins the list too, and back returns to the first.
+    local openHidden=shares(hidden,102,10)
+    assert(not listed(hidden))
+    openHidden()
+    assert(at()=="1:5:"..hidden and listed(hidden) and listed(pug))
+    N.go(-1) assert(at()=="1:5:"..pug)
+    -- Then the empty search from above, and the page where it all began.
+    N.go(-1) assert(at()=="1:5:nil")
+    N.go(-1) assert(at()=="1:2","back to my own page: "..at())
+    csv=export()
+    assert(csv:find(F.name,1,true) and not csv:find(pug,1,true))
+    -- One's own link and one's own row in Demand stay on My Character; a forged list changes nothing.
+    H.go(9)
+    shares(F.name,103,20)()
+    assert(at()=="1:2" and F.pack(F.me,true)==own and F.db[F.name]==F.me)
+    F.showCharacter(pug) assert(at()=="1:5:"..pug)
+    F.showCharacter(F.name) assert(at()=="1:2")
+    -- The right button edits only one's own wishes.
+    F.showCharacter(pug) advance(1)
+    local icon
+    for _,w in ipairs(frames) do if w.id==wish and w.wishes==F.db[pug].wishlist and w:visible() then icon=w end end
+    icon.scripts.OnClick(icon,"RightButton")
+    assert(not F.raidPlace.blocked(),"no editor for another player's wish")
+    -- A newer list from the guild wins over the one in chat, and the other way round.
+    G.db.WISHLIST[pug]={equip={[1]=104},updatedAt=clock+30}
+    assert(F.gear.record(pug).equip[1]==104)
+    G.db.WISHLIST[pug].updatedAt=clock+5
+    assert(F.gear.record(pug).equip[1]==101)
+    G.db.WISHLIST[pug]=nil
+    -- Without any guild it is the same; when the data is gone, so is the player.
+    G.members={}
+    F.showCharacter(pug) advance(1)
+    assert(at()=="1:5:"..pug and #F.gear.search("")>=1 and F.gear.search("pug")[1]==pug)
+    H.go(9)
+    F.db[pug]=nil
+    assert(not listed(pug) and F.gear.gone(pug))
+    N.go(-1)
+    assert(at()~="1:5:"..pug)
+    H.close()
+    F.me.wishlist,F.db,G.members,G.personShown,G.db=saved[1],saved[2],saved[3],saved[4],saved[5]
+    F.refresh() advance(1)
+    print("shared wishlist: Gear Check for strangers and hidden teams, own page untouched, back and export OK")
+end
+testSharedList()
 -- The role by the talents: the points of the three trees, as the game's talent window counts them.
 local function testTalents()
     local H,R,G=F.hub,F.spec,F.guild

@@ -240,7 +240,6 @@ local uk = {
     ["Hover over or select an item"] = "Наведіть курсор на предмет або виберіть його",
     ["Raid Browser"] = "Каталог рейдів",
     ["My Character"] = "Персонаж",
-    ["My character"] = "Мій персонаж",
     ["Set Priority"] = "Пріоритет сетів",
     ["Demand"] = "Попит",
     ["Gear Check"] = "Огляд гіру",
