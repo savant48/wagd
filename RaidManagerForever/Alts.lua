@@ -21,6 +21,8 @@ function G.initAlts(root)
             if account.chars[name]==nil then account.chars[name]=true end
         end
     end
+    -- Left by the Forever Leveling BiS import, which is gone; wishes it wrote stay.
+    root.flbSync,root.flbBadges=nil,nil
     if account.chars[F.name]==nil then account.chars[F.name]=true end
     -- The first character is the main. `at` stays 0 until the player chooses, so a
     -- choice made anywhere beats this default.
