@@ -1,4 +1,4 @@
--- FL-56: GearScore under the model of My Character and Gear Check: own number, a change of set, empty slots,
+-- FL-57: GearScore under the model of My Character and Gear Check: own number, a change of set, empty slots,
 -- item data that comes late, another player, unknown gear, big text, Ukrainian, the smallest window. CHAR-06.
 wait(3)
 local F = addon()

@@ -759,6 +759,7 @@ for key,value in pairs({
     ["Group is full"]="Група набрана",
     ["More people than places: %d"]="Людей більше, ніж місць: %d",
     ["You are signed up"]="Вас записано",
+    ["You are in this group"]="Ви в цій групі",
     ["%s signed you up. The invite comes before the start."]="%s: вас записано в групу. Запрошення прийде перед стартом.",
     ["%s took you off the group list."]="%s прибирає вас зі списку групи.",
     ["%s changed the group you signed up for."]="%s змінює групу, у яку ви записані.",

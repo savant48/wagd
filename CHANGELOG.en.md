@@ -1,9 +1,14 @@
 # Changelog
 
-## 1.4.46
+## 1.4.47
 - My Character: GearScore is shown under the character, and the P1/P2/P3 totals moved down a little. It uses the same formula as GearScore Forever: the item level, quality and slot of each worn item; for a hunter the ranged weapon weighs more. The colour shows the level of the gear.
 - Other players with the addon have a GearScore too, in My Character and Gear Check. If their gear is not known, there is no line.
 - It is counted only when the gear changes.
+
+## 1.4.46
+- Looking for Group: when you are already in a group, its card says "You are in this group" instead of Want to join. Those already in a group get no icon about it.
+- The leader no longer gets requests from people who are already in the group.
+- The Join request window closes by itself once the request is gone, for example when the player was invited the usual way. Its buttons used to do nothing.
 
 ## 1.4.45
 - Settings: the Request Feature button and its link are gone.
