@@ -81,6 +81,8 @@ local function window(name,w,h,noClose)
         host:SetAllPoints(UIParent)
     end
     local f=CreateFrame("Frame",name,host)
+    -- First of all: a script cut short must not leave an empty window on the screen.
+    f:Hide()
     f:SetSize(w,h)
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -94,7 +96,6 @@ local function window(name,w,h,noClose)
     -- Same size and column as the note button on the cards.
     if not noClose then f.close=button(f,w-44,9,32,30,"X",function() f:Hide() end) end
     table.insert(UISpecialFrames,name)
-    f:Hide()
     return f
 end
 local function enable(b,ok)
@@ -285,7 +286,7 @@ local function toggleSkip(d,name)
     L.refresh()
 end
 -- The calendar owns an independent selection. Only the live table wires up loot actions.
-local function buildTableBody(win,state)
+local function buildTableBody(win,state,pause)
     local history=state~=L
     local function picker(x,w,label,i)
         text(win,x,44,w,18,color(label,muted),"GameFontHighlightSmall")
@@ -326,6 +327,7 @@ local function buildTableBody(win,state)
         win.all:Hide()
     end
     win.rows=u.list(win,16,161,936,382,10,function(row,w,h)
+        pause()
         row.player=text(row,12,0,200,h)
         row.class=text(row,216,0,102,h,"","GameFontHighlightSmall")
         row.answer=text(row,322,0,132,h)
@@ -428,14 +430,18 @@ local function buildTableBody(win,state)
     end)
     win.empty=text(win,32,218,904,60,"","GameFontHighlight","CENTER")
 end
-local function buildMenu(win)
+local function buildMenu(win,pause)
     local width=342
     local menu=u.panel(win,0,0,width,290)
+    menu:Hide()
+    local made=0
     menu.widthLimit=width
     u.style(menu,"popup")
     menu:SetFrameLevel(win:GetFrameLevel()+12)
     menu:EnableMouse(true)
     menu.list=u.list(menu,6,6,width-12,278,8,function(row)
+        made=made+1
+        if made%3==0 then pause() end
         row.label:SetJustifyH("LEFT")
         row.pic=u.icon(row,2,1,26,function() row.entry.fn() end)
         row:SetScript("OnClick",function(self) self.entry.fn() end)
@@ -451,9 +457,7 @@ local function buildMenu(win)
         local need=e.drop and L.need(e.drop)
         if need then u.style(row,"wishP"..need,e.on and "selected" or nil) end
     end)
-    menu:Hide()
     win.menu=menu
-    return menu
 end
 -- How the item got to its owner, when it was not straight from the boss.
 local function origin(d)
@@ -609,16 +613,18 @@ function paintEvent()
         paintDetail()
     else paintList() end
 end
-local function buildArchive(parent)
-    archive=u.panel(parent,0,0,tableW,tableH)
+local readyArchive=u.staged(function(pause)
+    local archive=u.panel(F.hub.dialog.frame,0,0,tableW,tableH)
+    archive:Hide()
     local state={}
     archive.state=state
     archive.list=F.hub.surface(archive,0,0,tableW,tableH,1)
     local view=u.panel(archive,0,0,tableW,tableH)
     archive.detail=view
-    buildTableBody(view,state)
+    buildTableBody(view,state,pause)
     view.icons={}
     for i=1,16 do
+        if i%8==1 then pause() end
         view.icons[i]=u.icon(view,16+(i-1)*42,554,36,function()
             local d=state.boss.drops[i]
             if not u.shiftLink(d.id) then state.select(state.view,state.boss,d) end
@@ -647,10 +653,15 @@ local function buildArchive(parent)
         paintEvent()
     end)
     archive:SetScript("OnHide",function() GameTooltip:Hide() end)
-end
+    return archive
+end)
 function L.openEvent(run,attendance,event)
+    archive=readyArchive(function()
+        -- Built in a fight, a moment after the click: the window may be closed by now.
+        if F.mainVisible() then L.openEvent(run,attendance,event) end
+    end)
+    if not archive then return end
     local dialog=F.hub.modal(tableW,tableH,T("Raid Loot").."    •    "..T(event and not F.preview and F.guild.active() and F.guild.edit() and "History" or "History   /   Read only"))
-    if not archive then buildArchive(dialog.frame) end
     local state=archive.state
     state.event,state.selected,state.sure,state.pick=event,nil,nil,nil
     if event and not F.preview and F.guild.active() and F.guild.edit() then
@@ -701,9 +712,8 @@ local function history(row)
     GameTooltip:Show()
 end
 local paintBonus
-local function buildBonus()
+local readyBonus=u.staged(function(pause)
     local w=window("RaidManagerForeverBonusWindow",500,564)
-    L.bonusWindow=w
     w:SetPoint("CENTER")
     w:SetClampedToScreen(true)
     w:SetScript("OnDragStart",function() w:StartMoving() end)
@@ -731,6 +741,7 @@ local function buildBonus()
         L.refresh()
     end
     w.rows=u.list(w,16,164,468,350,9,function(row,_,h)
+        pause()
         row.player=text(row,12,0,192,h)
         row.balance=text(row,210,0,60,h)
         local box=u.panel(row,278,3,70,h-6)
@@ -761,7 +772,9 @@ local function buildBonus()
         row.field:SetText(typed[e.name] or "")
         for _,v in ipairs({row.box,row.plus,row.minus}) do v:SetShown(e.edit or false) end
     end)
+    pause()
     w.picker=u.list(w,16,140,468,374,10,function(row,_,h)
+        pause()
         row.title=text(row,12,0,440,h)
         row:SetScript("OnClick",function()
             local id=row.entry.id
@@ -780,7 +793,7 @@ local function buildBonus()
         paintBonus()
     end)
     return w
-end
+end)
 paintBonus=function()
     if not bonus or not bonus:IsShown() then return end
     if not B.available() then return bonus:Hide() end
@@ -860,7 +873,9 @@ function L.openBonus()
     B=F.bonus
     if not B.available() then F.say("Roll bonuses need a guild.") return end
     B.migrate()
-    bonus=bonus or buildBonus()
+    bonus=readyBonus(L.openBonus)
+    if not bonus then return end
+    L.bonusWindow=bonus
     bonus.picking=nil
     bonus:SetScale((F.guild.settings.uiScale or 85)/100)
     bonus:Show()
@@ -868,8 +883,8 @@ function L.openBonus()
     paintBonus()
 end
 
-local function build()
-    win=window("RaidManagerForeverLootWindow",tableW,tableH)
+local readyTable=u.staged(function(pause)
+    local win=window("RaidManagerForeverLootWindow",tableW,tableH)
     -- Header buttons end where the drop field and rows end (x=952), 8px apart.
     win.close:ClearAllPoints()
     win.close:SetPoint("TOPLEFT",win,"TOPLEFT",tableW-48,-11)
@@ -888,7 +903,9 @@ local function build()
         menu:Hide()
         F.openSettings(true)
     end)
-    buildTableBody(win,L)
+    pause()
+    buildTableBody(win,L,pause)
+    pause()
     win.note=text(win,17,554,326,35,"","GameFontHighlightSmall")
     win.note:SetWordWrap(true)
     win.start=button(win,348,554,126,35,"Start item",function() if L.drop then L.start(L.boss,L.drop) end end)
@@ -951,14 +968,16 @@ local function build()
         else confirm=selected end
         L.refresh()
     end)
-    menu=buildMenu(win)
+    pause()
+    buildMenu(win,pause)
     win:SetScript("OnHide",function()
         menu:Hide()
         confirm,sure,sureCall=nil,nil,nil
         GameTooltip:Hide()
         F.refresh()
     end)
-end
+    return win
+end)
 
 local function showEditor(card,open)
     card.field:SetShown(open)
@@ -1160,11 +1179,12 @@ end
 
 local function offerTable()
     if not notice then
-        notice=window("RaidManagerForeverLootNotice",280,56,true)
-        notice.open=button(notice,10,12,132,34,"Loot Table",function() L.open() end)
-        u.active(notice.open,true)
-        notice.dismiss=button(notice,150,12,120,34,"Dismiss",function() notice:Hide() end)
-        notice:SetScript("OnHide",F.refresh)
+        local f=window("RaidManagerForeverLootNotice",280,56,true)
+        f.open=button(f,10,12,132,34,"Loot Table",function() L.open() end)
+        u.active(f.open,true)
+        f.dismiss=button(f,150,12,120,34,"Dismiss",function() f:Hide() end)
+        f:SetScript("OnHide",F.refresh)
+        notice=f
     end
     notice:Show()
 end
@@ -1182,10 +1202,11 @@ end
 local function showSync()
     if F.preview or not F.locked() then return end
     if not sync then
-        sync=window("RaidManagerForeverLootSync",voteW,70)
-        sync.note=text(sync,12,6,390,22,"","GameFontHighlightSmall")
-        sync.send=button(sync,146,33,155,28,"Send answers",function() L.sendVotes(ballot,true) end)
-        sync:SetScript("OnHide",F.refresh)
+        local f=window("RaidManagerForeverLootSync",voteW,70)
+        f.note=text(f,12,6,390,22,"","GameFontHighlightSmall")
+        f.send=button(f,146,33,155,28,"Send answers",function() L.sendVotes(ballot,true) end)
+        f:SetScript("OnHide",F.refresh)
+        sync=f
     end
     sync:Show()
 end
@@ -1377,7 +1398,11 @@ function L.blocked()
 end
 function L.open()
     if L.blocked() then F.say(L.blocked()) return end
-    if not win then build() end
+    if not win then
+        win=readyTable(L.open)
+        if not win then return end
+        menu=win.menu
+    end
     local run=F.preview and F.preview.run or L.run
     if not run and not F.preview then
         for _,r in pairs(L.history) do if not run or r.started>run.started then run=r end end
