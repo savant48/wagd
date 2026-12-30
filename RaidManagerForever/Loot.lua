@@ -624,13 +624,18 @@ function L.roll(b,d)
     F.refresh()
 end
 -- Who has the addon, is here and gave no answer: after the roll it is too late for them.
+-- The second value: how many of them are in combat.
 function L.unanswered(d)
-    local n=0
+    local n,fighting=0,0
     for name,r in pairs(not F.preview and d.rows or {}) do
         local m=F.roster[name]
-        if not r.answer and m and m.unit and UnitIsConnected(m.unit) and F.guild.usesAddon(name) then n=n+1 end
+        if not r.answer and m and m.unit and UnitIsConnected(m.unit) and F.guild.usesAddon(name) then
+            n=n+1
+            local busy=UnitAffectingCombat and UnitAffectingCombat(m.unit)
+            if F.readable(busy) and busy then fighting=fighting+1 end
+        end
     end
-    return n
+    return n,fighting
 end
 -- The vote opens once more: rolls go, answers stay until changed, spent bonuses return.
 function L.canRestart(b,d)
@@ -1401,7 +1406,7 @@ end
 -- The adds of a dead boss can keep the raid in combat, and chat may be shut until it ends.
 function L.afterCombat()
     if InCombatLockdown() then return end
-    L.showHeld()
+    L.warm()
     if F.locked() then return end
     local said=facts
     facts={}
@@ -1801,6 +1806,7 @@ L.events={
     PLAYER_ENTERING_WORLD=function()
         update()
         if instance() then
+            L.warm()
             if RequestRaidInfo then RequestRaidInfo() end
             if F.locked() then listen() else L.catchUp(4) end
         end

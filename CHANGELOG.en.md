@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.49
+- Raid Loot: vote cards now open in combat too, so you can answer right away. If the game is blocking addon messages at that moment, the answer is kept and sent by itself as soon as the game allows it.
+- Raid Loot: before rolling, the raid leader sees not only how many players have not answered, but also how many of them are in combat.
+
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.
 - Press Logout in the middle of a sync, and the addon tells the others that no more data is needed. Cancel the logout, and the sync starts again.

@@ -1158,14 +1158,17 @@ local function paintCard(card)
     end
 end
 
+-- Kept only when complete: a piece the game cut short must not be used.
+local function buildNotice()
+    local f=window("RaidManagerForeverLootNotice",280,56,true)
+    f.open=button(f,10,12,132,34,"Loot Table",function() L.open() end)
+    u.active(f.open,true)
+    f.dismiss=button(f,150,12,120,34,"Dismiss",function() f:Hide() end)
+    f:SetScript("OnHide",F.refresh)
+    notice=f
+end
 local function offerTable()
-    if not notice then
-        notice=window("RaidManagerForeverLootNotice",280,56,true)
-        notice.open=button(notice,10,12,132,34,"Loot Table",function() L.open() end)
-        u.active(notice.open,true)
-        notice.dismiss=button(notice,150,12,120,34,"Dismiss",function() notice:Hide() end)
-        notice:SetScript("OnHide",F.refresh)
-    end
+    if not notice then buildNotice() end
     notice:Show()
 end
 
@@ -1179,15 +1182,42 @@ local function announce(b,drops)
 end
 
 -- This strip is independent of the optional table. Dismiss never cancels votes.
+local function buildSync()
+    local f=window("RaidManagerForeverLootSync",voteW,70)
+    f.note=text(f,12,6,390,22,"","GameFontHighlightSmall")
+    f.send=button(f,146,33,155,28,"Send answers",function() L.sendVotes(ballot,true) end)
+    f:SetScript("OnHide",F.refresh)
+    sync=f
+end
 local function showSync()
     if F.preview or not F.locked() then return end
-    if not sync then
-        sync=window("RaidManagerForeverLootSync",voteW,70)
-        sync.note=text(sync,12,6,390,22,"","GameFontHighlightSmall")
-        sync.send=button(sync,146,33,155,28,"Send answers",function() L.sendVotes(ballot,true) end)
-        sync:SetScript("OnHide",F.refresh)
-    end
+    if not sync then buildSync() end
     sync:Show()
+end
+
+-- Cards open in a fight too, but there the game cuts a long script short. So a raid gets them
+-- built ahead, a piece a frame, and what a fight finds unbuilt is also built that way.
+local AHEAD=4
+local function unbuilt(n) return not notice or not sync or #cards<n end
+local function buildNext()
+    local ok,err=pcall(function()
+        if not notice then buildNotice()
+        elseif not sync then buildSync()
+        else cards[#cards+1]=buildCard(#cards+1) end
+    end)
+    if not ok then geterrorhandler()(err) end
+    return ok
+end
+local warming
+function L.warm()
+    if warming or F.preview or not F.raiding() or F.battleground() then return end
+    warming=true
+    local function step()
+        -- L.afterCombat goes on with it.
+        if InCombatLockdown() then warming=nil return end
+        if unbuilt(AHEAD) and buildNext() then C_Timer.After(0,step) end
+    end
+    C_Timer.After(1,step)
 end
 
 -- Private invitation for the leader, before any item leaves this client.
@@ -1205,29 +1235,24 @@ end
 function L.hint(b)
     if L.leader(b) and not L.visible() then announce(b,b.drops) end
 end
--- Cards never cover a fight: until it ends there is only the icon by the minimap.
-local held={}
-function L.showHeld()
-    local list=held
-    held={}
-    for _,v in ipairs(list) do L.present(v.boss,v.drops) end
-end
 function L.present(b,fresh)
     if not L.live(b) then return end
-    if not F.preview and InCombatLockdown() then
-        local open={}
-        for _,d in ipairs(fresh) do if asks(b,d) then open[#open+1]=d end end
-        if #open>0 then
-            local entry
-            for _,v in ipairs(held) do if v.boss==b then entry=v end end
-            if not entry then entry={boss=b,drops={}} held[#held+1]=entry end
-            for _,d in ipairs(open) do entry.drops[#entry.drops+1]=d end
-            announce(b,entry.drops)
-        end
-        L.refresh()
-        return
-    end
     if ballot~=b then L.closeVote() ballot=b end
+    if not F.preview and InCombatLockdown() then
+        local need,shown=0,{}
+        for _,card in ipairs(cards) do if card.drop then need=need+1 shown[card.drop]=true end end
+        for _,d in ipairs(fresh) do if asks(b,d) and not shown[d] then need=need+1 end end
+        if need>0 and unbuilt(need) then
+            C_Timer.After(0,function()
+                -- A newer boss took the ballot meanwhile: its cards are the ones to show.
+                if ballot~=b then return end
+                if buildNext() then L.present(b,fresh)
+                -- The icon still leads to the table, where the answer can be given.
+                else announce(b,fresh) end
+            end)
+            return
+        end
+    end
     local eligible=false
     for _,d in ipairs(fresh) do
         if asks(b,d) then
@@ -1277,9 +1302,15 @@ local function redrawVotes()
         enable(sync.send,total>0)
         sync.send.label:SetText(total>1 and (T("Send %d/%d")):format(batch.page,total) or T("Send answers"))
         sync.note:SetText(not ballot.wire and T("Waiting for leader to share drops.") or
-            total>1 and T("Send each part and press Enter in raid chat.") or
-            T("Raid chat   /   Choose your answers, then send + Enter."))
+            T("Saved answers go to the raid leader when the fight ends."))
     end
+end
+
+-- Who has not answered, and how many of them still fight.
+local function silent(d)
+    local n,fighting=L.unanswered(d)
+    if fighting>0 then return T("No answer yet: %d, in combat: %d. Click again to roll."):format(n,fighting) end
+    return T("No answer yet: %d. Click again to roll."):format(n)
 end
 
 function L.refresh()
@@ -1341,8 +1372,8 @@ function L.refresh()
         hint=d.calling and (not F.preview and F.locked() and T("The game hides chat in this fight: rolls are not heard until it ends.")
             or T("Listening for rolls until you give the item.")) or why and T(why):format(what)
     end
-    win.note:SetText(sureCall and color(T("No answer yet: %d. Click again to roll."):format(L.unanswered(d)),gold) or sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
-        or T("No answer yet: %d. Click again to roll."):format(L.unanswered(d)),gold)
+    win.note:SetText(sureCall and color(silent(d),gold) or sure and color(again and T("Click again: the rolls are cleared, the answers stay.")
+        or silent(d),gold)
         or hint and color(hint,muted) or color(leader and (d and d.winner and T("Award recorded") or
         (L.pending and T("Waiting for loot receipt...") or ((selected and selected.."   /   " or "")..(T(reason) or (confirm and T("Click again to confirm") or T("Ready"))))))
         or T("Hover equipped items for details."),muted))

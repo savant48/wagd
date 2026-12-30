@@ -29,17 +29,17 @@ openLoot({ 279490 }, 103) receivesLoot(raid[4], 279490, 1) closeLoot() wait(24)
 local l = F.guild.db.EVENTS["l:" .. ev]
 expect(l and #l.run.bosses == 1 and #l.run.bosses[1].drops == 3, "one boss with three items on the event")
 expect(l and l.run.bosses[1].drops[1].winner == raid[2] and l.run.bosses[1].drops[2].winner == raid[3], "each copy has its own recipient")
--- 2. The next boss is dead, its adds are not: cards wait for the end of combat.
+-- 2. The next boss is dead, its adds are not: cards open over the fight.
 bossDies(3348, "Nythus the Dreambound")
 G.InCombatLockdown = function() return true end
 fire("PLAYER_REGEN_DISABLED")
 openLoot({ 278475 }, 104)
 local c = L.run.bosses[2]
 click("Start all") wait(.5)
-expect(c.drops[1].started and not (G.RaidManagerForeverLootVote and G.RaidManagerForeverLootVote:IsShown()), "voting is on, no card over the fight")
+expect(c.drops[1].started and G.RaidManagerForeverLootVote and G.RaidManagerForeverLootVote:IsShown(), "voting is on, the card is there in combat")
 G.InCombatLockdown = function() return false end
 fire("PLAYER_REGEN_ENABLED") wait(1.5)
-expect(G.RaidManagerForeverLootVote and G.RaidManagerForeverLootVote:IsShown(), "the card opens when combat ends")
+expect(G.RaidManagerForeverLootVote and G.RaidManagerForeverLootVote:IsShown(), "and it stays when combat ends")
 receivesLoot(raid[2], 278475, 1) closeLoot()
 -- 3. The same with chat shut by the game: Start waits by itself.
 bossDies(3338, "Old Gloomlurker")

@@ -25,7 +25,7 @@ local ids, body = { 278615, 278664, 278659, 18204 }, ""
 for _, id in ipairs(ids) do body = body .. F.encode(id, 4) .. F.encode(1, 1) end
 chat(rl, "P:" .. b.at .. ":3" .. body, "CHAT_MSG_RAID_LEADER")
 expect(#b.drops == 4, "the leader's chat line starts the vote: " .. #b.drops)
-expectText("Raid chat   /   Choose your answers, then send + Enter.")
+expectText("Saved answers go to the raid leader when the fight ends.")
 saveScene("01-strip")
 local sync = G.RaidManagerForeverLootSync
 expect(sync and sync:IsShown(), "the send strip")

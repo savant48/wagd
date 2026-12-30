@@ -376,4 +376,47 @@ do
     assert(who(L.mergeKill(kill(drop(1,AMB,1100)),early()))==AMB.."/-")
     print("merge: one copy, two recipients, both kept OK")
 end
+
+-- A vote in combat: the cards open by themselves, a piece a frame when nothing was built ahead.
+do
+    local fighting=true
+    InCombatLockdown=function() return fighting end
+    loot={RING,RING,RING}
+    local a,b,old=raid({{ML},{SUM},{AMB,RELEASED_ADDON}})
+    local function card(c,n)
+        local found
+        as(c,function()
+            for i=c.first,#frames do
+                local f=frames[i]
+                if f.actions and f.drop==boss(c).drops[n] then found=f end
+            end
+        end)
+        return found and found:IsShown() or false
+    end
+    open(a)
+    as(a,a.F.Loot.start,boss(a)) deliver()
+    assert(not card(b,1),"built in the frame the packet came in")
+    step(5)
+    for n=1,3 do assert(card(b,n),"no card in combat: "..n) end
+    assert(boss(old).drops[1].started and not card(old,1),"a released client waits for the end, as before")
+    as(b,b.F.Loot.vote,boss(b),boss(b).drops[1],4) deliver() step(1)
+    assert(boss(a).drops[1].rows[SUM].answer==4 and boss(old).drops[1].rows[SUM].answer==4,"the answer of a fight did not arrive")
+    fighting=false
+    for _,c in ipairs({a,b,old}) do c.event("PLAYER_REGEN_ENABLED") end
+    step(3)
+    assert(card(old,1) and card(b,2),"cards after the fight")
+    -- A piece the game cuts short: one error, no half built card, the icon stays.
+    fighting=true
+    local c,d=raid({{ML},{SUM}})
+    local errors,handler,create=0,geterrorhandler,CreateFrame
+    geterrorhandler=function() return function() errors=errors+1 end end
+    open(c)
+    CreateFrame=function(kind,name,...) if kind=="EditBox" then error("script ran too long") end return create(kind,name,...) end
+    as(d,d.F.Loot.receive,ML,"P:"..boss(c).at..":3"..d.F.encode(RING,4)..d.F.encode(1,1)) step(3)
+    CreateFrame,geterrorhandler=create,handler
+    assert(errors==1 and not card(d,1),"errors "..errors)
+    assert(d.F.notify.button("loot"):IsShown(),"the icon is gone")
+    fighting=false
+    print("vote in combat: cards by themselves, in parts, answers arrive, a cut piece is harmless OK")
+end
 C_Timer.After=after
