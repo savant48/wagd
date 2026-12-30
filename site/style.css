@@ -35,3 +35,4 @@ dialog[open]{display:grid;place-items:center}dialog .scroll{overflow:auto;width:
 @media(min-width:900px){.hero{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}.feat>.in{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:44px}.txt{position:sticky;top:80px;align-self:start}}
 @media(max-width:600px){td{padding-right:8px;font-size:15px}td code{font-size:13px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.warn{border:2px solid #f0c96a;border-radius:10px;padding:1.1em 1.4em;background:#2b1f12}.warn h2{margin-top:0}.warn ul{margin-bottom:0;max-width:none}

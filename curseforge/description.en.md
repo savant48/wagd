@@ -12,6 +12,11 @@ Guild features work between members who have the addon. They share data with eac
 
 **Home** shows the guild at a glance: classes, roles, professions at 300 and boss progress of each roster.
 
+## ⚠️ In combat and in instances: do things between fights
+- **Almost nothing works in combat.** The game does not allow it. Loot votes and item cards wait until the fight ends, the quick panel, summons and water are hidden, and rosters cannot be changed.
+- **Some things do not update inside an instance.** The game may block addon messages there. New calendar answers, rosters, wishlists, professions and bank data then arrive after you leave. Summons do not work inside an instance.
+- **Saved changes are not lost.** They wait in a queue and are sent by themselves. **Paused** at the top of the window means the game is blocking messages right now.
+
 ## Rosters and calendar
 - **Rosters:** core team and bench by role, raid days, raid leader and boss progress. Drag players with the mouse.
 - **Side by side:** open all 10, 20 or 40-player rosters together and move people between them. You can see who is already in two.

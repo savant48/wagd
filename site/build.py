@@ -84,11 +84,14 @@ def pic(n,l,t,first=False):
   return f'<button class="shot" style="max-width:{round(w/1.45)}px"><img src="img/{n}-{l}.webp" width="{w}" height="{h}" alt="{t["alt"][n]}"{"" if first else " loading=lazy"}></button>'
 CF='https://www.curseforge.com/wow/addons/raidmanagerforever'
 T['uk']['get']='Завантажити з CurseForge';T['en']['get']='Download from CurseForge'
+T['uk']['warn']=('У бою й в інсті: роби все між боями', ['**У бою майже нічого не працює.** Гра це забороняє. Голосування за лут і картки речей чекають кінця бою, швидкі дії, summon і вода ховаються, ростери не змінюються.', '**В інсті дещо не оновлюється.** Гра може не пропускати повідомлення аддонів, і тоді нові відповіді в календарі, ростери, вішлісти, професії й банк прийдуть після виходу. Summon в інсті не працює.', '**Збережене не губиться.** Такі зміни чекають у черзі й надішлються самі. Напис **Пауза** вгорі вікна означає, що гра зараз усе блокує.'])
+T['en']['warn']=('In combat and in instances: do things between fights', ['**Almost nothing works in combat.** The game does not allow it. Loot votes and item cards wait until the fight ends, the quick panel, summons and water are hidden, and rosters cannot be changed.', '**Some things do not update inside an instance.** The game may block addon messages there. New calendar answers, rosters, wishlists, professions and bank data then arrive after you leave. Summons do not work inside an instance.', '**Saved changes are not lost.** They wait in a queue and are sent by themselves. **Paused** at the top of the window means the game is blocking messages right now.'])
 def page(l,t):
   o=f'<div class="lang" lang="{l}" id="{l}"{"" if l=="uk" else " hidden"}>'
   o+=f'<header><div class="in hero"><div><h1>RaidManager<wbr>Forever</h1>'+''.join(f'<p>{f(p)}</p>' for p in t['lead'])+f'<p class="cf"><a href="{CF}" target="_blank" rel="noopener">{t["get"]}</a></p><p class="sub">{t["sub"]}</p></div>{pic("board",l,t,True)}</div></header>'
   ids=['start','features','commands','faq']
   o+='<nav><div class="in scroll">'+''.join(f'<a href="#{i}-{l}">{n}</a>' for i,n in zip(ids,t['nav']))+'</div></nav><main>'
+  o+=f'<section class="in"><div class="warn"><h2>{t["warn"][0]}</h2><ul>'+''.join(f'<li>{f(x)}</li>' for x in t['warn'][1])+'</ul></div></section>'
   o+=f'<section class="in" id="start-{l}"><h2>{t["nav"][0]}</h2><p>{f(t["open"])}</p><div class="three">'+''.join(f'<div><h3>{r}</h3><ol>'+''.join(f'<li>{f(x)}</li>' for x in s)+'</ol></div>' for r,s in t['starts'])+'</div></section>'
   o+=f'<section class="in" id="features-{l}"><h2>{t["nav"][1]}</h2><p class="scroll jump">'+''.join(f'<a href="#{s[0]}-{l}">{s[1]}</a>' for s in t['secs'])+f'</p><p class="sub">{t["zoom"]} {t["note"]}</p></section>'
   for i,(k,h,ls,need,ps) in enumerate(t['secs']):
