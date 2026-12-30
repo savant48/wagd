@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.49
+- Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
+- Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
+
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.
 - Press Logout in the middle of a sync, and the addon tells the others that no more data is needed. Cancel the logout, and the sync starts again.

@@ -214,7 +214,7 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 | Дія | UI | Логіка |
 | --- | --- | --- |
-| `/rmf loot` (лише в рейді; поза ним — рядок у чаті, минулі рейди в календарі), КД, бос, копія дропа | `L.open`, `choose`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, Roll + Bonus (колонка Total) та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
+| `/rmf loot` (лише в рейді; поза ним — рядок у чаті, минулі рейди в календарі), бос, копія дропа. Лише поточний рейд і боси цього вечора; RAID — напис | `L.open`, `choose`, `follow`, `L.current`, `L.tonight`, `L.select`, `L.refresh` | `L.resolve`, `newBoss`, `collect`, `addDrop`, `L.rows`. Таблиця сортує за відповіддю, потім P1–P3, Roll + Bonus (колонка Total) та ім’ям. Roll діє на відкритий у таблиці дроп, так само Roll (RL) у Dev |
 | `/rmf roll`: бонус і штраф до ролу (РЛ та офіцери дають, решта бачать свої) | `L.openBonus`, `buildBonus`, `paintBonus`; `F.bonus` у [Bonus.lua](../RaidManagerForever/Bonus.lua) | Окреме вікно без галочок: ростер (вибір із тих, на які є права), гравці, баланс, поле числа, `+` / `−`, історія в тултіпі. `F.bonus.add`, `F.bonus.current`, `F.bonus.apply` у `L.roll`. Вмикання й вимикання — у таблиці луту: `bonusCell`, `toggleSkip`, `win.all`; `F.bonus.skip`, `F.bonus.setOff`, `L.competes`. [Опис](ROLL-BONUS.md) |
 | Галочка «Use my bonus roll» на картці голосування та вимикачі РЛа | `tickBox`, `tick`, `toggleBonus`, `paintCard` у [LootUI.lua](../RaidManagerForever/LootUI.lua); `F.bonus.ready`, `setOff`, `enabled` | Плюс — з галочкою на одній речі; мінус — сам; списує лише той, хто може виграти (`L.competes`); вимикачі РЛа — тільки для мінуса, у таблиці луту |
 | Attendance з історії луту — вікно поверх неї (`H.popup`); Escape, X чи клік поза ним повертають до історії | `participants(e,true)`, `H.popup`, `H.closePopup`, `H.dismiss` | [Guild.lua](../RaidManagerForever/Guild.lua), [Hub.lua](../RaidManagerForever/Hub.lua) |
@@ -266,6 +266,6 @@ My Character → Export Wish List відкриває CSV поточного пе
 
 ## Якщо результат неочікуваний
 
-- **Список босів порожній.** Перевір `L.view`, `L.run`, `L.history` і `L.events`. Вікно показує зафіксовані вбивства. Список усіх можливих босів є в Raid Browser.
+- **Список босів порожній.** Перевір `L.view`, `L.run`, `L.history` і `L.events`. Вікно показує вбивства цього вечора в поточному рейді (`L.current`, `L.tonight`). Список усіх можливих босів є в Raid Browser.
 - **Кандидат є в БД, але його не видно.** У `F.candidates` звір точний ID, повне ім’я, `F.roster` і перемикач `all`. У симуляції також перевір `F.preview.empty`.
 - **Тест і реальний лут відрізняються.** Kill boss створює `F.newPreview` і викликає `L.simulate`. Реальний шлях проходить через `LOOT_OPENED` і читає слоти клієнта. Обидва шляхи використовують `F.recordLoot` для позначення отриманих речей.
