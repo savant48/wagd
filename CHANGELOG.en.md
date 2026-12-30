@@ -12,6 +12,8 @@
 - Settings: a mage chooses when the addon asks about water orders by itself: in any group, only in a raid, only with a guildmate in the group, only in a raid with guildmates, or never. A warlock chooses the same for summons. By default nothing changes. You can always start yourself: Water or Summon on the quick panel, `/rmf water`, `/rmf summon`.
 - A click on somebody's wishlist in chat ("Updated Wishlist") or on a player in Demand now opens Gear Check with that player. My Character always shows your own character.
 - Gear Check can show a player from outside the guild this way: they stay in the list until /reload. It also has the Export Wish List button now. The back arrow returns you to where you came from.
+- Your own data can come back from the guild. After a login on another PC or a reinstall the addon finds the newest copy of your character among guild members and asks whether to import it: wishlist P1–P3, role, offspec, note, team choice, received items. You see whose copy it is and its date. Nothing changes without Import; after Not now the copy waits in Settings.
+- A login on an empty or outdated PC no longer overwrites your wishlist in the guild. Because of that your own changes reach the guild a little later after a login, usually within 20–30 seconds.
 - Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
 - Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 
