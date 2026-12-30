@@ -868,7 +868,7 @@ local function testRaidResize()
     local function rows()
         local shown={}
         for _,w in ipairs(frames) do
-            if w.pic and w.gain and w:visible() then shown[#shown+1]=w end
+            if w.pic and w.slotBelow and w:visible() then shown[#shown+1]=w end
         end
         return shown
     end
@@ -2148,7 +2148,7 @@ local function testThemes()
     -- Never painted by themselves: unused in the addon, or only the start value of a listed role.
     for token in ([[headerBg tabHoverBg cardHoverBg btnHoverTop btnHoverBottom btnPressedBg dangerHoverBg
         inputFocusBorder scrollThumbHover primaryHoverTop primaryHoverBottom staticOwnBg staticOwnBorder
-        successBg successBorder]]):gmatch("%a+") do listed[token]=true end
+        successBg successBorder gain]]):gmatch("%a+") do listed[token]=true end
     for token,value in pairs(T.palette) do
         if type(value)=="string" and value:match("^%x%x%x%x%x%x$") then assert(listed[token],"no square for "..token) end
     end
@@ -2509,7 +2509,7 @@ end
 testCommandList()
 local function testTabSettings()
     local H,G,L=F.hub,F.guild,F.Loot
-    local saved={w=H.w,h=H.h,chat=H.chat,chatW=H.chatW,language=F.language,can=L.canConfigure,flb=F.flb.available}
+    local saved={w=H.w,h=H.h,chat=H.chat,chatW=H.chatW,language=F.language,can=L.canConfigure}
     local function nav()
         local rows={}
         for _,b in ipairs(H.shell.pool.button) do
@@ -2578,7 +2578,6 @@ local function testTabSettings()
 
     -- Every checkbox and every label beside one explains itself, in both languages.
     L.canConfigure=function() return true end
-    F.flb.available=function() return true end
     local function tipOf(w)
         GameTooltip.value,GameTooltip.line=nil,nil
         w.enter()
@@ -2602,9 +2601,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, the LFG alert, the quick panel, the mouse buttons, the sound, two FLB options, eight switches in Tabs and two response buttons.
-        assert(count==17,count)
-        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Mouse side buttons: back / forward","Play a sound with the icon","flb_show_badges","flb_auto","Professions","Bank","Usury","Looking for Group",
+        -- Auto Sync, the LFG alert, the quick panel, the mouse buttons, the sound, eight switches in Tabs and two response buttons.
+        assert(count==15,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Mouse side buttons: back / forward","Play a sound with the icon","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do
@@ -2617,38 +2616,35 @@ local function testTabSettings()
     -- Everything Settings can hold fits or scrolls, without overlaps, at any window size.
     local function rect(w) return w.relativeTo,-w.relative,w.relativeTo+w.width,-w.relative+w.height end
     for _,leader in ipairs({true,false}) do
-        for _,flb in ipairs({true,false}) do
-            L.canConfigure=function() return leader end
-            F.flb.available=function() return flb end
-            for _,language in ipairs({"en","uk"}) do
-                -- The splitter leaves the chat at most H.w-760 wide.
-                for _,size in ipairs({{980,500,true},{980,500,false},{1180,580,false},{1600,900,true}}) do
-                    F.language=language
-                    F.openSettings()
-                    H.w,H.h,H.chat,H.chatW=size[1],size[2],size[3],220
-                    H.draw()
-                    local page=H.body.scrolls.settings
-                    local drawn={}
-                    for _,kind in ipairs({"button","label"}) do
-                        for i=1,page.used[kind] do
-                            local w=page.pool[kind][i]
-                            if w:visible() then drawn[#drawn+1]=w end
-                        end
+        L.canConfigure=function() return leader end
+        for _,language in ipairs({"en","uk"}) do
+            -- The splitter leaves the chat at most H.w-760 wide.
+            for _,size in ipairs({{980,500,true},{980,500,false},{1180,580,false},{1600,900,true}}) do
+                F.language=language
+                F.openSettings()
+                H.w,H.h,H.chat,H.chatW=size[1],size[2],size[3],220
+                H.draw()
+                local page=H.body.scrolls.settings
+                local drawn={}
+                for _,kind in ipairs({"button","label"}) do
+                    for i=1,page.used[kind] do
+                        local w=page.pool[kind][i]
+                        if w:visible() then drawn[#drawn+1]=w end
                     end
-                    for i,w in ipairs(drawn) do
-                        local x,y,r,bottom=rect(w)
-                        assert(r<=page.w,"Settings is wider than the page: "..tostring(w.value or w.label.value))
-                        assert(bottom<=page.h+page.limit,"Settings leaves the page")
-                        for j=i+1,#drawn do
-                            local x2,y2,r2,bottom2=rect(drawn[j])
-                            assert(r<=x2 or r2<=x or bottom<=y2 or bottom2<=y,"overlap at "..language.." "..size[1]..": "
-                                ..tostring(w.value or w.label.value).." / "..tostring(drawn[j].value or drawn[j].label.value))
-                        end
-                    end
-                    assert(page.rail:IsShown()==(page.limit>0))
-                    assert((page.w<H.body.w)==(page.limit>0),"the scrollbar takes width only when it is there")
-                    if size[1]==1600 then assert(page.limit==0,"limit "..page.limit.." w "..page.w.." h "..page.h) end
                 end
+                for i,w in ipairs(drawn) do
+                    local x,y,r,bottom=rect(w)
+                    assert(r<=page.w,"Settings is wider than the page: "..tostring(w.value or w.label.value))
+                    assert(bottom<=page.h+page.limit,"Settings leaves the page")
+                    for j=i+1,#drawn do
+                        local x2,y2,r2,bottom2=rect(drawn[j])
+                        assert(r<=x2 or r2<=x or bottom<=y2 or bottom2<=y,"overlap at "..language.." "..size[1]..": "
+                            ..tostring(w.value or w.label.value).." / "..tostring(drawn[j].value or drawn[j].label.value))
+                    end
+                end
+                assert(page.rail:IsShown()==(page.limit>0))
+                assert((page.w<H.body.w)==(page.limit>0),"the scrollbar takes width only when it is there")
+                if size[1]==1600 then assert(page.limit==0,"limit "..page.limit.." w "..page.w.." h "..page.h) end
             end
         end
     end
@@ -2663,7 +2659,7 @@ local function testTabSettings()
     assert(page.offset>0,"a redraw keeps the place")
     F.openSettings()
     assert(page.offset==0)
-    F.language,L.canConfigure,F.flb.available=saved.language,saved.can,saved.flb
+    F.language,L.canConfigure=saved.language,saved.can
     H.w,H.h,H.chat,H.chatW=saved.w,saved.h,saved.chat,saved.chatW
     H.draw()
     H.go(1)
@@ -3425,7 +3421,7 @@ local function testHiddenHover()
     -- A hovered row still follows the wheel, and stops when the mouse leaves.
     local row
     for _,w in ipairs(frames) do
-        if w.pic and w.gain and w:visible() then row=w break end
+        if w.pic and w.slotBelow and w:visible() then row=w break end
     end
     assert(row and row.id)
     -- A browser row shows its tooltip over the icon and the name only.
@@ -4251,7 +4247,6 @@ local function testBrowserControls()
         assert(r.pic.height==30 and r.pic.relative==-math.floor((r.height-30)/2))
         assert(bar.relative==-math.floor((r.height-36)/2))
         assert(r.title.relativeTo+r.title.width<=bar.relativeTo)
-        assert(r.gain.relativeTo+r.gain.width<=bar.relativeTo)
         assert(r.source.relativeTo+r.source.width<=bar.relativeTo)
         assert(r.slot.relativeTo+r.slot.width<=bar.relativeTo)
         assert(-r.source.relative+r.source.height<=r.height,"the stats stay inside the row")
@@ -4637,7 +4632,7 @@ end
 testTalents()
 
 local function testTierPiece()
-    local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece}
+    local saved={F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo}
     local shift,linked=false,nil
     IsShiftKeyDown=function() return shift end
     ChatFrameUtil.LinkItem=function(id) linked=id end
@@ -4645,21 +4640,16 @@ local function testTierPiece()
 
     local token=F.tierTokens.Warden[1]
     local druid=F.tierClasses.DRUID
-    local function pick(record,own) return F.tierPiece(token,"DRUID",record,own) end
-    F.flb.piece=function() return nil end
-    assert(F.tierPiece(token,"MAGE",{},false)==F.tierClasses.MAGE[1][1])
-    assert(not F.tierPiece(token,nil,{},false) and not F.tierPiece(F.tierTokens.Sentinel[1],"MAGE",{},false))
-    assert(not F.tierPiece(druid[1][1],"DRUID",{},false),"a class piece is not a token")
-    assert(not pick({},true),"nothing tells a druid's sets apart")
+    local function pick(record) return F.tierPiece(token,"DRUID",record) end
+    assert(F.tierPiece(token,"MAGE",{})==F.tierClasses.MAGE[1][1])
+    assert(not F.tierPiece(token,nil,{}) and not F.tierPiece(F.tierTokens.Sentinel[1],"MAGE",{}))
+    assert(not F.tierPiece(druid[1][1],"DRUID",{}),"a class piece is not a token")
+    assert(not pick({}),"nothing tells a druid's sets apart")
     -- The bag code or the worn piece of this slot, then the set held most.
     assert(pick({tier="300000"})==druid[2][1])
     assert(pick({equip={[1]=druid[3][1]}})==druid[3][1])
     assert(pick({equip={[3]=druid[4][2],[5]=druid[4][3],[10]=druid[2][4]}})==druid[4][1])
     assert(not pick({equip={[3]=druid[4][2],[10]=druid[2][4]}}),"a tie stays a token")
-    F.flb.piece=function() return druid[2][1] end
-    assert(pick({},true)==druid[2][1] and not pick({},false),"FLB rates only my own character")
-    assert(pick({equip={[1]=druid[3][1]}},true)==druid[3][1])
-    F.flb.piece=saved[5]
 
     F.me.wishlist={}
     assert(F.assign(token,"HEAD",1))
@@ -4676,11 +4666,85 @@ local function testTierPiece()
     assert(linked==w.pictured)
 
     F.hub.close()
-    F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo,F.flb.piece=
-        saved[1],saved[2],saved[3],saved[4],saved[5]
+    F.me.wishlist,IsShiftKeyDown,ChatFrameUtil.LinkItem,C_Item.GetItemInfo=
+        saved[1],saved[2],saved[3],saved[4]
     print("My Character shows the class set piece for a wished token OK")
 end
 testTierPiece()
+
+-- The corner of the raid pages: the info button, Share in Chat to its left in a group.
+local function testRaidCorner()
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    local win=RaidManagerForeverWindow
+    local grouped,instance=IsInGroup,F.instanceGroup
+    local function regroup(on)
+        IsInGroup=function() return on end
+        F.instanceGroup=function() return false end
+        F.refresh() advance(1)
+    end
+    local function onEdge(w)
+        return win.info:visible() and math.abs(win.info.relativeTo+win.info.width-(w or F.hub.body.w))<=1
+    end
+    regroup(false)
+    assert(not win.share:visible() and onEdge())
+    F.resizeRaids(1100,600)
+    assert(onEdge(1100))
+    F.resizeRaids(F.hub.body.w,F.hub.body.h)
+    regroup(true)
+    assert(win.share:visible() and onEdge())
+    assert(math.abs(win.share.relativeTo+win.share.width+6-win.info.relativeTo)<=1)
+    -- The button explains the three priorities on hover.
+    local said,add={},GameTooltip.AddLine
+    GameTooltip.AddLine=function(_,line) said[#said+1]=line end
+    win.info.scripts.OnEnter(win.info)
+    GameTooltip.AddLine=add
+    assert(not win.info.scripts.OnClick and not win.info.scripts.OnMouseDown)
+    assert(#said==3 and said[1]:find("P1",1,true) and said[1]:find("best in slot",1,true))
+    assert(said[2]:find("upgrade",1,true) and said[3]:find("off-spec",1,true))
+    IsInGroup,F.instanceGroup=grouped,instance
+    F.refresh() F.hub.close()
+    print("raid pages: info button and Share in Chat in the corner OK")
+end
+testRaidCorner()
+
+-- The Forever Leveling BiS import is gone. A player who had it, with auto-sync on:
+-- the wishes stay ordinary ones, the settings go, and the other addon is never called.
+local function testNoFLB()
+    local saved={db=RaidManagerForeverDB.account,me=F.me.wishlist,timers=C_Timer.After}
+    local called=0
+    ForeverLevelingBiS_API=setmetatable({version=9},{__index=function() called=called+1 end})
+    local id,token=F.hints.HEAD[1],F.hints.HANDS[1]
+    local list={[id]={slot="HEAD",p=1},[token]={slot="HANDS",p=2}}
+    F.me.wishlist=list
+    local root={tierBank={},account={chars={},main=F.name,at=1},flbBadges=false,
+        flbSync={[F.name]={auto=true,skip={},imported={[id]={slot="HEAD",p=1}},options={depth=3}},["Old Twink"]={auto=true}}}
+    F.guild.initAlts(root)
+    assert(root.flbSync==nil and root.flbBadges==nil,"the settings of the import are gone")
+    assert(root.account.chars["Old Twink"]==true,"a character known only by them is still mine")
+    F.guild.initAlts(root)
+    assert(root.account.chars["Old Twink"]==true)
+    F.guild.initAlts(RaidManagerForeverDB)
+    assert(F.me.wishlist==list and list[id].p==1 and list[token].p==2)
+
+    if not F.mainVisible() then SlashCmdList.RAIDMANAGERFOREVER("") end
+    F.hub.go(1) click("Raid Browser") advance(1)
+    event("PLAYER_EQUIPMENT_CHANGED",1,false) advance(20)
+    event("PLAYER_ENTERING_WORLD") advance(20)
+    assert(not RaidManagerForeverSyncAlert and not RaidManagerForeverSyncPopup and not F.flb and not F.flbsync)
+    for _,w in ipairs(frames) do
+        local text=w.label and w.label.value or w.value
+        assert(not (w:visible() and tostring(text):find("FLB",1,true)),tostring(text))
+    end
+    assert(called==0,"the other addon is never asked")
+    -- What was imported is changed and removed like any other wish.
+    assert(F.assign(id,"HEAD",3) and F.me.wishlist[id].p==3)
+    F.hub.close()
+    ForeverLevelingBiS_API,F.me.wishlist=nil,saved.me
+    print("Forever Leveling BiS import removed: old wishes stay, nothing runs OK")
+end
+testNoFLB()
+
 local function testProfessionFilters()
     local H,R=F.hub,F.recipes
     local T=F.T

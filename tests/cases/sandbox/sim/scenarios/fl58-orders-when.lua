@@ -7,6 +7,8 @@ W.members[#W.members + 1] = { name = anna, rank = 3, rankName = "Raider", class 
 local function class(name, value) for _, m in ipairs(W.members) do if m.name == name then m.class = value end end end
 local sim = require("sim")
 local settings = F.guild.settings
+-- The game's own toast has no config in the simulator and fails on GROUP_LEFT.
+if G.QuickJoinToastButton then G.QuickJoinToastButton:UnregisterAllEvents() end
 local function page()
     F.hub.draw()
     wait(.5)
@@ -33,8 +35,17 @@ local function regroup()
 end
 local function shown(name) return G[name] and G[name]:IsShown() and true or false end
 
-class(me, "PRIEST")
+-- The warlock: three choices, in Ukrainian.
+class(me, "WARLOCK")
+F.hub.setLanguage("uk")
+wait(.5)
+pick("У кожному рейді", "Лише в рейді з гільдійцями", "warlock-list-uk")
+expect(settings.summonWhen == "raidguild", "the choice is saved")
 page()
+draw()
+saveScene("warlock-uk")
+F.hub.setLanguage("en")
+wait(.5)
 -- The mage: five choices, the first is how it always was.
 class(me, "MAGE")
 pick("In any group", "Never", "mage-list")
@@ -68,7 +79,7 @@ wait(2)
 expect(F.food.waiting() == 2, "two wait")
 local link, info = G.GetTradePlayerItemLink, G.GetTradePlayerItemInfo
 G.GetTradePlayerItemLink = function(i) return i == 1 and "|cffffffff|Hitem:8079::::::::60:::::|h[Water]|h|r" or nil end
-G.GetTradePlayerItemInfo = function(i) if i == 1 then return "Water", 1, 20, 1 end end
+G.GetTradePlayerItemInfo = function(i) if i == 1 then return "Water", 1, 20, 1, nil, false, false, 8079 end return nil, nil, 0, nil, nil, nil, nil, 0 end
 sim.fireEvent("TRADE_SHOW")
 wait(1)
 sim.fireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
@@ -88,22 +99,13 @@ wait(8)
 expect(F.food.waiting() == 1, "a cancelled trade takes nothing")
 G.UnitName, G.GetTradePlayerItemLink, G.GetTradePlayerItemInfo = unitName, link, info
 
--- The warlock: three choices, in Ukrainian.
+-- The warlock.
 settings.waterWhen = nil
 W.raid = nil
 sim.fireEvent("GROUP_LEFT")
 sim.fireEvent("GROUP_ROSTER_UPDATE")
 wait(2)
 class(me, "WARLOCK")
-openAddon("Settings")
-F.hub.setLanguage("uk")
-wait(.5)
-pick("У кожному рейді", "Лише в рейді з гільдійцями", "warlock-list-uk")
-expect(settings.summonWhen == "raidguild", "the choice is saved")
-page()
-draw()
-saveScene("warlock-uk")
-slash("/rmf")
 regroup()
 expect(shown("RaidManagerForeverSummonAsk"), "guildmates in the raid: asked")
 settings.summonWhen = "never"
