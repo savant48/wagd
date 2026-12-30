@@ -40,7 +40,7 @@ click(name)
 wait(1)
 draw()
 saveScene("gear")
-F.showCharacter(name)
+F.showCharacter(name) -- the same player from Demand or a chat link
 wait(1)
 draw()
 saveScene("doll")

@@ -236,10 +236,10 @@ local function tooltip(b)
             GameTooltip:SetOwner(b,"ANCHOR_CURSOR_RIGHT")
         end
         GameTooltip:SetItemByID(b.pictured or b.id)
-        if b.pictured then GameTooltip:AddLine(T("From token: %s"):format(F.flb.name(b.id)),rgb("tipNote")) end
+        if b.pictured then GameTooltip:AddLine(T("From token: %s"):format(F.itemName(b.id)),rgb("tipNote")) end
         -- b.wishes is the list of the player this widget describes, if not mine.
         local other=F.partner(b.wishes or F.me and F.me.wishlist,b.id)
-        if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.flb.name(other)),rgb("tipNote")) end
+        if other then GameTooltip:AddLine(T("Linked with: %s"):format(F.itemName(other)),rgb("tipNote")) end
         GameTooltip:Show()
     end
 end
@@ -447,8 +447,51 @@ local function list(parent,x,y,w,h,count,setup,draw,fixedHeight,rowStep)
     return area
 end
 
+-- A window built when first asked for. The game may cut a long script short anywhere, so a
+-- window counts as made only after its last part, and one cut short is built anew.
+-- make(pause) builds it hidden, calls pause between parts and returns it. The result is
+-- called with "again": it returns the window, at once out of a fight; in a fight a part is
+-- built per frame, nil is returned, and "again" runs when the window is ready.
+local function staged(make)
+    local done,job,queued,ticking
+    local function part()
+        local ok,err=true
+        if coroutine.status(job)~="dead" then ok,err=coroutine.resume(job) end
+        if coroutine.status(job)~="dead" then return end
+        job=nil
+        if done then return end
+        queued=nil
+        if not ok then geterrorhandler()(err) end
+        F.say("The window could not be built. Open it again or type /reload.")
+    end
+    local function tick()
+        if job then
+            -- Scheduled before the part: a part cut short must not stop the rest.
+            C_Timer.After(0,tick)
+            part()
+            return
+        end
+        ticking=nil
+        local run=queued
+        queued=nil
+        if done and run then run() end
+    end
+    return function(again)
+        queued=nil
+        if done then return done end
+        if not job then job=coroutine.create(function() done=make(coroutine.yield) end) end
+        if InCombatLockdown and InCombatLockdown() then
+            queued=again
+            if not ticking then ticking=true C_Timer.After(0,tick) end
+            return
+        end
+        while job do part() end
+        return done
+    end
+end
+
 -- over: the level of a popup that has to lie over the main window, both being DIALOG.
-F.ui={M=M,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
+F.ui={M=M,staged=staged,over=200,style=style,tint=tint,subtab=subtab,rgb=rgb,font=font,textFactor=textFactor,place=place,panel=panel,background=background,text=text,button=button,list=list,active=active,
     faces=faces,mark=mark,item=item,pin=pin,shiftLink=shiftLink,tipTarget=tipTarget,icon=icon,setIcon=setIcon,color=color,priority=priority,pairList=pairList,fullTip=fullTip,stamp=stamp}
 
 local function buildEditor()
@@ -537,7 +580,7 @@ local function buildEditor()
             (w and "    "..T("Current").."  "..priority(w.p).."  "..F.slotName(w.slot) or "")
         if head then
             local state = F.pairState(F,F.name,id,reward)
-            about = about.."    "..(reward and F.flb.name(reward) or T("Reward not chosen"))
+            about = about.."    "..(reward and F.itemName(reward) or T("Reward not chosen"))
                 ..(state and "  /  "..T(pairText[state]) or "")
         end
         note:SetText(about)
@@ -1013,7 +1056,7 @@ local function buildBrowser(page)
         end
         return lines
     end
-    local function rowCaption(row,id,plus)
+    local function rowCaption(row,id)
         local wish,info=F.me.wishlist[id],F.englishItems[id]
         local slot = F.slotName(wish and wish.slot or F.slot(id))
         if F.kind(id)=="TWO" then slot="Two-hand" end
@@ -1023,15 +1066,14 @@ local function buildBrowser(page)
         local level=info and info[2]~="" and "ilvl "..info[2] or ""
         local right=562+((row:GetParent().raidRatio or 1)-1)*row.designWidth
         local function fit(width) return math.max(1,right-width-52) end
-        local c={slot=slot,level=level,plus=plus,right=right,height=0}
+        local c={slot=slot,level=level,right=right,height=0}
         c.one=level~="" and slot.."   "..level or slot
         c.width=measure(row.slot,c.one)
         c.stacked=level~="" and fit(c.width)<220
         if c.stacked then
-            local below=(plus and plus.."   " or "")..level
-            c.width=math.max(measure(row.slot,slot),measure(row.slotBelow,below))
+            c.width=math.max(measure(row.slot,slot),measure(row.slotBelow,level))
         end
-        c.statWidth,c.titleWidth=fit(c.width),(plus and not c.stacked) and fit(48) or fit(c.width)
+        c.statWidth,c.titleWidth=fit(c.width),fit(c.width)
         -- A search names the sources instead of the stats, on one line as before.
         local stats=query=="" and not F.questHead[id] and info and info[3] or ""
         local others=several and also[id] and T("Also:").." "..table.concat(also[id],",  ")
@@ -1055,7 +1097,7 @@ local function buildBrowser(page)
         return c
     end
     local function placeCaption(row,c)
-        local right,width,plus,level=c.right,c.width,c.plus,c.level
+        local right,width,level=c.right,c.width,c.level
         -- A row grown for another item's stats keeps its own content in the middle.
         local rowHeight=row.listHeight or 40
         local down=c.tall and 0 or math.floor((rowHeight-40)/2)
@@ -1063,25 +1105,20 @@ local function buildBrowser(page)
             line:SetSize(math.max(1,math.floor(w+.5)),h or 18)
             line:SetPoint("TOPLEFT",math.floor(x+.5),-(y+down))
         end
-        put(row.gain,right-48,2,48)
         row.slot:SetJustifyH(c.tall and "LEFT" or "RIGHT")
         if c.tall then
-            row.gain:SetText("")
             row.slotBelow:SetText("")
-            row.slot:SetText((plus and color(plus,"gain").."   " or "")..color(c.one,muted))
+            row.slot:SetText(color(c.one,muted))
             put(row.slot,48,16,c.titleWidth,14)
         elseif c.stacked then
             row.slot:SetText(color(c.slot,muted))
-            row.slotBelow:SetText((plus and color(plus,"gain").."   " or "")..color(level,muted))
-            row.gain:SetText("")
+            row.slotBelow:SetText(color(level,muted))
             put(row.slot,right-width,2,width)
             put(row.slotBelow,right-width,20,width)
         else
-            row.gain:SetText(plus and color(plus,"gain") or "")
-            row.slot:SetText(plus and "" or color(c.one,muted))
-            row.slotBelow:SetText(plus and color(c.one,muted) or "")
+            row.slot:SetText(color(c.one,muted))
+            row.slotBelow:SetText("")
             put(row.slot,right-width,11,width)
-            put(row.slotBelow,right-width,20,width)
         end
         if c.lines then
             local text={}
@@ -1091,7 +1128,6 @@ local function buildBrowser(page)
         else
             put(row.source,48,20,c.statWidth)
         end
-        -- Beside a badge the title only has to clear the badge.
         put(row.title,48,c.lines and 1 or 2,c.titleWidth,c.lines and 14 or 18)
         -- The icon and the priority buttons stay in the middle of a grown row.
         row.pic:SetPoint("TOPLEFT",7,-math.floor((rowHeight-30)/2))
@@ -1112,8 +1148,7 @@ local function buildBrowser(page)
         font(row.title,12,true)
         row.source = stretch(pin(text(row,48,20,406,18,"","GameFontHighlightSmall")))
         row.source:SetWordWrap(true) -- long stats take more lines, broken in caption
-        row.gain = shift(text(row,514,2,48,18,"","GameFontHighlightSmall","RIGHT"))
-        -- The slot is centred on its own and moves down to make room for a badge.
+        -- The slot is centred on its own; the line below it takes the item level when narrow.
         -- placeCaption sizes these two, the title and the stats on every draw.
         row.slot = shift(text(row,458,11,104,18,"","GameFontHighlightSmall","RIGHT"))
         row.slotBelow = shift(text(row,458,20,104,18,"","GameFontHighlightSmall","RIGHT"))
@@ -1140,7 +1175,7 @@ local function buildBrowser(page)
     end,function(row,id)
         local head=type(id)=="table" and id
         row.boss:SetShown(head and true or false)
-        for _,part in ipairs({row.pic,row.title,row.source,row.gain,row.slot,row.slotBelow,row.levels[1]:GetParent()}) do
+        for _,part in ipairs({row.pic,row.title,row.source,row.slot,row.slotBelow,row.levels[1]:GetParent()}) do
             part:SetShown(not head)
         end
         row:EnableMouse(not head)
@@ -1162,7 +1197,7 @@ local function buildBrowser(page)
         local reward=F.questHead[id] and F.partner(F.me.wishlist,id)
         if reward then
             local state=F.pairState(F,F.name,id,reward)
-            row.source:SetText(color(F.flb.name(reward)..(state and "   /   "..T(pairText[state]) or ""),gold))
+            row.source:SetText(color(F.itemName(reward)..(state and "   /   "..T(pairText[state]) or ""),gold))
         end
         for p,b in ipairs(row.levels) do
             local on=wish~=nil and wish.p==p
@@ -1170,8 +1205,7 @@ local function buildBrowser(page)
             if on then style(b,"prio"..p) end
             b.label:SetText(on and priority(p) or color("P"..p,muted))
         end
-        local plus=F.flb.badges() and F.flb.upgrade(id)
-        placeCaption(row,rowCaption(row,id,plus and ("+%.1f"):format(plus)))
+        placeCaption(row,rowCaption(row,id))
         style(row,wish and "wishP"..wish.p or "item")
     end,nil,42)
     -- One height for the whole list: that of its longest stats at this width.
@@ -1183,17 +1217,8 @@ local function buildBrowser(page)
         if stepFor==entries and stepRatio==ratio and stepFactor==factor then return stepHeight end
         local height=0
         if query=="" then
-            local badges=F.flb.badges()
             for _,id in ipairs(entries) do
-                if type(id)=="number" then
-                    -- Rating an item is slow, so only a row that a badge could make taller is rated.
-                    local own=rowCaption(row,id,badges and "+99.9" or nil).height
-                    if own>height and badges then
-                        local plus=F.flb.upgrade(id)
-                        own=rowCaption(row,id,plus and ("+%.1f"):format(plus)).height
-                    end
-                    height=math.max(height,own)
-                end
+                if type(id)=="number" then height=math.max(height,rowCaption(row,id).height) end
             end
         end
         stepFor,stepRatio,stepFactor,stepHeight=entries,ratio,factor,height+2
@@ -1319,12 +1344,20 @@ function F.wishlistCSV(name,wishlist)
     return table.concat(rows,"\n"),#ids
 end
 
+-- The player whose list Export Wish List gives: the one on screen.
+local function exported()
+    if tab==5 then
+        local name=F.gear.selected()
+        return name,name and F.db[name]
+    end
+    return viewed,(test or F).db[viewed]
+end
 local function exportWishlist()
-    local record=(test or F).db[viewed]
+    local name,record=exported()
     if not record then return end
-    local csv,count=F.wishlistCSV(viewed,record.wishlist)
+    local csv,count=F.wishlistCSV(name,record.wishlist)
     local H=F.hub
-    local s=H.modal(740,450,T("Export Wish List").."   •   "..viewed)
+    local s=H.modal(740,450,T("Export Wish List").."   •   "..name)
     s:label(18,43,700,24,"CSV    /    "..F.wishCount(count),muted)
     s:box(18,74,704,306,"input")
     local list=s:scroll("wishlistCSV",29,84,685,286)
@@ -1391,9 +1424,7 @@ local function buildCharacter(page,options)
     style(chip,"card")
     local score=text(chip,0,0,1,1,"","GameFontNormal","CENTER")
     local totals=text(center,0,0,1,1,"",nil,"CENTER")
-    local back=button(center,0,0,1,M.btnH,"My character",function()
-        if test then selectTab(3) else F.showCharacter(F.name) end
-    end)
+    local back=button(center,0,0,1,M.btnH,"Back to loot",function() selectTab(3) end)
     local function change(b,mouse)
         if not b.id then return end
         if mouse=="RightButton" and own then edit(b.id)
@@ -1555,8 +1586,7 @@ local function buildCharacter(page,options)
         title:SetText(shown)
         -- The date has a line of its own, so it never breaks in the middle.
         stats:SetText(F.wishCount(count).."\n"..stamp(record.updatedAt))
-        back:SetShown(not options and (test~=nil or viewed~=F.name))
-        back.label:SetText(test and T("Back to loot") or T("My character"))
+        back:SetShown(not options and test~=nil)
         local member=state.roster[shown]
         if options then
             options.draw(model,shown)
@@ -1603,7 +1633,7 @@ local function buildCharacter(page,options)
                 for i,b in ipairs(card.wishes[p]) do
                     setIcon(b,ids[i])
                     b.wishes=record.wishlist
-                    local piece=ids[i] and F.tierPiece(ids[i],className,record,own)
+                    local piece=ids[i] and F.tierPiece(ids[i],className,record)
                     if piece then
                         b.pictured=piece
                         b.tex:SetTexture(select(2,item(piece)))
@@ -1805,7 +1835,7 @@ local function buildLoot(page)
             row.reward.wishes=pairList(focus,reward)
         end
         row.reward.check:SetShown(reward~=nil and F.owned.wears(entry.equip,reward))
-        row.rewardName:SetText(reward and F.flb.name(reward)
+        row.rewardName:SetText(reward and F.itemName(reward)
             or F.questHead[focus] and color(T("Reward not chosen"),muted) or "")
         local seen = stamp(entry.updatedAt)
         if entry.live then seen = seen..color("   "..T("Live"),"live") end
@@ -2054,16 +2084,9 @@ render = function()
     local muteShare=F.chatLockdown()
     win.share:SetEnabled(not muteShare)
     win.share:SetAlpha(muteShare and .45 or 1)
-    win.export:SetShown(tab==2 and (test or F).db[viewed]~=nil)
+    win.export:SetShown((tab==2 or tab==5) and select(2,exported())~=nil)
     win.closeTest:SetShown(test~=nil)
-    -- Import writes the player's own list, so it is offered only there.
-    local importing=F.flb.api()~=nil and not test and (tab==1 or tab==2 and viewed==F.name)
-    win.import:SetShown(importing)
-    win.moveImport()
-    if importing then
-        win.import:SetEnabled(F.flb.available())
-        F.flb.subscribe()
-    end
+    win.placeCorner()
     tabs[2].label:SetText(T(test and "Test Character" or "My Character"))
     if test then
         win.sync:SetText(color(T("SIMULATION"),gold))
@@ -2149,16 +2172,6 @@ local function build(pause)
     tint(win.share.label,gold)
     win.share.label:ClearAllPoints()
     pin(place(win.share.label,27,0,166,M.btnH))
-    win.import=button(area,864,0,120,M.btnH,"flb_import_btn",function() F.flb.open() end)
-    if win.import.SetMotionScriptsWhileDisabled then win.import:SetMotionScriptsWhileDisabled(true) end
-    win.import:SetScript("OnEnter",function(self)
-        if F.flb.available() then return end
-        GameTooltip:SetOwner(self,"ANCHOR_BOTTOM")
-        GameTooltip:SetText(T("flb_outdated"))
-        GameTooltip:Show()
-    end)
-    win.import:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    win.import:Hide()
     -- What P1, P2 and P3 mean, in the right corner of every raid page.
     -- A square looks taller than the wide buttons beside it: one unit in all round.
     local infoSize=M.btnH-2
@@ -2200,15 +2213,15 @@ local function build(pause)
     step()
     F.gear.build(pages[5])
     -- The corner keeps fixed gaps between its buttons, which the proportional
-    -- layout cannot do: moveImport places them.
+    -- layout cannot do: placeCorner places them.
     for i=#placements,1,-1 do
         local f=placements[i].frame
-        if f==win.import or f==win.import.label or f==win.info or f==win.info.label
+        if f==win.info or f==win.info.label
             or f==win.share or f==win.share.label then table.remove(placements,i) end
     end
     placements,raidLists=nil,nil
-    -- From the right: the info button, Share in Chat while it is shown, Import FLB.
-    function win.moveImport(areaW)
+    -- From the right: the info button, Share in Chat while it is shown.
+    function win.placeCorner(areaW)
         local ratio=(areaW or F.hub.body.w or 984)/984
         local right=984*ratio
         local function put(frame,x,y,w,h)
@@ -2224,21 +2237,12 @@ local function build(pause)
             right=right-6
         end
         -- As wide as the caption needs, so that the row never reaches the subtabs.
-        local function fit(b,left,pad)
-            put(b.label,0,0,1000,M.btnH)
-            local width=math.ceil(b.label:GetStringWidth())+left+pad
-            put(b,right-width,0,width,M.btnH)
-            put(b.label,left,0,width-left,M.btnH)
-            right=right-width-6
-        end
         if win.share:IsShown() then
             put(win.share.label,27,0,1000,M.btnH)
             local width=math.ceil(win.share.label:GetStringWidth())+37
             put(win.share,right-width,0,width,M.btnH)
             put(win.share.label,27,0,width-30,M.btnH)
-            right=right-width-6
         end
-        fit(win.import,0,24)
     end
     local sized
     function F.resizeRaids(w,h)
@@ -2268,7 +2272,7 @@ local function build(pause)
 
         end
         for _,entry in ipairs(lists) do entry.layout(ratio,delta) end
-        win.moveImport(w)
+        win.placeCorner(w)
         for _,page in ipairs(pages) do if page.resize then page.resize(w,pageHeight) end end
         if dialog then dialog:SetSize(F.hub.w,F.hub.h) end
     end
@@ -2449,34 +2453,43 @@ function F.showCharacter(name)
     if F.deferred(function() F.showCharacter(name) end) then return end
     if test and not test.db[name] then F.closeTestView() end
     F.nav.step(function()
-        viewed = name
-        selectTab(2)
+        -- My Character is always one's own; anybody else is looked at in Gear Check.
+        if test or name==F.name then
+            viewed=name
+            selectTab(2)
+        else
+            F.gear.open(name)
+            selectTab(5)
+        end
     end)
 end
 -- The raid pages for the history of the window (Nav.lua). Every list of drops is a page
--- of its own, and so is every character.
+-- of its own, and so is every player in Gear Check.
 local pageTitles={"Raid Browser","My Character","Demand","Set Priority","Gear Check"}
 F.raidPlace={
     test=function() return test~=nil end,
     blocked=function() return test~=nil or dialog:IsShown() end,
     id=function()
-        if tab==2 then return "1:2:"..tostring(viewed or F.name) end
+        if tab==5 then return "1:5:"..tostring(F.gear.selected()) end
         if tab==3 then return "1:3:"..tostring(drops)..":"..tostring(asked) end
         return "1:"..tab
     end,
-    title=function() return tab==2 and viewed and viewed~=F.name and viewed or pageTitles[tab] end,
+    title=function()
+        local other=tab==5 and F.gear.selected()
+        return other and other~=F.name and other or pageTitles[tab]
+    end,
     save=function()
         local page=pages[tab]
-        return {tab=tab,viewed=viewed,page=page.save and page.save()}
+        return {tab=tab,page=page.save and page.save()}
     end,
     load=function(p)
         local page=pages[p.tab]
-        if p.tab==2 then viewed=p.viewed end
+        if p.tab==2 then viewed=F.name end
         if p.page then page.load(p.page) end
         selectTab(p.tab)
         if p.page then page.scrolled(p.page) end
     end,
-    gone=function(p) return p.tab==2 and p.viewed and p.viewed~=F.name and not F.db[p.viewed] end,
+    gone=function(p) return p.tab==5 and p.page and F.gear.gone(p.page.selected) or false end,
 }
 -- Opened from the loot table, Settings returns to it when the window closes.
 function F.openSettings(fromLoot)
