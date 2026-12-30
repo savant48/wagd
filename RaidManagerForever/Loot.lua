@@ -1500,6 +1500,11 @@ local function hearAnswers(b,d,data)
 end
 function L.sendRoll(b,d,manual,repeated)
     if not L.leader(b) or F.preview or not d.rolled then return end
+    -- By hand only while the chat is shut: otherwise nobody needs a line to read.
+    if manual and not F.locked() then
+        manual=false
+        F.say("Rolls sent to the raid.")
+    end
     local names,code=rosterKey(d)
     -- Applied bonuses follow the rolls: the player's place in the list and balance+2048.
     local rolls,extra={},{}
@@ -1781,6 +1786,36 @@ function L.receive(sender,packet)
         end
     end
     F.refresh()
+end
+
+-- The raid chat line of a packet sent by hand: what its link carries and says. Nil hides the
+-- line: answers of the others fill the chat, while the table has them.
+function L.chatLine(sender,packet)
+    local kind,stamp,body=packet:match("^([PVNR]):(%d+):(.+)$")
+    if kind=="V" or kind=="N" then
+        if sender~=F.name then return end
+        return stamp,F.T("Raid Loot: my answers")
+    elseif kind=="P" and body:match("^[0-3][%w_%-]+$") and #body%5==1 then
+        if #body>6 then return stamp,F.T("Raid Loot: vote, %d items"):format((#body-1)/5) end
+        local id=F.decode(body,2,4)
+        return stamp..":"..id..":"..F.decode(body,6,1),F.T("Raid Loot: vote, %s"):format(F.itemName(id))
+    elseif kind=="R" then
+        local id,n=body:match("^(%d+):(%d+):")
+        if id then return stamp..":"..id..":"..n,F.T("Raid Loot: rolls, %s"):format(F.itemName(tonumber(id))) end
+    end
+    return "",F.T("Raid Loot")
+end
+-- The raid, boss and drop such a link names.
+function L.linked(stamp,id,n)
+    local function find(run)
+        for _,b in ipairs(run and run.bosses or {}) do
+            if b.wire==stamp then return run,b,id and findDrop(b,id,n) or b.drops[1] end
+        end
+    end
+    if find(L.run) then return find(L.run) end
+    for _,run in pairs(L.history) do
+        if find(run) then return find(run) end
+    end
 end
 
 function L.simulate(s,simulation)

@@ -230,6 +230,8 @@ My Character → Export Wish List відкриває CSV поточного пе
 | Кнопка Roll 1-100 у гравця: на картці речі та в шапці таблиці замість My answer | `paintRoll`, `card.roll`, `win.reply`, `asks` | `L.rollState`, `L.canRoll`, `L.rollMine` → `RandomRoll(1,100)`; набраний у чаті `/roll` діє так само. Якщо таблиця ведучого прийшла без ролу, кнопка вмикається знову |
 | Roll, Give Loot, Confirm give | `win.roll`, `win.give`, `win.rows` | `L.live`, `L.leader`, `L.roll`, `L.candidate`, `L.give`, `L.received` |
 | Start item, Start all, Send answers, Share rolls | `win.start`, `win.startAll`, `sync.send`, `win.shareRoll` | `L.canStart`, `L.start`, `publish`, `L.present`, `L.sendVotes`, `L.sendRoll`, `L.receive`. У Comms.lua шукай `F.lootDraft`, `prepareShare` |
+| Клік по рядку «[Raid Loot: …]» у рейдовому чаті | `click` у Comms.lua → `L.openLink` | `L.chatLine`, `L.linked`. Є речі без відповіді або ролу — картки через `L.present` (у бою вони чекають його кінця, у чаті пояснення); інакше таблиця на цьому босі й речі. Поза рейдом і для невідомого голосування — пояснення в чаті |
+| Share rolls при відкритому чаті | `win.shareRoll` → `L.sendRoll` | Роли йдуть прихованим каналом, у чаті РЛа «Rolls sent to the raid.»; чернетка з Enter — лише коли чат закритий |
 
 **Спільні елементи UI.** Розміщення задають `place`, `panel`, `text`, `button`. За іконки й підказки відповідають `icon`, `setIcon`, `tipTarget`. Підвкладки рейдів використовують `list`, екрани хаба використовують `Surface:scroll`. Рядки перевикористовуються, тому в `draw` оновлюй також порожні поля, видимість, ID і підсвічування. `F.refresh` об’єднує виклики в один `render` на наступному кадрі.
 

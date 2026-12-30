@@ -259,7 +259,7 @@ chatLine("Community chat","chatClub",function() return "[C] "..T("Community chat
 chatLine("Both chats","chatBoth",function() return T("Both chats") end)
 chatLine("Chat warning","chatWarn",function() return T("Chat warning") end)
 chatLine("Addon name in chat","chatPrefix",function() return "RaidManagerForever" end)
-chatLine("Raid loot line in chat","chatLoot",function() return "[FWL Raid Loot]" end)
+chatLine("Raid loot line in chat","chatLoot",function() return "["..T("Raid Loot: vote, %d items"):format(3).."]" end)
 chatLine("Wishlist link in chat","chatLink",function() return "["..T("Updated Wishlist").."]" end)
 chatLine("Note in a tooltip","tipNote",function() return T("Linked with: %s"):format("Onyxia Tooth Pendant") end)
 chatLine("Invite reminder text","warnText",function() return T("Chat warning") end)

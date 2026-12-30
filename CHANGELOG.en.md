@@ -3,6 +3,9 @@
 ## 1.4.49
 - The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
 - If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
+- The raid loot line in chat now says what came ("[Raid Loot: vote, 3 items]") and can be clicked: it opens the cards you have not answered yet, or the loot table at that boss.
+- Answers other players send by hand while the chat is closed to addons no longer fill the raid chat: the loot table has them.
+- Share rolls with the chat open sends the rolls without a line in raid chat.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

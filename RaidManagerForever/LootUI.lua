@@ -1256,6 +1256,28 @@ function L.resume()
     end
 end
 
+-- A click on a raid loot line in chat: the cards still to answer, otherwise the table there.
+function L.openLink(data)
+    if F.preview then F.exitPreview() end
+    if L.blocked() then F.say(L.blocked()) return end
+    local stamp,id,n=data:match("^(%d+):?(%d*):?(%d*)$")
+    if not stamp then L.open() return end
+    local run,b,d=L.linked(tonumber(stamp),tonumber(id),tonumber(n))
+    if not b then F.say("This loot is not on record here.") return end
+    local open={}
+    for _,v in ipairs(b.drops) do
+        local r=v.rows[F.name]
+        if r and (not r.answer and L.canAnswer(b,v) or L.canRoll(b,v)) then open[#open+1]=v end
+    end
+    if #open>0 then
+        if InCombatLockdown() then F.say("The loot cards open when the fight ends.") end
+        L.present(b,open)
+        return
+    end
+    L.open()
+    L.select(run,b,d)
+end
+
 function L.prompt(b,d)
     if not L.canAnswer(b,d) then return end
     if ballot~=b then L.closeVote() ballot=b end
