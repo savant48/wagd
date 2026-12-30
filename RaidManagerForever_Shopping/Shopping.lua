@@ -246,7 +246,8 @@ local function place()
     else win:SetPoint("LEFT",UIParent,"LEFT",40,40) end
 end
 local function build()
-    win=CreateFrame("Frame","RaidManagerForeverShoppingWindow",UIParent)
+    local win=CreateFrame("Frame","RaidManagerForeverShoppingWindow",UIParent)
+    win:Hide()
     win:SetSize(WIDTH,HEIGHT)
     -- Above the main window, which it opens over.
     win:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -260,13 +261,13 @@ local function build()
         local point,_,relative,x,y=self:GetPoint(1)
         db().point={point,relative,x,y}
     end)
-    win:Hide()
     surface=H.surface(win,0,0,WIDTH,HEIGHT,1)
     if UISpecialFrames then table.insert(UISpecialFrames,"RaidManagerForeverShoppingWindow") end
+    return win
 end
 
 function shop.open()
-    if not win then build() end
+    if not win then win=build() end
     win:SetScale((F.guild.settings.uiScale or 85)/100)
     win:Show()
     place()
