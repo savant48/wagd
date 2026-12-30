@@ -119,7 +119,8 @@ local function flush()
     while outbox[1] do
         local code=C_ChatInfo.SendAddonMessage(PREFIX,outbox[1],channel())
         -- Refused (throttled or locked): it goes on the next tick.
-        if code and code~=0 and code~=true then return end
+        if code and code~=0 and code~=true then F.logNet("WATER","send refused",code) return end
+        F.logNet("WATER","out "..outbox[1]:sub(1,1),"group",#outbox[1])
         table.remove(outbox,1)
     end
 end
@@ -134,14 +135,22 @@ local function count(n) return math.max(0,math.min(SLOTS,math.floor(tonumber(n) 
 local function put(name,t,water,food,chat)
     water,food=count(water),count(food)
     food=math.min(food,SLOTS-water)
-    if water+food==0 then queue[name],claims[name]=nil,nil return end
+    if water+food==0 then
+        if queue[name] then F.log("WATER","order done",name) end
+        queue[name],claims[name]=nil,nil
+        return
+    end
     local e=queue[name]
+    if not e or e.water~=water or e.food~=food then F.log("WATER","order",name,water.."w"..food.."f",chat and "by chat" or nil) end
     if not e then e={t=t,chat=chat} queue[name]=e end
     e.t,e.water,e.food=math.min(e.t,t),water,food
     if not chat then e.chat,e.seen=false,now() end
     return e
 end
-local function remove(name) queue[name],claims[name]=nil,nil end
+local function remove(name)
+    if queue[name] then F.log("WATER","order removed",name) end
+    queue[name],claims[name]=nil,nil
+end
 
 local function ordered()
     local list={}
@@ -177,8 +186,9 @@ end
 -- Two mages on one player at the same moment: the name that sorts first keeps it.
 local function claim(name,trading)
     local c=claims[name]
-    if c and c.by~=F.name and c.by<F.name then return false end
+    if c and c.by~=F.name and c.by<F.name then F.log("WATER","taken by another mage",name,c.by) return false end
     if not c or c.by~=F.name then
+        F.log("WATER","taken",name)
         c={by=F.name,seen=now()}
         claims[name]=c
         send("C:"..name)
@@ -335,7 +345,8 @@ local function myMage()
 end
 local function openTrade(name)
     local m=member(name)
-    if not m or not InitiateTrade or inCombat() then return false end
+    if not m or not InitiateTrade or inCombat() then F.log("WATER","trade not asked",name,m and "combat" or "not in group") return false end
+    F.log("WATER","trade asked",name)
     InitiateTrade(m.unit)
     return true
 end
@@ -348,6 +359,7 @@ end
 function W.answer(yes)
     local v=saved()
     v.answer,v.at=yes and true or false,GetServerTime()
+    F.log("WATER","serving",yes and "yes" or "no")
     if yes then
         send("W:1")
         send("?")
@@ -366,7 +378,10 @@ function W.drop(name)
     update()
 end
 function W.give(name)
-    if not accepting() or not queue[name] or not near(name) then return end
+    if not accepting() or not queue[name] or not near(name) then
+        F.log("WATER","give refused",name,not accepting() and "not serving" or not queue[name] and "no order" or "too far or combat")
+        return
+    end
     if not claim(name) then return end
     openTrade(name)
     update()
@@ -458,6 +473,7 @@ local function tradeClosed()
     -- The game's "Trade complete." may come just after the window closed.
     C_Timer.After(1,function()
         if closing~=last then return end
+        F.log("WATER","trade not completed",last.partner,"no Trade complete within 1s")
         settle()
         update()
     end)
@@ -467,7 +483,10 @@ local function tradeShow()
     tradeClosed()
     if not accepting() then return end
     local partner=F.unitName("NPC")
-    if not partner or not member(partner) or not queue[partner] then return end
+    if not partner or not member(partner) or not queue[partner] then
+        F.log("WATER","trade ignored",partner,not partner and "no name" or not member(partner) and "not in group" or "no order")
+        return
+    end
     if not claim(partner,true) then
         F.say(string.format(T("%s is already serving %s."),claims[partner].by,partner))
         return
@@ -478,12 +497,23 @@ local function tradeShow()
     update()
 end
 local function snapshot()
-    if trade then trade.sent=offered() end
+    if trade then
+        local was=trade.sent
+        trade.sent=offered()
+        if was.water~=trade.sent.water or was.food~=trade.sent.food then
+            F.log("WATER","in trade",trade.partner,trade.sent.water.."w"..trade.sent.food.."f")
+        end
+    end
     update()
 end
 local function info(_,message)
     local done=closing or trade
-    if not done or not F.readable(message) or message~=ERR_TRADE_COMPLETE then return end
+    if not F.readable(message) or message~=ERR_TRADE_COMPLETE then return end
+    if not done then
+        if accepting() then F.log("WATER","trade complete ignored","-","no water trade open") end
+        return
+    end
+    F.log("WATER","delivered",done.partner,done.sent.water.."w"..done.sent.food.."f",queue[done.partner] and "order found" or "no order")
     local name,sent=done.partner,done.sent
     local e=queue[name]
     if e and sent.water+sent.food>0 then
@@ -980,6 +1010,7 @@ local function receive(prefix,msg,kindOfChat,sender)
     if not sender or sender==F.name or not member(sender) then return end
     local mage=member(sender).class=="MAGE"
     local kind,value=msg:match("^([%u?]):?(.*)$")
+    F.logNet("WATER","in "..tostring(kind),sender,#msg)
     if kind=="?" then
         if accepting() then
             send("W:1")

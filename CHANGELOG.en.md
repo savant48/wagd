@@ -3,6 +3,9 @@
 ## 1.4.49
 - The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
 - If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
+- Debug Log: the addon keeps a short record of what happened with loot, trades, water, summons, invites and sync. If something goes wrong, open `/rmf log` (or Settings → Debug Log), press Ctrl+C and send the text. `/rmf mark text` marks the moment.
+- The log stays on your computer and is never sent anywhere. It has character names, but no chat and no notes. Turn it off in Settings: Keep a debug log.
+- Restart the game completely after updating: there are new files.
 
 ## 1.4.48
 - When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.

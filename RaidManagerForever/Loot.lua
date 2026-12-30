@@ -382,7 +382,10 @@ function L.init()
     L.options.scale=nil -- loot windows follow the addon-wide uiScale
     L.options.responses=L.options.responses or 3
 end
+-- For the debug log: "18814#1" is the first copy of that item.
+local function tag(d) return d.id.."#"..(d.copy or d.index or "?") end
 local function newBoss(run,s,id,title)
+    F.log("LOOT","boss",title,id)
     run.ended=nil
     local previous=run.bosses[#run.bosses]
     -- What is still to be given stays open next to the new boss.
@@ -429,6 +432,7 @@ local function addDrop(b,s,id,copy)
     local d={id=id,copy=copy,at=now(),rows={},log={},index=#b.drops+1}
     for name,m in pairs(s.roster) do d.rows[name]=snapshot(s,name,m.class,id) end
     b.drops[d.index]=d
+    F.log("LOOT","drop",tag(d),b.name)
     -- Recheck local class restrictions once the client has the complete item.
     if s==F and Item and not C_Item.GetItemInfo(id) and not tokens[id] then
         loading[d]=true
@@ -589,6 +593,11 @@ end
 local function record(d,name,answer,auto,p,g,note,use)
     local r=d.rows[name]
     if L.free(d.id) then p=nil end
+    if r and r.answer~=answer then
+        local late=not d.started and "vote not started" or L.closed(d) and "already rolled" or d.winner and "already given"
+            or not L.enabled(d.rules,answer) and "button is off" or answer==1 and p~=1 and not L.free(d.id) and "not P1"
+        F.log("LOOT",late and "answer refused" or "answer",name,tag(d),auto and "auto Pass" or L.labels[answer],late or nil)
+    elseif not r then F.log("LOOT","answer refused",name,tag(d),"was not there at the drop") end
     -- The roll closes the answers: bonuses are counted from them once.
     if not r or not d.started or L.closed(d) or d.winner or not L.enabled(d.rules,answer)
         or (answer==1 and p~=1 and not L.free(d.id)) then return end
@@ -607,12 +616,15 @@ local function record(d,name,answer,auto,p,g,note,use)
 end
 function L.vote(b,d,n,note,use)
     local s=F.preview or F
-    if not L.canAnswer(b,d) then return end
+    if not L.canAnswer(b,d) then F.log("LOOT","my answer refused",d and tag(d),"the vote is not open") return end
     local row=snapshot(s,s.name,d.rows[s.name].class,d.id)
     if row.auto or n<1 or n>4 or (n==1 and row.p~=1 and not L.free(d.id)) or not L.enabled(d.rules,n) then return end
     record(d,s.name,n,false,row.p,row.gear,note,use)
     if use and n<4 then onlyHere(b,d,s.name) end
-    if s==F then L.sendVotes(b,false) end
+    if s==F then
+        if F.locked() or not b.wire then F.log("LOOT","my answer waits",tag(d),b.wire and "chat locked" or "the leader has not shared the drop") end
+        L.sendVotes(b,false)
+    end
     return true
 end
 function L.roll(b,d)
@@ -620,6 +632,7 @@ function L.roll(b,d)
     for _,r in pairs(d.rows) do r.roll=math.random(1,100) end
     F.bonus.apply(b,d)
     d.rolled,d.roller=now(),(F.preview or F).name
+    F.log("LOOT","rolled for all",tag(d),d.roller)
     if not F.preview then L.sendRoll(b,d,false) end
     F.refresh()
 end
@@ -701,6 +714,7 @@ function L.call(b,d)
     if not L.canCall(b,d) then return end
     F.bonus.prepare(d)
     d.calling,d.caller=now(),(F.preview or F).name
+    F.log("LOOT","players roll",tag(d),d.caller)
     mine[d],refused[d]=nil,nil
     -- As at a roll: a tick that cannot count comes off, the points are free for another item.
     for _,r in pairs(d.rows) do if not L.competes(d,r) then r.use=nil end end
@@ -793,6 +807,7 @@ function L.heardRoll(name,roll,low,high)
         or r.roll and "Rolled again: %d. Only the first roll counts."
         or not fair and "Rolled %d (%d-%d). Only /roll 1-100 counts."
     refused[d]=refused[d] or {}
+    F.log("LOOT",why and "roll not counted" or "roll",name,tag(d),roll,not fair and low.."-"..high or nil)
     if why then refused[d][name]={roll=roll,text=F.T(why):format(roll,low,high)}
     else
         refused[d][name]=nil
@@ -809,6 +824,7 @@ end
 local function reopen(b,d,round)
     forget(d)
     d.round=round
+    F.log("LOOT","vote restarted",tag(d),"round "..round)
     d.log[#d.log+1]={at=now(),restarted=round}
     L.present(b,{d})
 end
@@ -845,6 +861,7 @@ local function publish(b,drops,mask,leader)
         if not d.started and not d.winner then
             d.started,d.rules,d.startedBy=now(),mask,leader
             opened[#opened+1]=d
+            F.log("LOOT","vote started",tag(d),leader)
         end
     end
     if #opened>0 then
@@ -1125,7 +1142,8 @@ function L.candidate(b,d,name)
 end
 -- Which reports of an item were heard: chat, the encounter event, the Master Looter's client.
 local heard=setmetatable({},{__mode="k"})
-local function award(d,name,from,when)
+local function award(d,name,from,when,why)
+    F.log("LOOT","given",name,tag(d),why,from and "from "..from or d.winner and "was "..d.winner or nil)
     d.winner,d.awarded=name,when or now()
     d.log[#d.log+1]={at=d.awarded,winner=name,from=from}
     L.bindings[d]=nil
@@ -1140,11 +1158,12 @@ function L.next(b,d)
     end
 end
 function L.give(b,d,name)
-    local index=L.candidate(b,d,name)
-    if not index then return end
+    local index,why=L.candidate(b,d,name)
+    if not index then F.log("LOOT","give refused",name,d and tag(d),why) return end
+    F.log("LOOT","give",name,tag(d))
     if F.preview then
         F.preview.awards[d.id]=name
-        award(d,name)
+        award(d,name,nil,nil,"simulated")
         F.recordLoot(F.preview,name,d.id)
         L.next(b,d)
         return
@@ -1153,9 +1172,9 @@ function L.give(b,d,name)
     L.pending=pending
     d.log[#d.log+1]={at=now(),requestedBy=F.name,target=name}
     local ok=pcall(GiveMasterLoot,L.bindings[d].slot,index)
-    if not ok then L.pending=nil F.say("The client blocked Master Loot.") end
+    if not ok then L.pending=nil F.log("LOOT","give blocked by the game",name,tag(d)) F.say("The client blocked Master Loot.") end
     C_Timer.After(8,function()
-        if L.pending==pending then L.pending=nil F.say("No loot receipt. Verify the recipient.") F.refresh() end
+        if L.pending==pending then L.pending=nil F.log("LOOT","no receipt in 8s",name,tag(d)) F.say("No loot receipt. Verify the recipient.") F.refresh() end
     end)
     F.refresh()
 end
@@ -1246,13 +1265,16 @@ function L.received(name,id,link,source,when)
         d=addDrop(b,F,id)
         if L.boss==b and not L.drop then L.select(run,b,d) end
     end
-    if not d then return end
+    if not d then
+        if L.track(id,link) then F.log("LOOT","receipt matches no drop",name,id,source,F.roster[name] and "all copies given or an old boss" or "not in the raid") end
+        return
+    end
     if not d.rows[name] then
         local member=F.roster[name]
         if not member then return end
         d.rows[name]=snapshot(F,name,member.class,id)
     end
-    award(d,name,nil,when)
+    award(d,name,nil,when,"receipt: "..source)
     if L.boss==b and L.drop==d and L.leader(b) then L.next(b,d) end
     heard[d]={[source]=when or true}
     -- Loot lines reach only those nearby, so the recipient tells the raid. Without it others
@@ -1270,12 +1292,13 @@ local function confirmed(b,id,n,name)
             if d.winner then return end
             v.winner,v.awarded=nil,nil
             table.remove(v.log)
+            F.log("LOOT","moved to another copy",name,tag(v),"to "..tag(d))
             heard[d],heard[v]=heard[v],nil
             if v.started then L.present(b,{v}) end
             break
         end
     end
-    award(d,name)
+    award(d,name,nil,nil,"named by the loot master")
     heard[d]=heard[d] or {}
     heard[d].wire=true
     F.guild.finish(b)
@@ -1287,7 +1310,7 @@ local function traded(from,to,id)
     for i=#run.bosses,1,-1 do
         for _,d in ipairs(run.bosses[i].drops) do
             if d.id==id and d.winner==from and now()-d.awarded<10800 then
-                award(d,to,from)
+                award(d,to,from,nil,"traded")
                 F.moveLoot(from,to,id)
                 F.guild.finish(run.bosses[i],run)
                 return true
@@ -1388,7 +1411,8 @@ end
 local function send(packet,label,manual,onCommit)
     if F.preview or not F.raiding() then return end
     if F.locked() then listen() end
-    if #packet>245 then F.say("Loot packet too large.") return end
+    if #packet>245 then F.log("LOOT","packet too large",packet:sub(1,1),#packet) F.say("Loot packet too large.") return end
+    if not manual and F.locked() then F.log("LOOT","packet not sent: chat locked",packet:sub(1,1),#packet.."B") end
     if manual then F.lootDraft(packet,label,onCommit)
     elseif not F.locked() then F.raidPacket(packet) end
 end
@@ -1396,7 +1420,10 @@ end
 local facts={}
 function L.say(packet)
     if F.preview or not F.raiding() then return end
-    if F.locked() then facts[#facts+1]=packet else F.raidPacket(packet) end
+    if F.locked() then
+        facts[#facts+1]=packet
+        F.log("LOOT","packet waits: chat locked",packet:sub(1,1),#packet.."B")
+    else F.raidPacket(packet) end
 end
 -- The adds of a dead boss can keep the raid in combat, and chat may be shut until it ends.
 function L.afterCombat()
@@ -1427,6 +1454,7 @@ function L.start(b,selected)
     if not F.preview and InCombatLockdown() and F.locked() then
         for _,w in ipairs(waiting) do if w.boss==b and w.drop==selected then return end end
         waiting[#waiting+1]={boss=b,drop=selected}
+        F.log("LOOT","vote waits for the end of combat",selected and tag(selected) or "all")
         F.say("Voting starts when combat ends.")
         return
     end
@@ -1649,7 +1677,11 @@ function L.receive(sender,packet)
     if sender==F.name or not F.raiding() or not member or #packet>245 then return end
     local kind,stamp,body=packet:match("^([PVRNWTQBODMXAGC]):(%d+):(.+)$")
     stamp=tonumber(stamp)
-    if not stamp or stamp>now()+60 or stamp<now()-43200 then return end
+    if not stamp or stamp>now()+60 or stamp<now()-43200 then
+        F.log("LOOT","packet refused",sender,packet:sub(1,1),stamp and "clock differs by "..(stamp-now()).."s" or "bad form")
+        return
+    end
+    F.logNet("RAID","in "..kind,sender,#packet,(kind=="W" or kind=="T" or kind=="G" or kind=="X") and body or nil)
     local leader=UnitIsGroupLeader(member.unit) or select(2,method())==sender
     if kind=="Q" then
         tellLists(GetTime())
@@ -1709,7 +1741,7 @@ function L.receive(sender,packet)
     for _,boss in ipairs(L.run and L.run.bosses or {}) do
         if boss.wire==stamp and not boss.closed then b=boss end
     end
-    if not b then return end
+    if not b then F.log("LOOT","packet for an unknown boss",sender,kind,stamp) return end
     if kind=="W" then
         local id,n,name=body:match("^(%d+):(%d+):(.+)$")
         if id and leader then confirmed(b,tonumber(id),tonumber(n),name) end
@@ -1747,6 +1779,7 @@ function L.receive(sender,packet)
             if not (r.bonus and r.bonus>0) then r.use=nil end
         end
         d.rolled,d.roller=now(),sender
+        F.log("LOOT","rolled for all",tag(d),sender)
     elseif kind=="V" or kind=="N" then
         if body:find("[^%w_%-]") then return end
         local pos,entries=1,{}

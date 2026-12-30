@@ -234,6 +234,7 @@ end
 function LFG.close(full)
     local ad=mine()
     if not ad then return end
+    F.log("LFG","listing closed",full and "full" or nil)
     if G.shares("LFG") then G.message({c="LFG_END",id=ad.id,r=full and "FULL" or nil},nil,"lfg") end
     forget()
     if full then F.say("Your group is full. The guild listing is closed.") end
@@ -296,6 +297,7 @@ function LFG.create(form)
         made=old and old.at==at and old.made or now(),
         q=old and old.q or {},s=old and old.s or {},roles=old and old.roles or {}}
     sentState=nil
+    F.log("LFG",old and "listing edited" or "listing created","need "..wanted)
     publish(true)
     schedule()
     redraw()
@@ -410,7 +412,10 @@ function handlers.LFG_ASK(_,_,ch)
     -- Spread the answers of many leaders.
     C_Timer.After(.5+math.random()*2.5,function() publish(true) end)
 end
-local function reply(name,id,reason) G.message({c="LFG_REPLY",id=id,r=reason},name) end
+local function reply(name,id,reason)
+    F.log("LFG","answer to "..name,reason)
+    G.message({c="LFG_REPLY",id=id,r=reason},name)
+end
 function handlers.LFG_JOIN(p,n,ch)
     if ch~="WHISPER" or type(p.id)~="number" or not roleVariant[p.role] then return end
     local ad=mine()
@@ -432,6 +437,7 @@ function handlers.LFG_JOIN(p,n,ch)
     if fresh then
         F.say(string.format(T("%s wants to join your group (%s)."),n,p.role))
         popupData={kind="join",name=n}
+        F.log("LFG","request window",n,p.role)
         paintPopup()
     end
     schedule()
@@ -470,7 +476,10 @@ function handlers.LFG_REPLY(p,n,ch)
     redraw()
 end
 function LFG.receive(p,n,ch)
-    if handlers[p.c] and G.shares("LFG") then handlers[p.c](p,n,ch) end
+    if handlers[p.c] and G.shares("LFG") then
+        if ch=="WHISPER" then F.log("LFG","from "..n,p.c,p.role or p.r) end
+        handlers[p.c](p,n,ch)
+    end
 end
 
 -- Requests -------------------------------------------------------------------------
@@ -498,7 +507,7 @@ end
 function LFG.accept(name)
     local ad=mine()
     local request=ad and ad.q[name]
-    if not request then settled(name) return end
+    if not request then F.log("LFG","accept failed",name,ad and "request is gone" or "no listing") settled(name) return end
     local left=vacant(ad)
     if total(left)==0 then
         ad.q[name]=nil
@@ -506,7 +515,7 @@ function LFG.accept(name)
         settled(name)
         return
     end
-    if left[request.role]==0 then F.say(string.format(T("No free place for %s."),request.role)) return end
+    if left[request.role]==0 then F.log("LFG","accept failed",name,"no place for "..request.role) F.say(string.format(T("No free place for %s."),request.role)) return end
     local member=G.members[name]
     ad.q[name]=nil
     ad.s[#ad.s+1]={n=name,r=request.role,c=member and member.class or nil,v=request.v,tell=not request.v or nil}
@@ -523,9 +532,10 @@ local function call(ad,e)
 end
 function LFG.invite(name)
     local ad=mine()
-    if not ad then settled(name) return end
+    if not ad then F.log("LFG","invite failed",name,"no listing") settled(name) return end
     local own,request=signed(ad,name),ad.q[name]
-    if not own and not request then settled(name) return end
+    if not own and not request then F.log("LFG","invite failed",name,"request is gone") settled(name) return end
+    F.log("LFG","invite",name,#party().." in group")
     if not (C_PartyInfo and C_PartyInfo.InviteUnit) then F.say("Inviting is unavailable.") return end
     if own then
         if #party()>=5 then F.say("The group has no free seat.") return end
@@ -576,7 +586,7 @@ function LFG.remove(name)
 end
 function LFG.decline(name)
     local ad=mine()
-    if not ad or not ad.q[name] then settled(name) return end
+    if not ad or not ad.q[name] then F.log("LFG","decline failed",name,"request is gone") settled(name) return end
     ad.q[name]=nil
     reply(name,ad.id,"DECLINED")
     settled(name)
@@ -584,7 +594,8 @@ end
 function LFG.join(leader,role)
     local g=groups[leader]
     if not g or not roleVariant[role] or not LFG.on() then return end
-    if together(leader) then redraw() return end
+    if together(leader) then F.log("LFG","join refused",leader,"already in this group") redraw() return end
+    F.log("LFG","join",leader,role)
     replies[leader],gone[leader]=nil,nil
     joined[leader]={id=g.id,at=GetTime()}
     G.message({c="LFG_JOIN",id=g.id,role=role,v=1},leader)
@@ -817,14 +828,20 @@ local function buildPopup()
     f.text=line(10,28,280,28,white,M.fontSm)
     f.text:SetWordWrap(true)
     f.close=U.button(top,272,6,20,20,"X",function() popupData=nil paintPopup() end)
-    f.yes=U.button(top,10,60,136,M.btnH,"",function() if f.accept then f.accept() end end)
+    f.yes=U.button(top,10,60,136,M.btnH,"",function() f.press(f.yes,f.accept) end)
     U.style(f.yes,"primary")
-    f.also=U.button(top,105,60,90,M.btnH,"",function() if f.other then f.other() end end)
-    f.no=U.button(top,154,60,136,M.btnH,"",function() if f.refuse then f.refuse() end end)
+    f.also=U.button(top,105,60,90,M.btnH,"",function() f.press(f.also,f.other) end)
+    f.no=U.button(top,154,60,136,M.btnH,"",function() f.press(f.no,f.refuse) end)
     f:Hide()
     return f
 end
 local function dismiss() popupData=nil paintPopup() end
+-- A button of the small window, with what is known about the request at that moment.
+local function clicked(label)
+    local data=popupData
+    F.log("LFG","click "..label,data and data.name,data and data.kind or "no window",
+        data and data.name and (asks()[data.name] and "request is open" or "request is gone") or nil)
+end
 function paintPopup()
     local data=popupData
     if not data then
@@ -832,6 +849,7 @@ function paintPopup()
         return
     end
     popup=popup or buildPopup()
+    popup.press=function(b,fn) clicked(b.label:GetText()) if fn then fn() end end
     popup:SetScale((G.settings.uiScale or 85)/100)
     local title,text,yes,no,also
     if data.kind=="post" then

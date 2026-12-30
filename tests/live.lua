@@ -3076,3 +3076,48 @@ local function testRosterRoles()
     print("Rosters: a cell of the leader's choice, 11 of 10, fights, players who left the guild, and 1.0.0, 1.0.9, 1.4.19 both ways OK")
 end
 testRosterRoles()
+
+-- The version in a sync request (`av`) is for the debug log. Released versions never read it.
+local function testVersionField()
+    local mine=names.player
+    local saved=clients
+    local av=a.DebugLog.version
+    a.DebugLog.version=function() return "9.9.9" end
+    names.player=names.raid2
+    clients={a,b}
+    advance(30)
+    active=a a.guild.scan() b.guild.scan()
+    assert(a.guild.sync()) tick(20)
+    assert(b.guild.versions[a.name]=="9.9.9" and b.DebugLog.report():find("version of "..a.name.."  9.9.9",1,true))
+    for name,root in pairs({["1.0.0"]=OLD_ADDON,["1.0.9"]=LAST_ADDON,["1.4.19"]=RELEASED_ADDON}) do
+        names.player=names.raid3
+        local old=client(names.raid3,root,{language="en",settings={}})
+        clients={a,old}
+        a.guild.versions[old.name]=nil
+        advance(700)
+        active=old old.guild.scan()
+        active=a a.guild.scan()
+        old.me.note="from "..name
+        active=old old.changed() tick(15)
+        -- The old one is asked with the new field, answers it and hands over what it has.
+        a.guild.db.WISHLIST[old.name]=nil
+        advance(30)
+        local from=#packets
+        active=a assert(a.guild.sync()) tick(30)
+        local asked,answered
+        for i=from+1,#packets do
+            if packets[i].c=="SYNC_CHECK" and packets[i].av=="9.9.9" then asked=true end
+            if packets[i].c=="SYNC_CLAIM" and packets[i].target==a.name then answered=true end
+        end
+        assert(asked and answered,name.." did not answer the request")
+        assert(a.guild.db.WISHLIST[old.name],name.." did not hand over its record")
+        -- Its own request has no version, and nobody minds.
+        advance(30)
+        active=old assert(old.guild.sync()) tick(20)
+        assert(a.guild.versions[old.name]==nil)
+        assert(not old.ErrorLog or #old.ErrorLog.entries()==0,name.." logged an error")
+    end
+    a.DebugLog.version,clients,names.player=av,saved,mine
+    print("sync request with a version: noted by the new one, no matter for 1.0.0, 1.0.9 and 1.4.19 OK")
+end
+testVersionField()

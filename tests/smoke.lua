@@ -2601,9 +2601,9 @@ local function testTabSettings()
                 seen[text]=true
             end
         end
-        -- Auto Sync, the LFG alert, the quick panel, the mouse buttons, the sound, eight switches in Tabs and two response buttons.
-        assert(count==15,count)
-        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Mouse side buttons: back / forward","Play a sound with the icon","Professions","Bank","Usury","Looking for Group",
+        -- Auto Sync, the LFG alert, the quick panel, the mouse buttons, the sound, eight switches in Tabs, two response buttons and the debug log.
+        assert(count==16,count)
+        for _,name in ipairs({"Auto Sync","lfg_alert","Show quick panel in raid","Mouse side buttons: back / forward","Play a sound with the icon","Keep a debug log","Professions","Bank","Usury","Looking for Group",
             "Show tab","Data exchange","Upgrade","Offspec"}) do
             local label
             for _,w in ipairs(page.pool.button) do
