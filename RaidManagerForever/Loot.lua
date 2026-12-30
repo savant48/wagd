@@ -1172,6 +1172,37 @@ local function pausedRun()
     end
     return run
 end
+-- The raid that goes on: this instance, or the one left within the hour with the same people.
+function L.current()
+    if F.preview then return F.preview.run end
+    if L.run or not F.raiding() or instance() then return L.run end
+    local run=pausedRun()
+    local last=run and run.bosses[#run.bosses]
+    if not last then return end
+    local same,all=0,0
+    for name in pairs(F.roster) do
+        all=all+1
+        if last.players[name] then same=same+1 end
+    end
+    if same*2>=all then return run end
+end
+function L.place()
+    local raid,map=instance()
+    return raid and L.raidName(raid,map)
+end
+-- Its bosses of this evening: a pause of 6 hours starts another one, as in the calendar
+-- (OUTING in Live.lua). What can still be given is always among them.
+local EVENING=21600
+function L.tonight(run)
+    if F.preview then return run.bosses end
+    local list,after={},now()
+    for i=#run.bosses,1,-1 do
+        local b=run.bosses[i]
+        after=after and after-b.at<EVENING and b.at or nil
+        if after or L.live(b) then table.insert(list,1,b) end
+    end
+    return list
+end
 local function sendAward(b,d)
     if not L.distributes() then return end
     local copies=0

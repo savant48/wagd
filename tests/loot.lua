@@ -376,7 +376,6 @@ do
     assert(who(L.mergeKill(kill(drop(1,AMB,1100)),early()))==AMB.."/-")
     print("merge: one copy, two recipients, both kept OK")
 end
-
 -- A vote in combat: the cards open by themselves, a piece a frame when nothing was built ahead.
 do
     local fighting=true
@@ -418,5 +417,47 @@ do
     assert(d.F.notify.button("loot"):IsShown(),"the icon is gone")
     fighting=false
     print("vote in combat: cards by themselves, in parts, answers arrive, a cut piece is harmless OK")
+end
+
+-- /rmf loot knows only the raid that goes on: this evening's bosses, never an earlier raid.
+do
+    clients,wire={},{}
+    local a=client(ML)
+    local L,H=a.F.Loot,3600
+    as(a,function()
+        local t=GetServerTime()
+        local info,raiding=GetInstanceInfo,a.F.raiding
+        local function boss(name,at,winner)
+            return {name=name,at=at,closed=at,players={[ML]="MAGE",[SUM]="MAGE",[AMB]="MAGE"},drops={{id=HELM,index=1,rows={},log={},winner=winner}}}
+        end
+        local function names(run) local r={} for _,b in ipairs(L.tonight(run)) do r[#r+1]=b.name end return table.concat(r,",") end
+        local run={raid="Onyxia's Lair",base="x",key="x",started=t-30*H,bosses={boss("Old",t-30*H,SUM),boss("One",t-7*H,SUM),boss("Two",t-2*H,SUM)}}
+        L.history.x=run
+        L.run=nil
+        assert(L.current()==nil,"an earlier raid is not taken for the one that goes on")
+        L.run=run
+        assert(L.current()==run and names(run)=="One,Two","the evening is a chain of kills less than 6 hours apart: "..names(run))
+        for _,b in ipairs(run.bosses) do b.at=b.at-5*H end
+        assert(names(run)=="","6 hours after the last kill another evening starts")
+        run.bosses[1].closed=nil
+        assert(names(run)=="Old","what can still be given stays: "..names(run))
+        run.bosses[1].closed=1
+        for _,b in ipairs(run.bosses) do b.at=b.at+5*H end
+        -- Outside: the same people within the hour.
+        L.run,run.left=nil,t-60
+        assert(L.current()==nil,"in the instance only its own raid counts")
+        GetInstanceInfo=function() return "Durotar","none",0,nil,nil,nil,nil,1 end
+        assert(L.current()==run)
+        run.bosses[3].players={[ML]="MAGE"}
+        assert(L.current()==nil,"another group after the raid")
+        run.bosses[3].players[SUM],run.left="MAGE",t-2*H
+        assert(L.current()==nil,"more than an hour outside")
+        run.left=t-60
+        a.F.raiding=function() return false end
+        assert(L.current()==nil,"no raid, nothing current")
+        a.F.raiding,GetInstanceInfo=raiding,info
+        L.history.x=nil
+    end)
+    print("loot table: only the raid that goes on, this evening's bosses OK")
 end
 C_Timer.After=after
