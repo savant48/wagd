@@ -155,6 +155,14 @@ local function testOffline(root,measure)
     a.guild.events.CHAT_MSG_SYSTEM(ERR_FRIEND_OFFLINE_S:format(peer))
     assert(not a.guild.exchanging(),"the session does not wait for a player who left")
     assert(a.guild.put("WISHLIST",me,{class="MAGE",wishlist={},equip={},updatedAt=GetServerTime(),tier="111111"},"WL_OPS",0))
+    -- The line itself: hidden for our whispers only, never the player's own or an invite.
+    local line=ERR_CHAT_PLAYER_NOT_FOUND_S:format(peer)
+    assert(a.guild.hidesLine(line) and a.guild.hidesLine(line),"each chat window asks")
+    assert(not a.guild.hidesLine(ERR_CHAT_PLAYER_NOT_FOUND_S:format("Some Stranger")) and not a.guild.hidesLine("Hello"))
+    a.guild.wroteByHand(peer:upper())
+    assert(not a.guild.hidesLine(line),"the answer to the player's own whisper stays")
+    advance(11) assert(a.guild.hidesLine(line))
+    advance(30) assert(not a.guild.hidesLine(line),"a line long after our whisper is not ours")
     a.guild.message({c="LFG_REPLY",id=1,r="FULL"},peer)
     assert(next(a.guild.db.dirty)) tick(12)
     assert(not next(a.guild.db.dirty) and not lines[peer],"guild records leave, whispers do not")
@@ -208,3 +216,132 @@ local function testOffline(root,measure)
         C_ChatInfo.SendAddonMessage,ERR_CHAT_PLAYER_NOT_FOUND_S,GetServerTime,ERR_FRIEND_OFFLINE_S,Enum=unpack(saved,1,10)
 end
 testOffline()
+
+-- Somebody logs in, asks for data and leaves at once; packets take time, as in the game.
+-- `late`: seconds until the game tells the sender, nil when it never does.
+function testLeaver(server,asker,late,limit,measure)
+    local me,peer=names.raid1,names.raid2
+    local saved={GetNumGuildMembers,GetGuildRosterInfo,GetGuildRosterShowOffline,C_EncodingUtil.SerializeCBOR,C_GuildInfo,
+        C_ChatInfo.SendAddonMessage,ERR_CHAT_PLAYER_NOT_FOUND_S}
+    guild="Alpha"
+    ERR_CHAT_PLAYER_NOT_FOUND_S="No player named '%s' is currently playing."
+    C_GuildInfo={GuildRoster=noop}
+    local TRIP=.15
+    local order,real,lines,acks={},{},0,0
+    GetNumGuildMembers=function() return #order,#order,#order end
+    GetGuildRosterShowOffline=function() return true end
+    GetGuildRosterInfo=function(i)
+        local n=order[i]
+        if n then return n.."-Forever",guildRanks[3],2,60,nil,nil,nil,nil,n==me or n==peer,nil,"MAGE" end
+    end
+    C_EncodingUtil.SerializeCBOR=function(p)
+        packets[#packets+1]=p
+        if p.c=="SYNC_ACK" then acks=acks+1 end
+        return tostring(#packets)..string.rep("A",p.v and 700 or 0)
+    end
+    local function as(c,fn) local was=active active=c fn() active=was end
+    C_ChatInfo.SendAddonMessage=function(tag,msg,ch,to)
+        if tag~="FGH1" then return 0 end
+        local from=active
+        if to and not real[to] then
+            if from.name==peer then lines=lines+1 end
+            if late then C_Timer.After(late,function()
+                as(from,function() from.guild.events.CHAT_MSG_SYSTEM(ERR_CHAT_PLAYER_NOT_FOUND_S:format(to)) end)
+            end) end
+            return 0
+        end
+        for _,c in ipairs(clients) do
+            if c~=from and (not to or c.name==to) then
+                C_Timer.After(TRIP,function() if real[c.name] then as(c,function() c.receive(tag,msg,ch,from.name) end) end end)
+            end
+        end
+        return 0
+    end
+    -- The queue runs every .04 s; the coarse clock of tick() would hide a burst.
+    local function run(seconds,done)
+        for i=1,math.floor(seconds/.04+.5) do
+            now=now+.04
+            for k=1,#timers do
+                local t=timers[k]
+                if t and t[1]<=now and not t.done then t.done=true t[2]() end
+            end
+            for k=#timers,1,-1 do if timers[k].done then table.remove(timers,k) end end
+            for fn in pairs(pumps) do
+                for j=1,20 do
+                    local k,v=debug.getupvalue(fn,j)
+                    if k=="G" then for _,c in ipairs(clients) do if c.guild==v then active=c end end break end
+                end
+                fn()
+            end
+            if done and done() then return i*.04 end
+        end
+    end
+    local function start(n,root)
+        local player=names.player
+        names.player=n
+        local c=client(n,root,{language="en",settings={autoUpdate=false}})
+        names.player=player
+        active=c c.guild.scan()
+        return c
+    end
+    local b
+    local function count(c) local n=0 for k in pairs(c.guild.db.WISHLIST) do if k:sub(1,10)=="Wish Owner" then n=n+1 end end return n end
+    local function fresh()
+        for _,f in ipairs(frames) do f.events=nil end
+        clients={}
+        advance(120)
+        for fn in pairs(pumps) do pumps[fn]=nil end
+        order,real,acks={me,peer},{[me]=true,[peer]=true},0
+        b=start(peer,server)
+        for i=1,20 do
+            local n="Wish Owner"..string.char(96+i)
+            order[#order+1]=n
+            b.guild.db.WISHLIST[n]={class="MAGE",wishlist={},equip={},tier="000000",updatedAt=1,rev=GetServerTime()*1000-i,by=n}
+        end
+        active=b b.guild.scan()
+        local a=start(me,asker)
+        run(14)
+        return a
+    end
+    local a=fresh()
+    active=a assert(a.guild.sync())
+    local whole=run(90,function() return count(a)==20 and not a.guild.status() and not b.guild.status() end)
+    assert(whole and count(a)==20,"a whole sync ends: "..count(a))
+    local confirmed=acks
+    local worst=0
+    for _,at in ipairs(measure and {1,2,3,4,5,6} or {2,5}) do
+        a=fresh()
+        lines=0
+        active=a a.guild.sync() run(at)
+        real[me],clients=false,{b}
+        local kept=count(a)
+        run(47) -- a call the player never answered is held for 45 s
+        worst=math.max(worst,lines)
+        if not server then
+            assert(not b.guild.exchanging() and b.guild.status()==nil,"nobody waits for the player who left")
+            assert(count(a)==kept)
+            -- The next login brings only the rest.
+            real[me],clients=true,{a,b}
+            run(12)
+            active=a a.guild.sync()
+            assert(run(90,function() return count(a)==20 and not b.guild.exchanging() end),"the rest arrives after the return")
+        end
+    end
+    assert(not limit or worst<=limit,"lines in chat: "..worst)
+    GetNumGuildMembers,GetGuildRosterInfo,GetGuildRosterShowOffline,C_EncodingUtil.SerializeCBOR,C_GuildInfo,
+        C_ChatInfo.SendAddonMessage,ERR_CHAT_PLAYER_NOT_FOUND_S=unpack(saved,1,7)
+    return worst,whole,confirmed
+end
+for _,late in ipairs({.3,2.5,false}) do
+    local _,_,acks=testLeaver(nil,nil,late or nil,3)
+    assert(acks>0)
+end
+for _,old in ipairs({OLD_ADDON,LAST_ADDON,RELEASED_ADDON}) do
+    -- An old asker never confirms: it still gets everything, and the game's answer stops us.
+    local _,_,acks=testLeaver(nil,old,.3,4)
+    assert(acks==0)
+    -- An old server did not offer it, so nothing unknown is sent there.
+    _,_,acks=testLeaver(old,nil,.3)
+    assert(acks==0)
+end
+print("Quick login and logout: three lines at most even when the game says nothing, the rest on the next login, 1.0.0, 1.0.9, 1.4.19 both ways OK")

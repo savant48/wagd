@@ -7,6 +7,14 @@ local queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
 -- Who can be whispered: the last packet from a player, when the guild list saw them leave,
 -- when the game said they are not in it, and the grants asked of each author.
 local heard,left,missing,asked={}, {}, {}, {}
+-- Parts whispered to a player and not confirmed yet (SYNC_ACK), oldest first. Only for those
+-- whose version confirms: the game may tell that somebody left seconds later, or never.
+local flow={}
+local WINDOW,SILENCE,SPACE=3,10,.3
+local spaced=0
+-- When this addon, and when the player, last wrote to a name (HIDE and ASKED seconds).
+local whispered,byHand={}, {}
+local HIDE,ASKED=30,10
 local ticker,paused,session
 local watchdog
 local serial,tokens,last,wait,backoff=0,9,0,0,0
@@ -127,13 +135,13 @@ local function away(n,direct)
 end
 -- The player left: nothing more goes to them and nothing here waits for them. Records for
 -- the guild stay queued; the player gets all of it with the sync after the next login.
-local function lost(n)
+local function lost(n,all)
     for i=#queue,1,-1 do
         local q=queue[i]
-        if q.target==n and (not G.members[n] or away(n,q.direct)) then table.remove(queue,i) end
+        if q.target==n and (all or not G.members[n] or away(n,q.direct)) then table.remove(queue,i) end
     end
     if not next(queue) then stop() end
-    serving[n],parts[n]=nil,nil
+    serving[n],parts[n],flow[n]=nil,nil,nil
     cool[n.."SYNC_CHECK"],cool[n.."BANK_REQ"]=nil,nil
     for id,who in pairs(claims) do if who==n then claims[id]=nil end end
     local s=session
@@ -159,13 +167,25 @@ local function pump()
     if F.locked() then paused=true stop() return end
     local t=GetTime()
     if t<wait then return end
-    local i=1
-    for j,q in ipairs(queue) do if not q.bulk then i=j break end end
+    -- The first urgent part, else the first one. A player who still owes a confirmation is
+    -- skipped, and so is one who cannot confirm until a moment has passed.
+    local i
+    for j,q in ipairs(queue) do
+        local f=q.target and flow[q.target]
+        if f and #f>=WINDOW then
+            if t-f.at>SILENCE then lost(q.target,true) return end
+        elseif not q.target or f or t>=spaced then
+            if not q.bulk then i=j break end
+            i=i or j
+        end
+    end
+    if not i then return end
     local q=queue[i]
     if q.target and away(q.target,q.direct) then lost(q.target) return end
     tokens=math.min(9,tokens+(t-last)*(q.bulk and 3 or 5)/(1+backoff))
     last=t
     if tokens<1 then return end
+    if q.target then whispered[q.target]=t end
     local result=C_ChatInfo.SendAddonMessage(q.prefix,q.text,q.channel,q.target)
     if result==11 then
         G.pausedUntil=t+2
@@ -189,6 +209,11 @@ local function pump()
         if q.target and codes and codes.TargetOffline and result==codes.TargetOffline then gone(q.target) end
     else
         backoff=math.max(0,backoff-.25)
+        local f=q.target and flow[q.target]
+        if f then
+            if #f==0 then f.at=t end
+            f[#f+1]=q.part
+        elseif q.target then spaced=t+SPACE end
         if q.done and not q.batch.failed then q.done() end
     end
     if #queue==0 then stop() end
@@ -227,7 +252,7 @@ local function send(packet,target,bulk,done,key,cacheKey,version,direct)
     for i=1,n do
         local text=("1~%d~%d~%d~"):format(serial,i,n)..data:sub((i-1)*230+1,i*230)
         queue[#queue+1]={prefix=G.prefix,text=text,bulk=bulk,key=key,batch=batch,d=domain,
-            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil,c=packet.c,direct=direct}
+            target=target,channel=target and "WHISPER" or "GUILD",done=i==n and done or nil,c=packet.c,direct=direct,part=serial..":"..i}
     end
     G.wake()
 end
@@ -626,7 +651,7 @@ local function request(p,n)
         for _ in pairs(serving) do count=count+1 end
         if count>=2 or paused then return end
         serving[n]=p
-        send({c="SYNC_CLAIM",id=p.id,target=n,ds=ds})
+        send({c="SYNC_CLAIM",id=p.id,target=n,ds=ds,a=1})
         C_Timer.After(45,function() if serving[n]==p then serving[n]=nil end end)
     end)
 end
@@ -670,18 +695,19 @@ local function receive(p,n,ch)
         if ch~="GUILD" then return end
         if claims[p.id]==p.target then claims[p.id]=nil end
         if not s or s.id~=p.id or p.target~=F.name or s.peer then return end
-        s.peer,s.last=n,GetTime()
+        s.peer,s.last,s.acks=n,GetTime(),p.a
         local m={}
         for _,domain in ipairs(domains) do
             for _,diffDomain in ipairs(p.ds) do
                 if diffDomain==domain and G.shares(domain) and (not s.bank or domain=="BANK") then m[domain]=domain=="BANK" and {} or manifest(domain) end
             end
         end
-        send({c="SYNC_MANIFEST",id=p.id,m=m},n)
+        send({c="SYNC_MANIFEST",id=p.id,m=m,a=1},n)
     elseif c=="SYNC_MANIFEST" then
         local check=serving[n]
         if not check or check.id~=p.id or check.started then return end
         check.started=true
+        flow[n]=p.a and {at=GetTime()} or nil
         local need={}
         for _,domain in ipairs(domains) do
             local m=p.m[domain]
@@ -719,7 +745,17 @@ local function receive(p,n,ch)
             end
         end
         if #need>0 then send({c="SYNC_NEED",id=p.id,keys=need},n) end
-        send({c="SYNC_DONE",id=p.id},n,true,function() serving[n]=nil end)
+        send({c="SYNC_DONE",id=p.id},n,true,function() serving[n],flow[n]=nil,nil end)
+    elseif c=="SYNC_ACK" then
+        -- Everything up to the named part has arrived.
+        local f=ch=="WHISPER" and flow[n]
+        for j=1,f and #f or 0 do
+            if f[j]==p.p then
+                for _=1,j do table.remove(f,1) end
+                f.at=GetTime()
+                break
+            end
+        end
     elseif c=="SYNC_NEED" then
         if not s or n~=s.peer or p.id~=s.id then return end
         for _,r in ipairs(p.keys) do
@@ -874,6 +910,10 @@ function G.receive(msg,ch,sender)
     heard[n],missing[n]=GetTime(),nil
     if session and session.peer==n then session.last=GetTime() end
     if session and session.asks and session.asks[n] then ask(session,n) end
+    if session and session.acks and session.peer==n and ch=="WHISPER" then
+        session.got=(session.got or 0)+1
+        if session.got%2==0 then send({c="SYNC_ACK",id=session.id,p=tonumber(id)..":"..i},n,nil,nil,"ack") end
+    end
     if not G.members[n].online then askRoster() end
     local buffers=parts[n] or {}
     parts[n]=buffers
@@ -909,7 +949,7 @@ function G.push(d,k,target) transmit(d,k,target) end
 local function switch(key)
     stop()
     queue,parts,cached,claims,serving,cool={}, {}, {}, {}, {}, {}
-    heard,left,missing,asked={}, {}, {}, {}
+    heard,left,missing,asked,flow={}, {}, {}, {}, {}
     session,paused,G.online,G.syncDue,G.bankDue,G.catching=nil,false,false,nil,nil,nil
     G.key,G.members,G.peers=key,{},{}
     G.started,G.synced,G.viewTeam=nil,nil,nil
@@ -950,6 +990,18 @@ local function guildMessageName(msg,format)
     end):gsub("%%%%s","(.+)")
     local first,second=msg:match("^"..pattern.."$")
     return G.name(position==2 and second or first)
+end
+-- "No player named ..." for a whisper the player never wrote is not shown. After their own
+-- whisper or invite to that name it stays: then it is the answer they are waiting for.
+function G.hidesLine(msg)
+    if not G.key or not F.readable(msg) or type(msg)~="string" then return false end
+    local n=guildMessageName(msg,ERR_CHAT_PLAYER_NOT_FOUND_S)
+    if not n or GetTime()-(whispered[n] or -HIDE)>=HIDE then return false end
+    return GetTime()-(byHand[n:lower()] or -ASKED)>=ASKED
+end
+function G.wroteByHand(name)
+    local n=G.name(name)
+    if n then byHand[n:lower()]=GetTime() end
 end
 function G.events.CHAT_MSG_SYSTEM(msg)
     if not F.readable(msg) then return end

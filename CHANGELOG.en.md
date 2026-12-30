@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.48
+- When somebody logs in, starts a sync and leaves at once, the chat of the player who was sending the data no longer fills with "No player named … is currently playing". The addon waits for a confirmation that the data arrived and soon stops without one: a few lines at most.
+- The lines the addon still causes are not shown in chat. When you whisper or invite somebody who is not in the game yourself, the line appears as before.
+- What has already arrived stays. The rest comes with the next login.
+- Works best when both players have updated.
+
 ## 1.4.47
 - My Character: GearScore is shown under the character, and the P1/P2/P3 totals moved down a little. It uses the same formula as GearScore Forever: the item level, quality and slot of each worn item; for a hunter the ranged weapon weighs more. The colour shows the level of the gear.
 - Other players with the addon have a GearScore too, in My Character and Gear Check. If their gear is not known, there is no line.
