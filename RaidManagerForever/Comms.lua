@@ -408,7 +408,9 @@ local function filter(_, event, msg, sender, ...)
     if msg:sub(1,6)=="!FWL2:" then
         if event and (event:find("PARTY",1,true)) then return false end
         F.Loot.receive(name,msg:sub(7))
-        return false,"|cff"..F.ThemeManager.text("chatLoot").."[FWL "..F.T("Raid Loot").."]|r "..sender,sender,...
+        local data,label=F.Loot.chatLine(name,msg:sub(7))
+        if not data then return true end
+        return false,"|cff"..F.ThemeManager.text("chatLoot").."|H"..linkPrefix.."loot:"..data.."|h["..label.."]|h|r",sender,...
     end
     if msg:sub(1,5)=="!FWL:" then
         if not accept(name,msg:sub(6)) then return false end
@@ -420,6 +422,8 @@ end
 local function click(link)
     if not F.readable(link) or type(link) ~= "string" or link:sub(1,#linkPrefix) ~= linkPrefix then return end
     local name = link:sub(#linkPrefix+1)
+    -- No character name has a colon.
+    if name:sub(1,5)=="loot:" then F.Loot.openLink(name:sub(6)) return end
     if F.db[name] then F.showCharacter(name) end
 end
 
