@@ -1390,6 +1390,19 @@ local function buildCharacter(page,options)
     local chip=panel(center,0,0,1,1)
     style(chip,"card")
     local score=text(chip,0,0,1,1,"","GameFontNormal","CENTER")
+    chip:EnableMouse(true)
+    chip:SetScript("OnEnter",function(self)
+        if not score.line then return end
+        local scheme=F.score.scheme()
+        GameTooltip:SetOwner(self,"ANCHOR_TOP")
+        GameTooltip:SetText(scheme.name)
+        GameTooltip:AddLine(T(scheme.note),1,1,1,true)
+        if score.line.spec then
+            GameTooltip:AddLine(T("gs_flb_other"):format(score.line.spec:gsub("^%l",string.upper)),1,1,1,true)
+        end
+        GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave",function() GameTooltip:Hide() end)
     local totals=text(center,0,0,1,1,"",nil,"CENTER")
     local back=button(center,0,0,1,M.btnH,"My character",function()
         if test then selectTab(3) else F.showCharacter(F.name) end
@@ -1509,11 +1522,13 @@ local function buildCharacter(page,options)
         page.stack()
         page.fitTotals=function()
             fitText(totals,centerW-8,M.fontMd)
-            -- A very narrow doll says GS: the number itself is never cut.
-            if score.points then
-                score:SetText(color("GearScore ","textSecondary")..score.points)
+            -- A very narrow doll has a short label: the number itself is never cut.
+            local line=score.line
+            if line then
+                local number=color(line.text,line.tint)
+                score:SetText(color(line.label,"textSecondary")..number)
                 if not fitText(score,centerW-28,M.fontLg,true,M.fontSm) then
-                    score:SetText(color("GS ","textSecondary")..score.points)
+                    score:SetText(color(line.short,"textSecondary")..number)
                     fitText(score,centerW-28,M.fontLg,true)
                 end
             end
@@ -1567,9 +1582,9 @@ local function buildCharacter(page,options)
             currentUnit=unit
         end
         local className=member and member.class or record.class
-        local points,loading=F.score.of(record,className)
-        chip:SetShown(points~=nil or loading)
-        score.points=points and color(points,F.score.color(points)) or color("...","textMuted")
+        local person=F.guild.members and F.guild.members[shown]
+        score.line=F.score.line(record,className,person and person.level)
+        chip:SetShown(score.line~=nil)
         if page.stack then page.stack() page.fitTotals() end
         local class=F.tierClasses[className]
         for slot,card in pairs(cards) do
