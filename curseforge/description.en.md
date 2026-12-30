@@ -2,50 +2,78 @@
 
 **Guild raids, loot and everyday guild tools in one window for WoW Forever.**
 
-Type `/rmf`, press **Shift+J** or click the minimap button. The interface is in English and Ukrainian.
+Who is raiding, who needs which item, who got what and who can craft it: all in one place instead of Discord, spreadsheets and chat.
 
-Guild features work between members who have the addon: they share data with each other in game, without any website.
+Open it with `/rmf`, **Shift+J** or the minimap button. The interface is in English and Ukrainian.
+
+Guild features work between members who have the addon. They share data with each other in game, without any website or sign-up.
+
+![Three rosters side by side](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/board-en.png)
 
 ## Raids and events
-- **Rosters:** core team and bench, roles, raid days and time, raid leader, progress by bosses.
-- **Calendar:** create events, answer with your role, see who is confirmed.
+- **Rosters:** core team and bench by role, raid days, raid leader and boss progress. Drag players with the mouse, or see all rosters of one size side by side.
+- **Calendar:** create events, confirm or decline, see who has not answered.
 - **Raid invites:** the leader starts invites, confirmed players join in one click.
 - **Teams:** a guild rank can be its own team with its own rosters and events.
 - **Attendance:** who came, and who confirmed but did not show up.
 
+![Raid calendar with player answers](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/calendar-en.png)
+
 ## Loot
 Works with **Master Loot**.
-- After a boss dies, raiders get a card for each item and answer (Need and other buttons, with a note).
-- The leader sees all answers, wishes and what each player wears, rolls and gives the item.
-- Roll bonus or penalty per player (`/rmf roll`).
+
+- Raiders get a card for each item and answer **Need**, **Upgrade**, **Offspec** or **Pass**, with a note if they like.
+- The leader sees all answers, wishes and what each player wears in one table.
+- **Roll** rolls for everyone at once. **Players roll** lets people roll themselves, with a button or a plain `/roll`, and fills in the table.
+- Roll bonus or penalty per player, counted separately in each roster.
 - History by boss with recipients and rolls, linked to the calendar event.
 
+The addon never gives out loot by itself: a person always decides.
+
+![A loot card for a raider](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/card1-en.png)
+
+![Players roll themselves and the table fills in](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/callroll-en.png)
+
 ## Wishlist and gear
-- **Raid Browser:** search all raid loot and mark items as priority P1, P2 or P3.
-- **Demand:** who wants which item from a boss.
-- **My Character** and **Gear Check:** your gear and your guildmates' gear, with marks on wished items.
-- Tier 1 progress; export the wishlist to CSV.
+- **Raid Browser:** loot of one boss or several in one list, with search and filters. Mark items P1, P2 or P3.
+- **Demand:** who wants which item and how much.
+- **My Character** and **Gear Check:** your gear and your guildmates' gear, with wished items marked.
+- Tier 1 progress and wishlist export to CSV.
 - Optional: import best-in-slot lists from **Forever Leveling BiS**.
 
-## Guild tools
-- **Professions:** find who can craft a recipe and see its reagents.
-- **Shopping list** (bundled module, can be turned off): reagents to buy, with auction house search.
-- **Looking for Group:** guild dungeon groups with roles and applications.
-- **Guild Bank:** browse the bank contents shared by members.
-- **Usury:** keep track of gold lent between members.
-- **Guild members:** roles, alts, notes, whisper and invite from one list; guild chat panel.
-- **Summon queue:** raiders ask a warlock for a summon; warlocks see who is next.
+![Raid Browser with priorities](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/browser-en.png)
 
-Alerts appear next to the minimap. Optional tabs and data sharing can be switched off in Settings.
+## In the raid
+- **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants.
+- **Summon queue:** ask with a button, the warlock sees who is next.
+- **Water and food:** order from a mage; the addon puts the stacks in the trade window.
+
+People without the addon can ask in chat: `123` for a summon in a raid, `water` or `food` for the mage.
+
+## Guild tools
+- **Looking for Group (beta):** guild dungeon groups with roles and sign-up ahead of time.
+- **Professions:** who can craft a recipe and which reagents it takes.
+- **Shopping list** (bundled module, can be turned off): reagents to buy, with auction house search.
+- **Guild Bank:** what is in the bank, as members last saw it.
+- **Usury:** a record of gold lent between members.
+- **Guild members:** roles, alts, notes, whisper and invite from one list, and a guild chat panel.
+
+![Looking for Group](https://raw.githubusercontent.com/savant48/wagd/7c6f716d96ac3e3779083a0007b88f177c77d66a/curseforge/img/lfg-en.png)
+
+Alerts with sounds appear next to the minimap. There are 8 themes and a colour editor. Optional tabs and data sharing can be switched off in Settings.
 
 ## Commands
-| Command | Opens |
+| Command | What it does |
 | --- | --- |
 | `/rmf` | Main window |
-| `/rmf loot` | Raid loot window |
-| `/rmf roll` | Roll bonuses (loot leader) |
-| `/rmf summon` | Summon window |
+| `/rmf loot` | Loot of the current raid |
+| `/rmf roll` | Roll bonus: leaders give it, raiders see their own |
+| `/rmf bar` | Quick panel |
+| `/rmf summon` | Summon request or the warlock's queue |
+| `/rmf water` | Water and food order or the mage's queue |
 | `/rmf settings` | Settings |
+| `/rmf lootsettings` | Answer buttons of the loot vote |
+| `/rmf guide` | A short tour of the window |
 | `/rmf errors` | Error log to send to the author |
 
 ## Getting started
@@ -54,3 +82,5 @@ Alerts appear next to the minimap. Optional tabs and data sharing can be switche
 3. A raid leader creates a roster and an event.
 
 Have an idea or found a bug? Settings → **Request Feature**.
+
+*Pictures are drawn outside the game from the addon's own windows. The guild and characters are made up.*
