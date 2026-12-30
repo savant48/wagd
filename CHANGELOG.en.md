@@ -5,6 +5,10 @@
 - The same goes for Roll bonus and for the raid's loot in the calendar. The quick panel and the small windows no longer leave empty frames behind.
 - The import from Forever Leveling BiS is gone completely: no Import FLB button, no wishlist auto-sync and no numbers like +14.2 in Raid Browser. That addon does not give out a finished list of the best items, so the import could only guess.
 - If auto-sync was on, it no longer runs and asks nothing. Wishes imported earlier stay: they are ordinary P1–P3 that you can change and remove.
+- Water and food: after a trade the order now always goes away, even when the game lags and reports the trade late or not at all. The addon also checks whether the stacks left the bags. A cancelled trade still takes nothing off. Only the mage needs the update.
+- Settings: a mage chooses when the addon asks about water orders by itself: in any group, only in a raid, only with a guildmate in the group, only in a raid with guildmates, or never. A warlock chooses the same for summons. By default nothing changes. You can always start yourself: Water or Summon on the quick panel, `/rmf water`, `/rmf summon`.
+- A click on somebody's wishlist in chat ("Updated Wishlist") or on a player in Demand now opens Gear Check with that player. My Character always shows your own character.
+- Gear Check can show a player from outside the guild this way: they stay in the list until /reload. It also has the Export Wish List button now. The back arrow returns you to where you came from.
 - Raid Loot: `/rmf loot` now shows only the current raid and the bosses of this evening. Past raids are gone from it: they came from your own log, which could miss recipients and corrections. The history is in the calendar, as before; saved data is not deleted.
 - Raid Loot: the open window follows to the next boss or raid by itself and closes when you leave the raid.
 

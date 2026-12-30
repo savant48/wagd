@@ -292,4 +292,20 @@ mort.raid=false
 fire(mort,"GROUP_LEFT") wait()
 join(mort) wait()
 assert(shown(mort,"SummonAsk"))
-print("warlock summons: opt-in, popup and icon, shared queue, claims, chat words, offers, combat and instance OK")
+
+-- When the warlock is asked: unknown values read as the default.
+local function rejoin(when,guildie)
+    mort.guild.settings.summonWhen=when
+    mort.guild.members=guildie and {[LYRA]={}} or {}
+    mort.raid=false fire(mort,"GROUP_LEFT") wait(2) join(mort) wait(2)
+    return shown(mort,"SummonAsk")
+end
+for _,v in ipairs({{nil,true,true},{"raidguild",false,true},{"never",false,false},{"group",true,true}}) do
+    assert(rejoin(v[1],false)==v[2] and rejoin(v[1],true)==v[3],tostring(v[1]))
+end
+-- Never: like any other player they are offered a summon, and by hand they can still take requests.
+assert(not rejoin("never",true))
+as(mort,mort.summon.toggle) wait() assert(shown(mort,"SummonAsk"))
+press(mort,button(mort,"SummonAsk","Yes")) wait() assert(shown(mort,"SummonWindow"))
+mort.guild.settings.summonWhen=nil
+print("warlock summons: opt-in, popup and icon, shared queue, claims, chat words, offers, combat and instance, when to ask OK")
