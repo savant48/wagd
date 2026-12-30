@@ -114,7 +114,7 @@ row("Chosen option",{{"onBg","Fill"},{"onBorder","Edge"},{"onText","Text"}},
 row("Main action button",{{"primaryTop","Top"},{"primaryBottom","Bottom"},{"primaryBorder","Edge"},{"primaryHoverBorder","Hovered"},{"primaryText","Text"}},
     function(s,x,y,w) button(s,x,y,math.min(w,160),T("Create event"),"primary") end)
 row("Secondary button",{{"softBorder","Edge"},{"softText","Text"}},
-    function(s,x,y,w) button(s,x,y,math.min(w,160),T("Request Feature"),"soft") end)
+    function(s,x,y,w) button(s,x,y,math.min(w,160),T("Edit roster"),"soft") end)
 row("Yes buttons",{{"goodBg","Fill"},{"goodBorder","Edge"},{"goodText","Text"}},function(s,x,y,w)
     local half=math.min(130,math.floor((w-8)/2))
     button(s,x,y,half,T("Confirm"),"good") button(s,x+half+8,y,half,T("Confirmed"),"goodActive")

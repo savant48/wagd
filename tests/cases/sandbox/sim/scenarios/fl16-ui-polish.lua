@@ -4,7 +4,7 @@ openAddon("Settings")
 local F = addon()
 local H = F.hub
 
-click("Request Feature")
+H.copyWindow(F.T("Copy Character Name"), nil, "Savant Moltenmind")
 wait(.3)
 key("ESCAPE")
 wait(.3)

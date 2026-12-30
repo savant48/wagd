@@ -1214,9 +1214,6 @@ local function setScale(scale)
     H.redraw()
     F.refresh()
 end
--- The addon cannot open a browser or send HTTP, so it only shows the link to copy.
--- The link carries the addon version and language, nothing about the player.
-local REQUEST_SERVER="http://savantcloud.duckdns.org:8090"
 -- Ctrl+C, or Cmd+C on a Mac, with no other modifier.
 local function copyChord(key)
     return key=="C" and (IsControlKeyDown() or IsMetaKeyDown and IsMetaKeyDown())
@@ -1227,7 +1224,7 @@ local function copyWindow(title,note,value)
     local s=H.modal(460,212,title)
     if note then wrapped(s,18,46,424,note) end
     s:box(18,90,424,32,"input")
-    local list=s:scroll("requestURL",26,96,416,20)
+    local list=s:scroll("copyText",26,96,416,20)
     local box=list.editor
     if not box then
         box=CreateFrame("EditBox",nil,list.frame)
@@ -1263,13 +1260,6 @@ local function copyWindow(title,note,value)
     s:button(332,164,110,M.btnLgH,T("Done"),H.close,"primary")
 end
 H.copyWindow=copyWindow
-local function requestFeature()
-    local get=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local version=get and get("RaidManagerForever","Version")
-    copyWindow(T("Request Feature"),
-        T("The addon cannot open a browser. Copy this link and open it in your browser to send an idea with screenshots."),
-        REQUEST_SERVER.."/?"..(version and "v="..version.."&" or "").."lang="..F.language)
-end
 -- What the game's own menu would offer: invite, or ask to join someone already in a group.
 local function inviteType(guid)
     if GetDisplayedInviteType then return GetDisplayedInviteType(guid) end
@@ -1606,20 +1596,18 @@ H.builders[7]=function(s)
     if F.themeEditor.shown and F.ThemeManager.allowSwitch then return F.themeEditor.draw(s) end
     local G=F.guild
     H.configShown=F.Loot.canConfigure()
-    -- Request Feature holds the top right corner, officer buttons stand left of it.
-    s:button(s.w-210,0,210,33,T("Request Feature"),requestFeature,"soft")
     local officer=G.active() and G.admin(F.name)
     if officer then
-        s:button(s.w-438,0,220,33,T(managing and "Settings" or "Manage permissions"),function()
+        s:button(s.w-220,0,220,33,T(managing and "Settings" or "Manage permissions"),function()
             managing=not managing H.redraw()
         end,"soft")
         if managing then
-            s:label(0,0,s.w-446,33,T("Manage permissions"),gold,17,true)
+            s:label(0,0,s.w-228,33,T("Manage permissions"),gold,17,true)
             return G.manage(s)
         end
-        s:button(s.w-616,0,170,33,T("Add raid leader"),G.raidLeaders,"soft")
+        s:button(s.w-398,0,170,33,T("Add raid leader"),G.raidLeaders,"soft")
     end
-    s:label(0,0,s.w-(officer and 624 or 218),32,T("Settings"),gold,M.fontLg,true)
+    s:label(0,0,s.w-(officer and 406 or 0),32,T("Settings"),gold,M.fontLg,true)
     s:box(0,38,s.w,1,"divider")
     -- The title stays put, the rest scrolls. The bar takes width only when needed.
     local view=s.h-44

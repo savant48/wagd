@@ -64,7 +64,7 @@
 | SET-05 | P1 | SB · Lua:smoke/testHotkey | Shortcut: вільна клавіша, зайнята грою, Clear, спроба в бою | Зайнята просить «Use it anyway»; Clear знімає; у бою зміни немає |
 | SET-06 | P1 | Гра · SB:fl40-member-cards · Lua:live/testAlts | Main character: зроби альта мейном | У Guild members в усіх картки інших персонажів кажуть «Alt of <новий мейн>», на картці мейна підпису немає; старі версії не ламаються |
 | SET-07 | P0 | SB · Lua:smoke/testTabSettings · Lua:live | Tabs: вимкни Show tab, потім Data exchange для Professions, Bank, Usury, LFG | Вкладка зникає лише з меню. Без обміну нічого не надсилається й не приймається; після ввімкнення відкладені зміни йдуть самі |
-| SET-08 | P2 | SB:fl09-settings · Lua:smoke/testRequestFeature | Request Feature | Віконце з адресою, текст виділено; Ctrl+C і Escape закривають |
+| SET-08 | P2 | SB:fl09-settings · Lua:smoke/testCopyWindow | ПКМ по імені гравця → Copy Character Name | Віконце з іменем, текст виділено; Ctrl+C і Escape закривають |
 | SET-09 | P1 | SB · Lua:smoke/testVoteGrid | Response buttons: перейменуй, вимкни, спробуй вимкнути Need і Pass | Need і Pass лишаються завжди; рейд бачить набір РЛа |
 | SET-10 | P1 | Гра · Lua:live | Add raid leader (ГМ, офіцер, рейдер): порожній пошук, гравець не з гільдії | Рейдер кнопки не бачить; «No raid leaders yet.» / «Nobody found.»; права видно іншим після обміну |
 | SET-11 | P1 | SB · Lua:live | Auto Sync вимкнено, кнопка Sync двічі поспіль | Сам обмін не починається; повторний Sync доступний через 15 с |

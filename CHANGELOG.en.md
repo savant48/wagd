@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.45
+- Settings: the Request Feature button and its link are gone.
+
 ## 1.4.44
 - The window header has back and forward arrows, as in a browser. When something took you to another page (for example, Alt+click in My Character opened Demand), the arrow returns you to where you were: the same tab, player, raid, bosses, filters, search and scrolling. The tooltip names the page.
 - The side buttons of the mouse do the same while the cursor is over the addon window. Anywhere else they work as always. The switch is in Settings, beside the shortcut that opens the window.

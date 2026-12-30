@@ -81,6 +81,4 @@ Alerts with sounds appear next to the minimap. There are 8 themes and a colour e
 2. The guild master or an officer adds raid leaders in Settings.
 3. A raid leader creates a roster and an event.
 
-Have an idea or found a bug? Settings → **Request Feature**.
-
 *Pictures are drawn outside the game from the addon's own windows. The guild and characters are made up.*

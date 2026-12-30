@@ -18,7 +18,7 @@ for n,c in C.items():
       (i.crop(c) if c else i).save(out,quality=88,method=6)
     with Image.open(out) as i:dim[n,l]=i.size
 T={}
-T['uk']=dict(name='Українська',sub='Версія 1.4.44 · читати близько 5 хвилин',
+T['uk']=dict(name='Українська',sub='Версія 1.4.45 · читати близько 5 хвилин',
 lead=['Аддон для гільдії у WoW Forever. Він збирає в одне вікно те, що зазвичай розкидано по Discord, таблицях і чату: хто йде в рейд, кому яка річ потрібна, хто що отримав і хто вміє скрафтити.','Дані передаються прямо в грі між тими, у кого стоїть аддон. Сайт чи реєстрація не потрібні. Що більше людей його поставить, то більше він покаже.'],
 nav=['З чого почати','Функції','Команди','Питання'],
 open='Відкрити вікно: `/rmf`, **Shift+J** або кнопка біля мінікарти. Мову міняють у **Налаштування** (Settings).',
@@ -44,11 +44,10 @@ faq=[('Чи працює, якщо аддон лише в мене?','Частк
 ('Я закрив панель у рейді. Як повернути?','`/rmf bar` або правий клік по кнопці біля мінікарти.'),
 ('Чому Need сірий?','Ця річ у тебе не позначена як P1.'),
 ('Чи роздає аддон лут сам?','Ні. Він рахує відповіді й ролі, а кому віддати, вирішує й натискає людина.'),
-('Після оновлення щось не так?','Повністю перезапусти гру, а не лише `/reload`: нові файли гра бачить тільки так.'),
-('Є ідея або помилка?','**Налаштування** → **Запропонувати функцію** (Request Feature).')],
+('Після оновлення щось не так?','Повністю перезапусти гру, а не лише `/reload`: нові файли гра бачить тільки так.')],
 note='Кадри намальовано поза грою з даних самого аддона, іконки предметів справжні. Гільдія й персонажі вигадані.',zoom='Натисни на картинку, щоб збільшити.',close='Закрити',
 alt=dict(calendar='Календар рейдів і відповіді гравців',browser='Каталог рейдів із пріоритетами P1–P3',demand='Хто хоче предмет',rosters='Ростер на 10 людей',board='Три ростери поруч',card1='Картка голосування за річ',votes='Таблиця відповідей лідера',callroll='Гравці ролять самі, таблиця заповнюється',history='Хто що отримав за рейд',bonus='Вікно бонусів до ролу',quick='Швидкі дії',askSummon='Запит на призов',summon='Черга варлока',water='Замовлення води',lfg='Пошук групи',prof='Хто вміє рецепт',usury='Борги',home='Головна сторінка гільдії',settings='Налаштування'))
-T['en']=dict(name='English',sub='Version 1.4.44 · about a 5-minute read',
+T['en']=dict(name='English',sub='Version 1.4.45 · about a 5-minute read',
 lead=['A guild addon for WoW Forever. It puts in one window what usually lives across Discord, spreadsheets and chat: who is raiding, who needs which item, who got what and who can craft it.','Data travels inside the game between people who have the addon. No website or sign-up. The more people install it, the more it can show.'],
 nav=['Getting started','Features','Commands','Questions'],
 open='Open the window: `/rmf`, **Shift+J** or the minimap button. Change the language in **Settings**.',
@@ -74,8 +73,7 @@ faq=[('Does it work if only I have it?','Partly: the loot catalogue, your wishli
 ('I closed the panel in a raid. How do I get it back?','`/rmf bar` or right-click the minimap button.'),
 ('Why is Need greyed out?','You have not marked that item P1.'),
 ('Does the addon hand out loot by itself?','No. It counts answers and rolls; a person decides and presses the button.'),
-('Something is off after an update?','Restart the game fully, not just `/reload`: that is the only way the game sees new files.'),
-('Got an idea or found a bug?','**Settings** → **Request Feature**.')],
+('Something is off after an update?','Restart the game fully, not just `/reload`: that is the only way the game sees new files.')],
 note='The pictures are drawn outside the game from the addon’s own data, with the game’s real item icons. The guild and characters are made up.',zoom='Tap a picture to enlarge it.',close='Close',
 alt=dict(calendar='Raid calendar with player answers',browser='Raid browser with P1–P3 priorities',demand='Who wants an item',rosters='A 10-player roster',board='Three rosters side by side',card1='Loot vote card',votes='The leader’s table of answers',callroll='Players roll themselves and the table fills in',history='Who got what in a raid',bonus='Roll bonus window',quick='Quick panel',askSummon='Summon request',summon='The warlock’s queue',water='Water order',lfg='Looking for Group',prof='Who knows a recipe',usury='Debts',home='Guild home page',settings='Settings'))
 def f(t):

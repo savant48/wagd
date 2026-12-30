@@ -1910,32 +1910,25 @@ local function testErrorLog()
 end
 testErrorLog()
 
-local function testRequestFeature()
+-- The window that offers a text to copy: a character's name, a theme.
+local function testCopyWindow()
     local H=F.hub
     local language=F.language
     F.openSettings()
+    local text="Savant Moltenmind"
     for _,lang in ipairs({"uk","en"}) do
         F.language=lang
         H.redraw()
-        local corner
-        for _,w in ipairs(frames) do
-            if w:visible() and w.label and w.label.value==F.T("Request Feature") then corner=w end
-        end
-        assert(corner and corner.relative==0 and corner.relativeTo+corner.width==H.body.w,"top right corner")
-        click(lang=="uk" and "Запропонувати функцію" or "Request Feature")
-        local box=H.dialog.scrolls.requestURL.editor
-        local url=box:GetText()
-        assert(url:find("^http://savantcloud%.duckdns%.org:8090/%?") and url:find("lang="..lang.."$"),url)
-        local version=C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("RaidManagerForever","Version")
-        assert(not version or url:find("v="..version,1,true),url)
-        assert(not url:find(UnitName("player"),1,true))
-        assert(box:visible() and box.highlighted==url)
+        assert(not visible("Request Feature") and not visible("Запропонувати функцію"),"the button is gone")
+        H.copyWindow(F.T("Copy Character Name"),nil,text)
+        local box=H.dialog.scrolls.copyText.editor
+        assert(box:visible() and box:GetText()==text and box.highlighted==text)
         assert(visible(lang=="uk" and "Натисніть Ctrl+C" or "Press Ctrl+C"))
-        -- Typing over or erasing the link restores it.
+        -- Typing over or erasing the text restores it.
         for _,typed in ipairs({"x",""}) do
             box.value,box.highlighted=typed,nil
             box.scripts.OnTextChanged(box,true)
-            assert(box:GetText()==url and box.highlighted==url)
+            assert(box:GetText()==text and box.highlighted==text)
         end
         box.scripts.OnEscapePressed(box)
         assert(not box:visible())
@@ -1949,8 +1942,8 @@ local function testRequestFeature()
     IsAltKeyDown=function() return held.alt end
     local function open()
         held={}
-        click(F.T("Request Feature"))
-        return H.dialog.scrolls.requestURL.editor
+        H.copyWindow(F.T("Copy Character Name"),nil,text)
+        return H.dialog.scrolls.copyText.editor
     end
     local function stroke(box,key,mods,release)
         held=mods
@@ -1987,9 +1980,9 @@ local function testRequestFeature()
     IsControlKeyDown,IsMetaKeyDown,IsShiftKeyDown,IsAltKeyDown=unpack(saved,1,4)
     F.language=language
     H.redraw()
-    print("request feature button, link, languages, read-only field, Ctrl+C close and Escape OK")
+    print("copy window: languages, read-only field, Ctrl+C close and Escape OK")
 end
-testRequestFeature()
+testCopyWindow()
 local function testUsuryDemo()
     local H=F.hub
     F.openSettings()
@@ -3876,7 +3869,7 @@ local function testPlayerTip()
     items["Request to Join Group"]()
     assert(did=="request Aggre Sivve")
     items["Copy Character Name"]()
-    assert(H.dialog.scrolls.requestURL.editor:GetText()=="Aggre Sivve")
+    assert(H.dialog.scrolls.copyText.editor:GetText()=="Aggre Sivve")
     H.close()
     online=false
     H.playerMenu(UIParent,"Aggre Sivve")

@@ -57,7 +57,7 @@
 
 ## Сервер feature request-ів
 
-Тека [server/](../server/README.md) — окрема програма на ASP.NET Core (.NET 10) з PostgreSQL у Docker Compose. Вона не входить у ZIP аддона, не бере участі в синхронізації й не читає SavedVariables. Аддон з нею не спілкується: WoW не виконує HTTP-запитів і може лише показати URL для копіювання.
+Тека [server/](../server/README.md) — окрема програма на ASP.NET Core (.NET 10) з PostgreSQL у Docker Compose. Вона не входить у ZIP аддона, не бере участі в синхронізації й не читає SavedVariables. Аддон з нею не спілкується; кнопку Request Feature, яка показувала її адресу, прибрано у 1.4.45.
 
 | Частина | Відповідальність |
 | --- | --- |
