@@ -5445,6 +5445,127 @@ local function testOwned()
     print("Received items: tracked gear only, provisional in instances, trades, witnesses and the tick OK")
 end
 testOwned()
+local function testGearScore()
+    local S=F.score
+    local saved={C_Item.GetItemInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetDetailedItemLevelInfo,F.me.class,F.equipment,Item}
+    -- One item: quality, item level, slot. Epics under 100 are worth more than blue ones.
+    assert(S.item(3,63,"INVTYPE_ROBE")==64 and S.item(4,65,"INVTYPE_CHEST")==74)
+    assert(S.item(4,62,"INVTYPE_2HWEAPON")==141 and S.item(5,65,"INVTYPE_CHEST")==96)
+    assert(S.item(1,60,"INVTYPE_CHEST")==0 and S.item(4,60,"INVTYPE_BODY")==0 and S.item(4,60,"")==0)
+    assert(S.item(4,200,"INVTYPE_HEAD")==310 and S.item(2,3,"INVTYPE_HEAD")==0)
+
+    local loc={"HEAD","NECK","SHOULDER","BODY","CHEST","WAIST","LEGS","FEET","WRIST","HAND","FINGER","FINGER","TRINKET","TRINKET","CLOAK",
+        "WEAPON","WEAPON","RANGED"}
+    local data,asked,cold={},0,{}
+    C_Item.GetItemInfo=function(id)
+        id=tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
+        asked=asked+1
+        local d=data[id]
+        if d and not cold[id] then return "Gear","link",d[1],d[2],0,"","",1,"INVTYPE_"..d[3],1 end
+    end
+    C_Item.GetDetailedItemLevelInfo=nil
+    Item={CreateFromItemID=function() return {ContinueOnItemLoad=function() end} end}
+    local serial=900000
+    -- "spec" is "quality:item level" by slot; "two" is a two-handed weapon in the main hand.
+    local function set(spec,two)
+        local equip={}
+        for slot=1,19 do equip[slot]=0 end
+        for slot,entry in pairs(spec) do
+            serial=serial+1
+            equip[slot]=serial
+            data[serial]={entry[1],entry[2],two and slot==16 and "2HWEAPON" or loc[slot]}
+        end
+        return equip
+    end
+    local function all(quality,levels)
+        local out={}
+        for slot,level in pairs(levels) do out[slot]={quality,level} end
+        return out
+    end
+    local blue=all(3,{62,63,60,[5]=63,[6]=58,[7]=61,[8]=59,[9]=57,[10]=59,[11]=61,[12]=61,[13]=60,[14]=61,[15]=63,[18]=60})
+    blue[16]={4,62}
+    local mage=set(blue,true)
+    assert(S.of({equip=mage},"MAGE")==771,"dungeon set")
+    local bare={}
+    for slot,entry in pairs(blue) do
+        if slot~=2 and slot~=18 and (slot<11 or slot>14) then bare[slot]=entry end
+    end
+    assert(S.of({equip=set(bare,true)},"MAGE")==577,"empty slots give nothing")
+    local mail=set(all(4,{65,68,68,[5]=65,[6]=68,[7]=65,[8]=65,[9]=68,[10]=65,[11]=65,[12]=68,[13]=65,[14]=68,[15]=68,[16]=70,[17]=70,[18]=70}))
+    assert(S.of({equip=mail},"HUNTER")==928,"a hunter's bow counts, the blades hardly do")
+    local copy={unpack(mail)}
+    assert(S.of({equip=copy},"ROGUE")==928,"the same pieces on another class")
+    local plate=set(all(4,{70,72,72,[5]=75,[6]=70,[7]=72,[8]=70,[9]=75,[10]=70,[11]=72,[12]=75,[13]=72,[14]=72,[15]=70,[16]=70,[18]=65}),true)
+    assert(S.of({equip=plate},"WARRIOR")==990,"raid set")
+    assert(S.color(771)=="bankRare" and S.color(990)=="bankEpic" and S.color(577)=="bankUncommon" and S.color(1001)=="quality5" and S.color(0)=="quality0")
+
+    -- Drawing again counts nothing; unknown gear has no number.
+    local before=asked
+    local other={equip=mage}
+    assert(S.of(other,"MAGE")==771 and asked==before)
+    local points,loading=S.of({equip={}},"MAGE")
+    assert(points==nil and loading==false)
+    points,loading=S.of({equip=set({})},"MAGE")
+    assert(points==nil and loading==false)
+
+    -- The own number: once for a whole change of set, and only when the gear is different.
+    local worn=mage
+    F.me.class="MAGE"
+    GetInventoryItemLink=function(_,slot) return worn[slot]~=0 and "item:"..worn[slot] or nil end
+    GetInventoryItemID=function(_,slot) return worn[slot]~=0 and worn[slot] or nil end
+    F.equipment=function() local out={} for slot=1,19 do out[slot]=worn[slot] end return out end
+    for slot=1,18 do event("PLAYER_EQUIPMENT_CHANGED",slot,true) end
+    asked=0
+    advance(1)
+    assert(S.of(F.me)==771 and asked==16,"one count for eighteen events: "..asked)
+    asked=0
+    event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
+    assert(asked==0,"the same gear is not counted again")
+
+    -- My Character shows it and draws without counting.
+    -- Width of what is seen, without the colour codes; "wide" is one letter.
+    local measure,wide=methods.GetUnboundedStringWidth,5
+    methods.GetUnboundedStringWidth=function(self)
+        return #tostring(self.value or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")*wide
+    end
+    F.showCharacter(F.name) advance(1)
+    assert(visible("GearScore") and visible("771"))
+    wide=16 F.refresh() advance(1)
+    assert(visible("GS ") and visible("771") and not visible("GearScore"),"a narrow doll keeps the number")
+    wide=5 F.refresh() advance(1)
+    assert(visible("GearScore"))
+    methods.GetUnboundedStringWidth=measure
+    asked=0
+    local function counted() local n=0 for _ in pairs(cold) do n=n+1 end return n end
+    -- Late item data: dots instead of half a number, then the number by itself.
+    worn=plate
+    cold[plate[1]],cold[plate[5]]=true,true
+    event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
+    points,loading=S.of(F.me)
+    assert(points==nil and loading==true and counted()==2 and visible("..."))
+    cold={}
+    event("GET_ITEM_INFO_RECEIVED",plate[1],true) event("GET_ITEM_INFO_RECEIVED",plate[5],true)
+    advance(1)
+    assert(S.of(F.me)==990 and visible("990"))
+
+    -- A fight hides the gear: the last number stays, the new one comes at its end.
+    local open=F.equipment
+    worn=mage
+    F.equipment=function() end
+    event("PLAYER_EQUIPMENT_CHANGED",16,true) advance(1)
+    assert(S.of(F.me)==990)
+    F.equipment=open
+    event("PLAYER_REGEN_ENABLED") advance(1)
+    assert(S.of(F.me)==771)
+
+    -- Nothing about it is saved or sent.
+    assert(F.me.gearScore==nil and F.me.score==nil)
+    C_Item.GetItemInfo,GetInventoryItemID,GetInventoryItemLink,C_Item.GetDetailedItemLevelInfo,F.me.class,F.equipment,Item=unpack(saved,1,7)
+    event("PLAYER_EQUIPMENT_CHANGED",1,true) advance(1)
+    RaidManagerForeverWindow:Hide()
+    print("GearScore: formula, hunter, empty slots, one count per change, late items and fights OK")
+end
+testGearScore()
 -- Last: it logs in again on empty saved data.
 -- A new install is English and stays so after the next login; an older one that never chose keeps Ukrainian.
 do

@@ -1372,11 +1372,11 @@ local function buildCharacter(page,options)
     local weapons={"WEAPON_MAIN","WEAPON_OFF","RANGED","OTHER"}
     local cards,headers={},{}
     -- The largest size at which the whole line shows, down to the smallest readable one.
-    local function fitText(line,width,size,bold)
-        for px=size,8,-1 do
+    local function fitText(line,width,size,bold,least)
+        for px=size,least or 8,-1 do
             font(line,px,bold)
             local wide=line.GetUnboundedStringWidth or line.GetStringWidth
-            if wide(line)<=width then return end
+            if wide(line)<=width then return true end
         end
     end
     local geometry=placements
@@ -1387,6 +1387,9 @@ local function buildCharacter(page,options)
     local stats=text(center,0,0,1,1,"","GameFontHighlightSmall","CENTER")
     stats:SetWordWrap(true)
     local model=CreateFrame("PlayerModel",nil,center)
+    local chip=panel(center,0,0,1,1)
+    style(chip,"card")
+    local score=text(chip,0,0,1,1,"","GameFontNormal","CENTER")
     local totals=text(center,0,0,1,1,"",nil,"CENTER")
     local back=button(center,0,0,1,M.btnH,"My character",function()
         if test then selectTab(3) else F.showCharacter(F.name) end
@@ -1491,10 +1494,29 @@ local function buildCharacter(page,options)
         position(center,sideW+gap,0,centerW,armorHeight-3)
         position(title,3,7,centerW-6,23)
         position(stats,3,31,centerW-6,26)
-        position(model,0,58,centerW,armorHeight-120)
-        position(totals,3,armorHeight-60,centerW-6,24)
+        -- From the bottom up: the button when there is one, P1-P3, GearScore; the
+        -- model takes what is left.
+        page.stack=function()
+            local bottom=armorHeight-(back:IsShown() and 36 or 7)-22
+            position(totals,3,bottom,centerW-6,22)
+            if chip:IsShown() then
+                bottom=bottom-30
+                position(chip,8,bottom,centerW-16,26)
+                position(score,4,0,centerW-24,26)
+            end
+            position(model,0,58,centerW,bottom-62)
+        end
+        page.stack()
         page.fitTotals=function()
             fitText(totals,centerW-8,M.fontMd)
+            -- A very narrow doll says GS: the number itself is never cut.
+            if score.points then
+                score:SetText(color("GearScore ","textSecondary")..score.points)
+                if not fitText(score,centerW-28,M.fontLg,true,M.fontSm) then
+                    score:SetText(color("GS ","textSecondary")..score.points)
+                    fitText(score,centerW-28,M.fontLg,true)
+                end
+            end
             fitText(title,centerW-8,M.fontMd,true)
         end
         page.fitTotals()
@@ -1533,7 +1555,6 @@ local function buildCharacter(page,options)
         title:SetText(shown)
         -- The date has a line of its own, so it never breaks in the middle.
         stats:SetText(F.wishCount(count).."\n"..stamp(record.updatedAt))
-        if page.fitTotals then page.fitTotals() end
         back:SetShown(not options and (test~=nil or viewed~=F.name))
         back.label:SetText(test and T("Back to loot") or T("My character"))
         local member=state.roster[shown]
@@ -1546,6 +1567,10 @@ local function buildCharacter(page,options)
             currentUnit=unit
         end
         local className=member and member.class or record.class
+        local points,loading=F.score.of(record,className)
+        chip:SetShown(points~=nil or loading)
+        score.points=points and color(points,F.score.color(points)) or color("...","textMuted")
+        if page.stack then page.stack() page.fitTotals() end
         local class=F.tierClasses[className]
         for slot,card in pairs(cards) do
             -- What is worn here; a set piece also fulfils a wish for its token.

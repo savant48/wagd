@@ -30,6 +30,7 @@ python tests/run.py
 | Історія чату, злиття з `C_Club`, спільнота, lockdown (у live.lua, гільдійний клієнт) | `testChat` |
 | Шапка під блокуванням: пауза, черга, тултіп у бою та інстансі, доставка без події, 1.0.0 (live.lua) | `testLockdownHeader` |
 | Ростери: комірка на вибір, 11 із 10, бій, хто вийшов із гільдії, 1.0.0 / 1.0.9 / 1.4.19 (live.lua) | `testRosterRoles` |
+| GearScore: формула, мисливець, порожні слоти, один перерахунок на зміну сету, пізні дані речей, бій | `testGearScore` |
 | Сітка My Character і висота фонів Raid Browser | `checkPaperDoll`, `F.resizeRaids` |
 | P1–P3 (зокрема голова), Shift-лінк, Alt-попит, фільтри, мінімальна ширина рядка | `testBrowserControls` |
 | Токени, сумки, банк, фільтри | `tokenCount`, `BAG_UPDATE_DELAYED`, `F.tierRows` |
@@ -210,6 +211,10 @@ Get-Content -LiteralPath (Join-Path $addon 'RaidManagerForever.toc')
 ## Токени на My Character
 
 Lua: `testTierPiece` у `tests/smoke.lua`. У грі: постав P1 на токен і відкрий My Character — іконка є річчю твого класу, тултип містить «З токена», Shift+клік лінкує річ, ПКМ відкриває редактор токена. Для класу з кількома сетами перевір з FLB і без нього.
+
+## GearScore на My Character
+
+Lua: `testGearScore` у `tests/smoke.lua`; пісочниця: `fl56-gear-score`. У грі: постав поруч GearScore Forever і порівняй число на своєму персонажі та на гільдійці з аддоном; переодягни сет через кнопку сету, зніми кільце, зміни зброю в бою. Число має збігатися й мінятися без перевідкриття вікна.
 
 ## Одягнуті побажання на My Character
 
