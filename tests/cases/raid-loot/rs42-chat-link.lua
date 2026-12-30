@@ -120,10 +120,13 @@ InCombatLockdown = real
 S.check("RS42-18", not early and S.as(d, d.F.Loot.visible) and d.F.Loot.boss == first, "the first opening in a fight ends at the boss of the line")
 press(c, (line:gsub("loot:%d+", "loot:1700000000")))
 S.check("RS42-15", toldC[#toldC] == "This loot is not from the current raid. Past raids are in the calendar.", "a vote this client does not have")
-S.tick(7 * 3600)
-press(b, read(b, old, N[1]))
-S.check("RS42-19", toldB[#toldB] == "This loot is not from the current raid. Past raids are in the calendar.", "a line of an earlier evening points to the calendar")
 S.leave(g, N[3]) S.tick(1)
 press(c, line)
 S.check("RS42-16", tostring(toldC[#toldC]):find("only in a raid", 1, true), "outside a raid the click explains why")
 S.check("RS42-17", (function() S.as(b, CB[b.name].SetItemRef, "addon:RaidManagerForever:" .. N[1]) return true end)(), "a wishlist link still goes its own way")
+-- The next evening of the same lockout.
+S.exit() for _, n in ipairs({ N[5], N[4], N[2], N[1] }) do S.leave(g, n) end
+S.now = S.now + 20 * 3600
+fresh()
+press(b, line)
+S.check("RS42-19", toldB[#toldB] == "This loot is not from the current raid. Past raids are in the calendar." and not S.as(b, b.F.Loot.visible), "a line of an earlier evening points to the calendar")
