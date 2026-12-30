@@ -131,8 +131,17 @@ function L.select(run,b,d)
     F.refresh()
 end
 local function runTitle(run)
-    if not run then return T("No recorded raids") end
     return date("%d.%m.%y",run.started).."   "..run.raid.."   "..(run.lockID or (run.simulated and "TEST" or T("pending")))
+end
+-- The raid of the live table: its date is this evening's, also when the lockout goes on.
+local function liveTitle(run)
+    local choice=not F.preview and not F.raiding() and F.guild.lootChoice
+    if choice then run=choice.run end
+    local raid=run and run.raid or L.place()
+    if not raid then return "-" end
+    local first=choice and run.bosses[1] or run and L.tonight(run)[1]
+    return date("%d.%m.%y",first and first.at or GetServerTime()).."   "..raid
+        ..(run and "   "..(run.lockID or T(run.simulated and "TEST" or "pending")) or "")
 end
 local function dropTitle(d)
     return d and ("#"..d.index.."   "..u.item(d.id)) or T("No drops recorded")
@@ -147,18 +156,8 @@ local function choose(which,x)
         if on then current=#entries end
         return entries[#entries]
     end
-    if which==1 then
-        local saved={}
-        for _,run in pairs(F.preview and {F.preview.run} or L.history) do saved[#saved+1]=run end
-        table.sort(saved,function(a,b) return a.started>b.started end)
-        for _,run in ipairs(saved) do
-            entry(runTitle(run),function()
-                local b=run.bosses[#run.bosses]
-                L.select(run,b,b and b.drops[1])
-            end)
-        end
-    elseif which==2 and L.view then
-        for _,b in ipairs(L.view.bosses) do
+    if which==2 and L.view then
+        for _,b in ipairs(L.tonight(L.view)) do
             entry(u.stamp(b.at).."    "..b.name.."  ("..#b.drops..")",function()
                 L.select(L.view,b,b.drops[1])
             end,nil,b==L.boss)
@@ -296,7 +295,11 @@ local function buildTableBody(win,state,pause)
     end
     if history then win.head=buildHeading(win)
     else
-        win.run=picker(16,318,"RAID   /   LOCKOUT",1)
+        -- Not a list: past raids are in the calendar.
+        text(win,16,44,318,18,color("RAID   /   LOCKOUT",muted),"GameFontHighlightSmall")
+        win.run=u.panel(win,16,64,318,36)
+        u.style(win.run,"inset")
+        win.run.label=text(win.run,0,0,306,36)
         win.boss=picker(344,256,"BOSS",2)
         win.dropIcon=u.icon(win,610,64,36,function() choose(3,610) end)
         win.item=picker(652,300,"DROP",3)
@@ -483,7 +486,7 @@ local function paintTable(win,state,live)
         head.hover.id=d.id
         head.hover:SetSize(64+head.name:GetStringWidth(),44)
     else
-        win.run.label:SetText("   "..runTitle(state.view))
+        win.run.label:SetText("   "..liveTitle(state.view))
         win.boss.label:SetText("   "..(b and b.name or T("No boss kills")))
         win.item.label:SetText("   "..dropTitle(d))
         win.item.id=d and d.id
@@ -504,7 +507,7 @@ local function paintTable(win,state,live)
     end
     local answers=0
     for _,r in ipairs(rows) do if r.answer then answers=answers+1 end end
-    local phase=d and (d.winner and T("Assigned") or not history and d.calling and T("Players roll") or not history and d.started and T("Voting") or live and T("Not started") or T("History"))
+    local phase=d and (d.winner and T("Assigned") or not history and d.calling and T("Players roll") or not history and d.started and T("Voting") or live and T("Not started") or T(history and "History" or "Closed"))
     local came,all=0,0
     if d and d.calling then came,all=L.rolledCount(d) end
     win.status:SetText(d and (phase.."    "..answers.." / "..#rows.." "..T("answered").."     "..u.stamp(d.at)
@@ -516,7 +519,7 @@ local function paintTable(win,state,live)
     win.previous=d
     win.empty:SetText(#rows>0 and "" or history and T(d and "No player responses recorded" or "No drops recorded") or (b and T(live and not L.masterLoot() and "Not Master Loot: only received items are recorded." or "No drops yet. Open the boss loot.") or
         (F.preview and T("Select drops and click Kill boss.")
-            or T(F.hasDevModule() and "No kills recorded yet. Use /rmf dev to simulate a boss." or "No kills recorded yet."))))
+            or T(F.raiding() and "No kills this evening. Past raids are in the calendar." or "Choose the event for this raid. Its loot will be in the calendar."))))
 end
 -- Event history never selects a live run or opens a ballot: a list of the whole
 -- raid, and behind each item the loot table of that item alone.
@@ -1303,6 +1306,17 @@ local function redrawVotes()
     end
 end
 
+-- The live table shows the raid that goes on, never an earlier one: this client's own log of
+-- a past raid can lack receipts and has no corrections, unlike the guild's in the calendar.
+local function follow(fresh)
+    local run=L.current()
+    local list=run and L.tonight(run) or {}
+    local shown=false
+    for _,b in ipairs(list) do if b==L.boss then shown=true end end
+    if not fresh and run==L.view and (shown or not L.boss and #list==0) then return end
+    local b=not fresh and shown and L.boss or list[#list]
+    L.select(run,b,b and (b==L.boss and L.drop or b.drops[1]))
+end
 function L.refresh()
     F.hub.refreshCalendar()
     if archive and archive:IsShown() then paintEvent() end
@@ -1310,11 +1324,14 @@ function L.refresh()
     arrange()
     paintBonus()
     if not L.visible() then return end
+    -- The raid is over, or its event has just been chosen.
+    if L.blocked() then L.hideTable() return end
+    follow()
     local b,d=L.boss,L.drop
     local live=L.live(b)
     local leader=L.leader(b)
     local mode=live and (leader and T("Current loot   /   Raid leader") or T("Live   /   Read only"))
-        or T("History   /   Read only")
+        or T("Read only")
     if F.preview then mode=F.preview.asRaider and T("SIMULATION").."   /   "..mode or T("SIMULATION") end
     win.mode:SetText(color(mode,gold))
     paintTable(win,L,live)
@@ -1381,15 +1398,7 @@ function L.open()
         if not win then return end
         menu=win.menu
     end
-    local run=F.preview and F.preview.run or L.run
-    if not run and not F.preview then
-        for _,r in pairs(L.history) do if not run or r.started>run.started then run=r end end
-    end
-    if F.preview and not F.preview.run then run=nil end
-    if run~=L.view or not win:IsShown() then
-        local b=run and run.bosses[#run.bosses]
-        L.select(run,b,b and (b==L.boss and L.drop or b.drops[1]))
-    end
+    if not win:IsShown() then follow(true) end
     F.hideForLoot()
     if notice then notice:Hide() end
     F.notify.mark("loot")

@@ -1,4 +1,4 @@
--- RL-21: earlier bosses and earlier lockouts in the menus of the table.
+-- RL-21: twelve lockouts on record; the table shows only the last one, with its bosses and drops in the menus.
 openAddon()
 slash("/rmf")
 local F, W = addon(), rmfWorld
@@ -16,10 +16,8 @@ end
 local n = 0 for _ in pairs(L.history) do n = n + 1 end
 expect(n == 12, "twelve lockouts, one record each: " .. n)
 slash("/rmf loot") wait(.5)
-click("Barrow Deeps") wait(.3) saveScene("01-lockouts")
-click(">") wait(.3) saveScene("02-lockouts-page-2")
-click("0-4701") wait(.3)
-expectText("History   /   Read only") saveScene("03-old-raid")
+click("Barrow Deeps") wait(.3)
+expectText("0-4712") expectNoText("0-4711") saveScene("01-one-lockout")
 L.open() L.select(L.run, L.run.bosses[9], L.run.bosses[9].drops[1]) wait(.2)
 click("Umbrinoth") wait(.3) saveScene("04-bosses")
 key("ESCAPE") wait(.3)

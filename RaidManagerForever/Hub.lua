@@ -1513,6 +1513,23 @@ local function settingsPage(s,view)
         animationSettings(s,0,x,y,170,soundLists)
         y=y+M.inputH+4
     end
+    local _,class=UnitClass("player")
+    local kind=class=="MAGE" and "water" or class=="WARLOCK" and "summon"
+    if kind then
+        rule()
+        heading(s,0,y,left,kind=="water" and "Water and food orders" or "Summon requests")
+        y=y+19
+        s:label(0,y,176,M.inputH,T("Ask me to take them:"),white,M.fontSm)
+        local items,label,at={},"",y
+        for i,v in ipairs(F.asks.list(kind)) do
+            local on=v[1]==F.asks.get(kind)
+            if on then label=T(v[2]) end
+            items[i]={label=T(v[2]),on=on,pick=function() F.asks.set(kind,v[1]) end}
+        end
+        soundLists[#soundLists+1]=function() H.dropdown(s,"ordersWhen",180,at,270,label,items) end
+        y=y+M.inputH+6
+        y=y+wrapped(s,0,y,left,T(kind=="water" and "tip_water_when" or "tip_summon_when"))+6
+    end
     rule()
     y=tabSettings(s,y,w,left)
     H.responsesAt=nil
