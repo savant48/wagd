@@ -135,9 +135,11 @@ function D.clear()
     open,opened={},0
 end
 function D.count() return #store.main+#store.net end
-function D.mark(text)
+-- ago: seconds since the moment the player means, when the words came later.
+function D.mark(text,ago)
     if not on then return false end
-    F.log("MARK",text and text~="" and text or "here")
+    ago=math.floor(ago or 0)
+    F.log("MARK",text and text~="" and text or "here",ago>0 and "noticed "..ago.."s before this line" or nil)
     return true
 end
 

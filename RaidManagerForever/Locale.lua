@@ -382,6 +382,7 @@ local uk = {
     ["Lines"] = "Рядків",
     ["Contains player names, no chat. The addon sends it nowhere: you copy it yourself."] = "Містить імена гравців, без чату. Аддон нікуди його не надсилає: копіюєте ви самі.",
     ["Add mark"] = "Додати позначку",
+    ["Mark a problem"] = "Позначити проблему",
     ["What went wrong? A few words are enough."] = "Що пішло не так? Досить кількох слів.",
     ["Water was given, the order is still there"] = "Воду віддано, а замовлення лишилось",
     ["The debug log is off in Settings"] = "Журнал вимкнено в Settings",

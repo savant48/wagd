@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.50
+- Quick panel: a button with a bug. When something goes wrong, press it and write a few words: the moment is marked in the debug log. The main window stays closed. What counts is when you pressed it, not when you finished writing.
+- Settings: the Debug Log button next to Error Logs is active as soon as the log has any line, marked or not.
+- Restart the game fully after the update: there is a new file.
+
 ## 1.4.49
 - Raid Loot: no more empty panel lying over the window. It came up when the game cut the first opening short, most likely in combat, and the window stayed broken until /reload. In combat the window is now built in parts and opens by itself a moment later; if it is cut short all the same, the next click builds it again.
 - The same goes for Roll bonus and for the raid's loot in the calendar. The quick panel and the small windows no longer leave empty frames behind.

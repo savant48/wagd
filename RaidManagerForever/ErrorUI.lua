@@ -107,7 +107,11 @@ function H.errorRow(s,x,y,w)
     local records=E.entries()
     local n=#records
     local half=math.floor((w-6)/2)
-    s:button(x,y,half,M.btnH,T("Debug Log"),F.openDebugLog,"plain")
+    -- Anything written counts, marked or not; what was kept stays readable with the log off.
+    local written=F.DebugLog.count()>0
+    local debug=s:button(x,y,half,M.btnH,T("Debug Log"),written and F.openDebugLog or nil,"plain")
+    debug:SetEnabled(written)
+    debug:SetAlpha(written and 1 or .45)
     local button=s:button(x+w-half,y,half,M.btnH,string.format(T("Error Logs (%d)"),n),n>0 and open or nil,n>0 and "bad" or "plain")
     button:SetEnabled(n>0)
     button:SetAlpha(n>0 and 1 or .45)

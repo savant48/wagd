@@ -133,6 +133,35 @@ assert(Q.size()=="strip" and tile("window"):IsShown())
 press(panel().grow)
 assert(Q.size()=="grid")
 
+-- The bug: a few words into the debug log, without the main window. Not on the smallest size.
+local D=F.DebugLog
+local function last() local text=D.report(15) return text end
+local function ask() return RaidManagerForeverMarkPopup end
+assert(panel().bug:IsShown())
+press(panel().bug)
+assert(ask():IsShown() and not F.mainVisible(),"a window of its own")
+ask().field:SetText("  Water was given  ")
+advance(12)
+fight=true event("PLAYER_REGEN_DISABLED")
+assert(ask():IsShown() and ask().field:GetText()~="","a fight keeps the words")
+fight=false event("PLAYER_REGEN_ENABLED")
+ask().field.scripts.OnEnterPressed(ask().field)
+assert(not ask():IsShown() and last():find("MARK  Water was given  noticed 12s before this line",1,true),last())
+press(panel().bug)
+assert(ask().field:GetText()=="","the old words are gone")
+ask().field:SetText("Not to be saved")
+ask().field.scripts.OnEscapePressed(ask().field)
+assert(not ask():IsShown() and not last():find("Not to be saved",1,true))
+press(panel().bug) press(panel().bug)
+assert(not ask():IsShown(),"the second click closes it")
+D.setEnabled(false) Q.update()
+assert(panel().bug.enabled==false and panel().bug.reason=="The debug log is off in Settings")
+D.setEnabled(true) Q.update()
+assert(panel().bug.enabled~=false)
+press(panel().shrink) assert(panel().bug:IsShown())
+press(panel().tiny) assert(not panel().bug:IsShown())
+press(panel().widen) press(panel().grow)
+
 -- A fight hides it whole, whatever the size, and gives it back.
 fight=true event("PLAYER_REGEN_DISABLED")
 assert(not shown())

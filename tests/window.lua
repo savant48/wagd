@@ -178,6 +178,7 @@ if MODE=="small" then
     cut(assert(builders["LFG.buildPopup"]))
     cut(assert(builders["Invites.buildPopup"]))
     cut(assert(builders["LootUI.buildCard"]),1)
+    cut(F.askMark)
     F.quick.wanted=function() return true end
     cut(F.quick.update)
     F.quick.update()

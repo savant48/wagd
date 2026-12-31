@@ -113,6 +113,20 @@ for _,lang in ipairs({"uk","en"}) do
 end
 click("Clear") assert(D.count()>0) click("Confirm clear") assert(D.count()==0)
 
+-- The button in Settings: only when something was written, marked or not, even with the log off.
+F.language="en"
+local function row()
+    for _,w in ipairs(frames) do if w:visible() and w.label and w.label.value=="Debug Log" and w.scripts.OnClick then return w end end
+end
+F.openSettings()
+D.setEnabled(false) D.clear() H.redraw()
+assert(row().enabled==false,"nothing to take")
+D.setEnabled(true) H.redraw()
+assert(row().enabled~=false,"a line without a mark is enough")
+D.setEnabled(false) H.redraw()
+assert(row().enabled~=false,"what was kept can be taken with the log off")
+D.setEnabled(true)
+
 -- Speed: a line must stay cheap in a fight. A generous limit, for slow machines.
 local t=os.clock()
 for i=1,20000 do F.log("LOOT","answer","Savant Moltenmind",i,"Need") end

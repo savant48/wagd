@@ -188,6 +188,11 @@ local function build()
     frame.close=control("×","close",function() GameTooltip:Hide() Q.close() end)
     frame.shrink.tip,frame.tiny.tip="Collapse to a strip","Collapse to a button"
     frame.grow.tip,frame.widen.tip,frame.close.tip="Expand","Expand","Close"
+    -- Next to them, in both open sizes: something went wrong just now.
+    frame.bug=button("quick bug",function() GameTooltip:Hide() F.askMark() end)
+    frame.bug.label:Hide()
+    if frame.bug.SetMotionScriptsWhileDisabled then frame.bug:SetMotionScriptsWhileDisabled(true) end
+    frame.bug.tip="Mark a problem"
     frame.icon=actionButton({run=function() Q.view("strip") end})
     frame.icon.tip="Quick panel"
     frame.icon.picture=frame.icon:CreateTexture(nil,"ARTWORK")
@@ -220,6 +225,14 @@ local function sign(b,x,y,w,h)
     U.place(b.label,0,0,w,h)
     U.mark(b,w,h,b.drawn)
 end
+local function bug(x,y)
+    local b,on=frame.bug,F.DebugLog.enabled()
+    show(b,x,y,20,20)
+    F.hub.symbol(b,"Bug",3,3,14,F.hub.gold)
+    b.reason=not on and "The debug log is off in Settings" or nil
+    b:SetEnabled(on)
+    b.glyph:SetAlpha(on and 1 or .35)
+end
 local function count(b,n)
     b.badge:SetShown(n>0)
     b.badge.text:SetText(n>0 and tostring(math.min(n,99)) or "")
@@ -246,6 +259,7 @@ local function layoutGrid(list)
     local w=3*TILE+2*GAP+12
     frame.title:Show()
     frame.title:SetText(T("Quick panel"))
+    bug(w-74,5)
     sign(frame.shrink,w-50,5,20,20)
     sign(frame.close,w-26,5,20,20)
     local function rows(items,top)
@@ -289,9 +303,10 @@ local function layoutStrip(list)
         x=x+1+GAP
         row(list)
     end
-    sign(frame.grow,x+GAP,11,20,20)
-    sign(frame.close,x+GAP+24,11,20,20)
-    return x+GAP+49,SMALL+10
+    bug(x+GAP,11)
+    sign(frame.grow,x+GAP+24,11,20,20)
+    sign(frame.close,x+GAP+48,11,20,20)
+    return x+GAP+73,SMALL+10
 end
 local function layoutMini(list)
     show(frame.icon,5,5,SMALL,SMALL)
@@ -309,7 +324,7 @@ local layouts={grid=layoutGrid,strip=layoutStrip,mini=layoutMini}
 
 -- Repainted twice a second. A button that stays is never hidden on the way: the game
 -- drops the click of a button hidden between the press and the release.
-local controls={"shrink","tiny","grow","widen","close","icon"}
+local controls={"shrink","tiny","grow","widen","close","bug","icon"}
 local function paint()
     for _,b in pairs(frame.buttons) do b.used=false end
     for _,key in ipairs(controls) do frame[key].used=false end

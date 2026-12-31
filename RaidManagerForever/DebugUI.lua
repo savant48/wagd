@@ -7,8 +7,8 @@ local periods={{15,"15 min"},{60,"1 hour"},{360,"Evening"}}
 local chosen,confirming=60,false
 local draw
 
-function F.markLog(text)
-    if D.mark(text) then F.say("Marked in the debug log. /rmf log shows it.")
+function F.markLog(text,ago)
+    if D.mark(text,ago) then F.say("Marked in the debug log. /rmf log shows it.")
     else F.say("The debug log is off: Settings, Keep a debug log.") end
 end
 
@@ -62,6 +62,57 @@ draw=function()
     list:scrollTo(math.huge)
     -- The game measures a long text a frame later.
     C_Timer.After(.05,function() if box:IsVisible() and box.report==text then list:scrollTo(math.huge) end end)
+end
+
+-- The bug on the quick panel: a window of its own, so the main one stays as it is.
+local W,TALL=340,132
+local popup,noticed
+local function buildMark()
+    local f=CreateFrame("Frame","RaidManagerForeverMarkPopup",UIParent)
+    f:Hide()
+    f:SetSize(W,TALL)
+    f:SetPoint("TOP",UIParent,"TOP",0,-230)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(U.over)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart",function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() end)
+    U.style(f,"modal")
+    local m=H.surface(f,0,0,W,TALL,1)
+    -- Typing must not swallow the movement keys of a fight. The words stay.
+    f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:SetScript("OnEvent",function() if f.field then f.field:ClearFocus() end end)
+    table.insert(UISpecialFrames,"RaidManagerForeverMarkPopup")
+    return {frame=f,surface=m}
+end
+function F.askMark()
+    popup=popup or buildMark()
+    local f,m=popup.frame,popup.surface
+    if f:IsShown() then f:Hide() return end
+    noticed=GetTime()
+    f:SetScale((F.guild.settings.uiScale or 85)/100)
+    local function close() f:Hide() end
+    m:begin()
+    m:label(14,8,W-60,22,T("Mark a problem"),H.gold,M.fontMd,true)
+    m:button(W-36,8,24,22,"X",close,"plain")
+    m:label(14,34,W-28,16,T("What went wrong? A few words are enough."),muted,M.fontSm)
+    local field=m:field(14,54,W-28,M.inputH,T("Water was given, the order is still there"),"",nil,true)
+    f.field=field
+    local function save()
+        local text=field:GetText()
+        close()
+        F.markLog(F.readable(text) and text:match("^%s*(.-)%s*$") or nil,GetTime()-noticed)
+    end
+    field:SetMaxLetters(100)
+    field:SetScript("OnEnterPressed",save)
+    field:SetScript("OnEscapePressed",close)
+    m:button(W-14-132-8-110,TALL-40,110,28,T("Cancel"),close,"plain")
+    m:button(W-14-132,TALL-40,132,28,T("Add mark"),save,"primary")
+    f:Show()
+    field:SetFocus()
 end
 
 function F.openDebugLog()
