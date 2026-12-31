@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.51
+- Ordinary group loot: the game's own Need / Greed / Pass window shows that an item is on your wishlist. The window gets a frame in the colour of the priority (P1 yellow, P2 blue, P3 green), and the item icon says P1, P2 or P3. Works in any raid, with your guild or without; others do not need the addon.
+- For an item you already have, P1–P3 is grey and there is no frame. The addon only shows this and never presses a button for you.
+- Restart the game fully after the update: there is a new file.
+
 ## 1.4.50
 - Quick panel: a button with a bug. When something goes wrong, press it and write a few words: the moment is marked in the debug log. The main window stays closed. What counts is when you pressed it, not when you finished writing.
 - Settings: the Debug Log button next to Error Logs is active as soon as the log has any line, marked or not.

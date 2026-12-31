@@ -2102,6 +2102,7 @@ function F.refresh()
         render()
         F.refreshDeveloper()
         F.Loot.refresh()
+        F.rolls.update()
     end)
 end
 
