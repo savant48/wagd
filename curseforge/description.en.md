@@ -22,6 +22,7 @@ Guild features work between members who have the addon. They share data with eac
 - **Side by side:** open all 10, 20 or 40-player rosters together and move people between them. You can see who is already in two.
 - **Calendar:** create events, confirm or decline, see who has not answered.
 - **Raid invites:** the leader starts invites, confirmed players join in one click.
+- **Forgot the event?** A raid with at least half of the players from the guild appears in the calendar by itself, with its bosses and loot.
 - **Teams:** a guild rank can be its own team with its own rosters and events.
 - **Attendance:** who came, and who confirmed but did not show up.
 
@@ -55,6 +56,7 @@ The addon never gives out loot by itself: a person always decides.
 ## Wishlist and gear
 - **Raid Browser:** loot of one boss or several in one list, with search and filters. Mark items P1, P2 or P3.
 - **Demand:** who wants which item and how much.
+- **Group loot:** the game's own Need / Greed / Pass window shows P1, P2 or P3 and a coloured frame on items from your wishlist. You still press the button yourself.
 - **My Character** and **Gear Check:** your gear and your guildmates' gear with **GearScore** and wished items marked.
 - **Set Priority:** Tier 1 progress of the raiders.
 - Wishlist export to CSV.
