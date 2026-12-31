@@ -73,7 +73,7 @@
 
 Без аддона можна попросити в чаті: `123` для призову в рейді, `вода` чи `булки` для мага.
 
-![Швидкі дії, черга на summon і замовлення води](https://raw.githubusercontent.com/savant48/wagd/85195ee67b71b864dc4ce01046338c741e9aa7f6/curseforge/img/raidtools-uk.png)
+![Швидкі дії, черга на summon і замовлення води](https://raw.githubusercontent.com/savant48/wagd/a7e598d1ccf698496eb6e2ddac9cd5c305d5a4fe/curseforge/img/raidtools-uk.png)
 
 ## Професії та список покупок
 - Знайди рецепт за професією або за гравцем: видно, **хто вміє скрафтити**, хто онлайн і які потрібні реагенти.

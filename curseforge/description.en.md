@@ -73,7 +73,7 @@ The addon never gives out loot by itself: a person always decides.
 
 People without the addon can ask in chat: `123` for a summon in a raid, `water` or `food` for the mage.
 
-![Quick panel, summon queue and water order](https://raw.githubusercontent.com/savant48/wagd/85195ee67b71b864dc4ce01046338c741e9aa7f6/curseforge/img/raidtools-en.png)
+![Quick panel, summon queue and water order](https://raw.githubusercontent.com/savant48/wagd/a7e598d1ccf698496eb6e2ddac9cd5c305d5a4fe/curseforge/img/raidtools-en.png)
 
 ## Professions and shopping list
 - Find a recipe by profession or by player and see **who can craft it**, who is online and which reagents it takes.
