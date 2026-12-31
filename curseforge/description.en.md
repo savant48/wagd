@@ -67,7 +67,7 @@ The addon never gives out loot by itself: a person always decides.
 ![Your gear, wishes and GearScore](https://raw.githubusercontent.com/savant48/wagd/85195ee67b71b864dc4ce01046338c741e9aa7f6/curseforge/img/mychar-en.png)
 
 ## In the raid
-- **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants.
+- **Quick panel:** loot, bonus, summon and water at hand, plus ready check and pull timer for the leader and assistants. The bug button marks a problem in the event log, which stays on your computer.
 - **Summon queue:** ask with a button, the warlock sees who is next.
 - **Water and food:** order from a mage; the addon puts the stacks in the trade window. Mages and warlocks choose in Settings when they are asked.
 
