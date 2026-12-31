@@ -146,8 +146,9 @@ function G.offers()
     local list={}
     for _,v in pairs(G.db.EVENTS) do
         if v.author and v.run then
-            list[v.event]=list[v.event] or {}
-            table.insert(list[v.event],v)
+            local id=G.db.EVENTS[v.event] and v.event or G.offerEvent(v)
+            list[id]=list[id] or {}
+            table.insert(list[id],v)
         end
     end
     for _,l in pairs(list) do table.sort(l,function(a,b) return a.author<b.author end) end
@@ -546,9 +547,25 @@ local function write(id,n,run)
     if saved then G.keepProgress(event.roster) end
     return saved
 end
+-- What another client sent about a raid, before anything is computed from it.
+local function sane(run)
+    if type(run.raid)~="string" or not run.bosses[1] then return false end
+    for _,b in ipairs(run.bosses) do if type(b.at)~="number" then return false end end
+    return true
+end
+-- The event of a log that names none known here: another one already has this raid, or the
+-- only one it fits was planned where the author did not see it. Otherwise its own key.
+function G.offerEvent(v)
+    if not sane(v.run) then return v.event end
+    local id=linked(v.run)
+    if id then return id end
+    local list=candidates(v.author,v.run)
+    return #list==1 and list[1] or v.event
+end
 -- An event for a raid nobody planned. Its key comes from the Raid ID and the day, so two
 -- officers who create it at once make one event.
-local function createAuto(run)
+local function autoKey(run) return "a:"..run.lockID..":"..math.floor(run.bosses[1].at/86400) end
+local function createAuto(run,key)
     local first,last=run.bosses[1],run.bosses[#run.bosses]
     local size
     for _,raid in ipairs(F.raids) do if raid.name==run.raid then size=raid.size end end
@@ -565,7 +582,7 @@ local function createAuto(run)
             if here*2>=all and here>best then best,roster=here,id end
         end
     end
-    local id="a:"..run.lockID..":"..math.floor(first.at/86400)
+    local id=key or autoKey(run)
     local start=run.started
     if start>first.at or first.at-start>3*3600 then start=first.at end
     local saved=G.put("EVENTS",id,{owner=F.name,roster=roster,team=not roster and "guild" or nil,raid=run.raid,size=size,title=run.raid,
@@ -748,7 +765,21 @@ local function offer(run)
             local list=candidates(run.leader or F.name,part)
             id=#list==1 and list[1]
         end
-        if id and (G.members[run.leader or F.name] or guildRaid(part)) then
+        local planned=id and true or false
+        if not id and real(part) and guildRaid(part) then
+            -- No event: the log waits under the key of the one an officer's client will make.
+            -- Others may have started counting on another day, so theirs comes first.
+            local first,last=part.bosses[1].at,part.bosses[#part.bosses].at
+            for _,v in pairs(G.db.EVENTS) do
+                if v.author and v.run and v.run.lockID==part.lockID and v.run.raid==part.raid and sane(v.run)
+                    and v.run.bosses[1].at<last+OUTING and v.run.bosses[#v.run.bosses].at>first-OUTING
+                    and (not id or v.event<id) then id=v.event end
+            end
+            id=id or autoKey(part)
+            if G.db.EVENTS[id] and G.db.EVENTS[id].deleted then id=nil end
+        end
+        F.log("SYNC","raid log for the guild",part.raid,part.lockID,not id and "no event for it" or planned and "to its event" or "no event yet: an officer's addon makes it")
+        if id and (not planned or G.members[run.leader or F.name] or guildRaid(part)) then
             -- Bosses the guild already has, or that two others reported alike, need no third copy.
             local missing={started=part.started,raid=part.raid,lockID=part.lockID,bosses={}}
             local known=G.eventLoot(id,nil,true)
@@ -769,7 +800,7 @@ local function offer(run)
             local old=G.db.EVENTS[key]
             if #missing.bosses>0 and not (known and known.lockID~=part.lockID)
                 and not (old and digest(old.run)==digest(missing)) then
-                if not G.put("EVENTS",key,{event=id,ts=G.db.EVENTS[id].startTs,author=F.name,run=missing},"EVENT_RAID_ID_UPD") then done=false end
+                if not G.put("EVENTS",key,{event=id,ts=planned and G.db.EVENTS[id].startTs or part.bosses[1].at,author=F.name,run=missing},"EVENT_RAID_ID_UPD") then done=false end
             end
         end
     end
@@ -807,6 +838,42 @@ function G.correctLoot(id,boss,drop,name)
         end
     end
 end
+-- A guild raid without an event, a raid leader or an officer: the first of them who comes
+-- online makes the event from what the players sent. Being in that raid is not needed.
+local seen={}
+local function adopt()
+    local now,place=GetServerTime(),nil
+    for id,list in pairs(G.offers()) do
+        local run
+        for _,v in ipairs(not G.db.EVENTS[id] and id:sub(1,2)=="a:" and list or {}) do
+            local r=v.run
+            if sane(r) and id:sub(1,#tostring(r.lockID)+3)=="a:"..tostring(r.lockID)..":" and guildRaid(r) and real(r)
+                and now-r.bosses[1].at<2592000 and r.bosses[#r.bosses].at<=now+60 then
+                run=run or {lockID=r.lockID,raid=F.Loot.raidName(r.raid),started=r.started,bosses={}}
+                if r.lockID==run.lockID and F.Loot.raidName(r.raid)==run.raid then
+                    run.started=math.min(run.started,r.started)
+                    for _,b in ipairs(r.bosses) do run.bosses[#run.bosses+1]=b end
+                end
+            end
+        end
+        if run then
+            if not place then
+                place=0
+                for n,m in pairs(G.members) do
+                    if n<F.name and m.online and G.usesAddon(n) and G.edit(nil,n) then place=place+1 end
+                end
+            end
+            seen[id]=seen[id] or now
+            -- One of them at a time; an older version does not do it, then the next one does.
+            if now-seen[id]>=20+60*place then
+                table.sort(run.bosses,function(a,b) return a.at<b.at end)
+                local made=createAuto(run,id)
+                F.log("SYNC","event from the players' log",run.raid,run.lockID,made and "created" or "not created: unknown raid or no rights")
+                seen[id]=made and seen[id] or now+3600
+            end
+        end
+    end
+end
 local function settleRaids()
     if G.key and F.bonus then F.bonus.migrate() end
     if not G.key or not G.db or F.preview or not F.Loot.history then return end
@@ -831,6 +898,7 @@ local function settleRaids()
             end
         end
     end
+    if G.edit() then adopt() end
 end
 function G.settleRaids()
     settleRaids()

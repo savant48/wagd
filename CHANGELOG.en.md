@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.52
+- Calendar: a guild raid that had no event, no raid leader and no officer in it is no longer lost. After the raid the players send what they recorded, and the event with its bosses and loot appears in the calendar by itself as soon as any raid leader, officer or the Guild Master comes online. They need not have been in that raid.
+- The condition is the same: at least half of the raid is from the guild. Loot that two players recorded alike is shown to everybody at once; a record from one player waits until an officer presses Confirm loot record.
+- It works when the players of the raid and the one who comes online have 1.4.52 or newer. Past raids are not brought back.
+
 ## 1.4.51
 - Ordinary group loot: the game's own Need / Greed / Pass window shows that an item is on your wishlist. The window gets a frame in the colour of the priority (P1 yellow, P2 blue, P3 green), and the item icon says P1, P2 or P3. Works in any raid, with your guild or without; others do not need the addon.
 - For an item you already have, P1–P3 is grey and there is no frame. The addon only shows this and never presses a button for you.

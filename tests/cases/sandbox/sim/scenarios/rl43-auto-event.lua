@@ -39,4 +39,16 @@ saveScene("02-confirm")
 click("Confirm loot record") wait(1)
 expect(G.db.EVENTS["l:" .. other] and #G.db.EVENTS["l:" .. other].run.bosses == 1, "the record is accepted")
 expectNoText("Confirm loot record")
+-- A raid without an event and without me or any officer: two players' logs become an event.
+local at = GetServerTime() - 4000
+for _, n in ipairs({ raid[4], raid[5] }) do
+    local key = "a:0-55:" .. math.floor(at / 86400)
+    record(n, "EVENTS", "p:" .. key .. ":" .. n, { event = key, ts = at, author = n, run = { lockID = "0-55", raid = "Barrow Deeps", started = at - 600,
+        bosses = { { name = "Chillhowl", id = 3491, at = at, players = { [raid[4]] = "MAGE", [raid[5]] = "PRIEST" }, drops = { { id = 279493, copy = 1, index = 1, at = at, winner = raid[5], awarded = at + 5, rows = {}, log = {} } } } } } }, "EVENT_RAID_ID_UPD")
+end
+wait(1) G.settleRaids()
+expect(not auto(), "not at once: another officer may be first")
+later(30) G.settleRaids() wait(1)
+local made, late = auto()
+expect(made and late.raid == "Barrow Deeps" and #G.eventLoot(made).bosses == 1, "the event is made from the players' logs")
 noErrors()

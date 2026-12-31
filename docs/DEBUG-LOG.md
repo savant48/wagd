@@ -51,6 +51,7 @@ python tools/debuglog.py lyra.lua --grep "Anna Reed"
 | Відповідь на лут не дійшла | У рейдера `answer`, `my answer waits` і наступний `CHAT open`, далі `OUT RAID L:V`. У лідера `RAID in V` і `LOOT answer` або `answer refused` з причиною |
 | Кнопки віконця LFG не діють | `LFG click` з `request is gone` або `accept failed`, `invite failed` |
 | Спам «No player named…» | `SYNC no player named`: чи писав аддон, скільки секунд тому, чи сховано рядок. Поруч `OUT` до цього гравця |
+| Рейд без івенту не з'явився в календарі | У гравця `SYNC raid log for the guild`: `no event yet: an officer's addon makes it` чи `no event for it` (менше половини гільдійців або подію видалено). У РЛа чи офіцера `SYNC event from the players' log` |
 | Дані не дійшли | `SYNC start` → `answered by` → `IN` → `done`. Обрив: `broke off`, `stopped sending`, `record refused` |
 
 Версію співрозмовника видно в `SYNC version of`, якщо вона 1.4.49 або новіша й він сам починав звірку. Інакше `answered by` каже лише «до 1.4.48» чи «1.4.48 або новіша».
